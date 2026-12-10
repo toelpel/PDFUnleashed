@@ -10,12 +10,14 @@ from __future__ import annotations
 import math
 import unicodedata
 from collections import Counter
-from dataclasses import dataclass, field
+from collections.abc import Callable
+from dataclasses import dataclass, field, replace
 
 import pymupdf
 
 from .content_stream import ContentStreamError, operations, splice
 from .font_codec import FontCodec, FontUnsupported
+from .objects import PageContent
 
 VERIFY_DPI = 144
 MASK_MARGIN_PX = 2  # anti-aliasing fringe around changed glyph boxes
@@ -90,8 +92,13 @@ def _squash(text: str) -> str:
     return "".join(text.split())
 
 
-def locate(page: pymupdf.Page, needle: str, occurrence: int = 0) -> Target:
-    """Find ``needle`` on one baseline, ignoring whitespace (often not encoded in PDFs)."""
+def locate(
+    page: pymupdf.Page, needle: str, occurrence: int = 0, near: tuple[float, float] | None = None
+) -> Target:
+    """Find ``needle`` on one baseline, ignoring whitespace (often not encoded in PDFs).
+
+    ``near``: take the match that starts closest to this point instead of the n-th one.
+    """
     wanted = _squash(needle)
     gl = glyphs(page)
     seen: set[tuple] = set()
@@ -109,6 +116,8 @@ def locate(page: pymupdf.Page, needle: str, occurrence: int = 0) -> Target:
             at = text.find(wanted, at + 1)
     if not wanted or occurrence >= len(hits):
         raise EditRefused("Text wurde auf der Seite nicht gefunden.")
+    if near is not None:
+        return min(hits, key=lambda t: math.dist(t.origin, near))
     hits.sort(key=lambda t: (round(t.origin[1]), t.origin[0]))
     return hits[occurrence]
 
@@ -124,26 +133,35 @@ class _Slot:
     codec: FontCodec
 
 
+@dataclass(frozen=True, slots=True)
+class _State:
+    font: str = ""
+    size: bytes = b"0"
+    mode: int = 0  # text render mode
+
+
 _SHOW = {"Tj", "TJ", "'", '"'}
 
 
-def _slots(doc, page, ops) -> tuple[list[_Slot], dict[int, int]]:
-    """Every decodable glyph code of the page stream, plus the text render mode per operation."""
+def _slots(doc, page, ops) -> tuple[list[_Slot], dict[int, _State]]:
+    """Every decodable glyph code of the page stream, plus the text state per operation."""
     fonts = {f[4]: f[0] for f in page.get_fonts(full=True) if f[6] == 0}
     codecs: dict[str, FontCodec | None] = {}
-    state: tuple[str, int] = ("", 0)
-    stack, slots, modes = [], [], {}
+    state = _State()
+    stack, slots, states = [], [], {}
     for idx, op in enumerate(ops):
         if op.operator == "q":
             stack.append(state)
         elif op.operator == "Q":
-            state = stack.pop() if stack else ("", 0)
-        elif op.operator == "Tf" and op.operands:
-            state = (op.operands[0].value.decode("latin-1"), state[1])
+            state = stack.pop() if stack else _State()
+        elif op.operator == "Tf" and len(op.operands) == 2:
+            state = replace(
+                state, font=op.operands[0].value.decode("latin-1"), size=op.operands[1].value
+            )
         elif op.operator == "Tr" and op.operands:
-            state = (state[0], int(float(op.operands[0].value)))
+            state = replace(state, mode=int(float(op.operands[0].value)))
         elif op.operator in _SHOW:
-            name, modes[idx] = state
+            states[idx], name = state, state.font
             if name not in codecs:
                 try:
                     codecs[name] = FontCodec(doc, fonts[name])
@@ -159,7 +177,7 @@ def _slots(doc, page, ops) -> tuple[list[_Slot], dict[int, int]]:
                             slots.append(_Slot(idx, t, a, b, text, codec))
                     except FontUnsupported:
                         continue
-    return slots, modes
+    return slots, states
 
 
 def _candidates(slots: list[_Slot], needle: str) -> list[list[int]]:
@@ -191,22 +209,53 @@ def _minimal_change(old: list[str], new: str) -> tuple[int, int, str]:
     return lo, hi, new[pos:end]
 
 
-def _build_edits(ops, slots, run, replacement):
-    old = [slots[i].char for i in run]
-    if not any(c.isspace() for c in "".join(old)):
-        # Spaces are positional in this PDF, so they cannot be typed into the string.
-        replacement = _squash(replacement)
-    lo, hi, middle = _minimal_change(old, replacement)
-    changed = run[lo:hi]
-    codec = slots[changed[0]].codec
-    codec.encode(middle)  # raises before anything is touched
-    if len(middle) == len(changed):
-        new_bytes = {i: codec.encode(c) for i, c in zip(changed, middle, strict=True)}
-    else:
-        new_bytes = {i: b"" for i in changed}
-        new_bytes[changed[0]] = codec.encode(middle)
+def _segments(slots, run, needle: str, replacement: str) -> list[tuple[list[int], str]]:
+    """Split into (slots, new text) pairs, so that gaps that are no characters stay untouched."""
+    old = "".join(slots[i].char for i in run)
+    words, new_words = needle.split(), replacement.split()
+    if any(c.isspace() for c in old) or not any(c.isspace() for c in needle + replacement):
+        return [(run, replacement)]
+    # The gaps between words are positions, not characters: work word by word.
+    if len(words) == 1 and " " in slots[run[0]].codec.to_code:
+        return [(run, replacement)]
+    if len(words) != len(new_words):
+        raise EditRefused(
+            "In diesem PDF sind Leerzeichen nur Abstände. Die Anzahl Wörter muss gleich bleiben."
+        )
+    out, at = [], 0
+    for word, new in zip(words, new_words, strict=True):
+        part, text = [], ""
+        while len(text) < len(word):
+            text += slots[run[at]].char
+            part.append(run[at])
+            at += 1
+        if text != word:
+            raise EditRefused("Die Wörter lassen sich nicht eindeutig trennen.")
+        if word != new:
+            out.append((part, new))
+    return out
 
-    touched = {(slots[i].op, slots[i].token) for i in changed}
+
+def _build_edits(ops, slots, run, needle, replacement):
+    """Byte edits for the stream and the operations they touch."""
+    new_bytes: dict[int, bytes] = {}
+    kerning: list[list[tuple[int, int]]] = []  # tokens whose kerning no longer applies
+    for part, text in _segments(slots, run, needle, replacement):
+        lo, hi, middle = _minimal_change([slots[i].char for i in part], text)
+        changed = part[lo:hi]
+        codec = slots[changed[0]].codec
+        encoded = codec.encode(middle)  # raises before anything is touched
+        if len(middle) == len(changed):
+            new_bytes |= {i: codec.encode(c) for i, c in zip(changed, middle, strict=True)}
+        else:
+            new_bytes |= {i: b"" for i in changed}
+            new_bytes[changed[0]] = encoded
+            kerning.append([(slots[i].op, slots[i].token) for i in changed])
+    return _strings(ops, slots, new_bytes, kerning)
+
+
+def _strings(ops, slots, new_bytes: dict[int, bytes], kerning):
+    touched = {(slots[i].op, slots[i].token) for i in new_bytes}
     edits = []
     for op_i, tok_i in touched:
         tok = ops[op_i].operands[tok_i]
@@ -216,14 +265,75 @@ def _build_edits(ops, slots, run, replacement):
             if (s.op, s.token) == (op_i, tok_i)
         )
         edits.append((tok.start, tok.end, b"<" + body.hex().encode() + b">"))
-    if len(middle) != len(changed):  # kerning between replaced glyphs no longer applies
-        for op_i in {o for o, _ in touched}:
-            toks = [t for o, t in touched if o == op_i]
-            for t in range(min(toks), max(toks)):
-                tok = ops[op_i].operands[t]
-                if tok.kind == "num":
-                    edits.append((tok.start, tok.end, b""))
+    dropped = set()
+    for group in kerning:
+        for op_i in {o for o, _ in group}:
+            toks = [t for o, t in group if o == op_i]
+            dropped |= {(op_i, t) for t in range(min(toks), max(toks))}
+    for op_i, t in dropped:
+        tok = ops[op_i].operands[t]
+        if tok.kind == "num":
+            edits.append((tok.start, tok.end, b""))
     return edits, {o for o, _ in touched}
+
+
+@dataclass(frozen=True, slots=True)
+class Substitute:
+    """A font the user agreed to, for characters the original font lacks."""
+
+    resource: str
+    font: pymupdf.Font
+
+    def encode(self, text: str) -> bytes:
+        missing = [c for c in text if not self.font.has_glyph(ord(c))]
+        if missing:
+            raise EditRefused("Auch die Ersatzschrift hat kein Zeichen " + " ".join(missing))
+        return b"".join(self.font.has_glyph(ord(c)).to_bytes(2) for c in text)
+
+
+def _build_substitution(ops, slots, states, run, needle, replacement, substitute: Substitute):
+    """Show the words that changed in another font; everything around them keeps its own."""
+    edits, touched = [], set()
+    for part, text in _segments(slots, run, needle, replacement):
+        lo, hi, _ = _minimal_change([slots[i].char for i in part], text)
+        while lo > 0 and not slots[part[lo - 1]].char.isspace():
+            lo -= 1
+        while hi < len(part) and not slots[part[hi]].char.isspace():
+            hi += 1
+        head, tail = (len("".join(slots[i].char for i in x)) for x in (part[:lo], part[hi:]))
+        middle = text[head : len(text) - tail]
+        changed, first = part[lo:hi], slots[part[lo]]
+        op = ops[first.op]
+        if {slots[i].op for i in changed} != {first.op} or op.operator not in ("Tj", "TJ"):
+            raise EditRefused("Der Text ist zu stark zerlegt für eine Ersatzschrift.")
+        if first.op in touched:
+            raise EditRefused("Bitte nur ein Wort auf einmal mit Ersatzschrift ändern.")
+        last = slots[changed[-1]]
+        before, after = [], []
+        for t, tok in enumerate(op.operands):
+            raw = b"<" + tok.value.hex().encode() + b">" if tok.kind == "str" else tok.value
+            if tok.kind not in ("str", "num"):
+                continue
+            if t < first.token:
+                before.append(raw)
+            elif t > last.token:
+                after.append(raw)
+            elif tok.kind == "str":
+                if t == first.token:
+                    before.append(b"<" + tok.value[: first.start].hex().encode() + b">")
+                if t == last.token:
+                    after.append(b"<" + tok.value[last.end :].hex().encode() + b">")
+        state = states[first.op]
+        edits.append((
+            op.start, op.end,
+            b"[%s] TJ /%s %s Tf <%s> Tj /%s %s Tf [%s] TJ" % (
+                b" ".join(before), substitute.resource.encode(), state.size,
+                substitute.encode(middle).hex().encode(), state.font.encode("latin-1"),
+                state.size, b" ".join(after),
+            ),
+        ))  # fmt: skip
+        touched.add(first.op)
+    return edits, touched
 
 
 # ------------------------------------------------------------------ verification
@@ -269,6 +379,19 @@ def _crop(pix, rect):
     ]
 
 
+def _page_features(p: pymupdf.Page) -> tuple:
+    return (
+        p.rotation,
+        tuple(p.rect),
+        tuple(p.mediabox),
+        [(link["kind"], tuple(link["from"]), link.get("uri")) for link in p.get_links()],
+        [(a.type, tuple(a.rect)) for a in p.annots()],
+        [(w.field_name, w.field_value) for w in p.widgets()],
+        [(i["width"], i["height"], i["bbox"]) for i in p.get_image_info()],
+        len(p.get_drawings()),
+    )
+
+
 def _features(doc: pymupdf.Document) -> dict:
     out = {
         "pages": doc.page_count,
@@ -278,16 +401,7 @@ def _features(doc: pymupdf.Document) -> dict:
         "layers": sorted(v["name"] for v in doc.get_ocgs().values()),
     }
     for p in doc:
-        out[f"p{p.number}"] = (
-            p.rotation,
-            tuple(p.rect),
-            tuple(p.mediabox),
-            [(link["kind"], tuple(link["from"]), link.get("uri")) for link in p.get_links()],
-            [(a.type, tuple(a.rect)) for a in p.annots()],
-            [(w.field_name, w.field_value) for w in p.widgets()],
-            [(i["width"], i["height"], i["bbox"]) for i in p.get_image_info()],
-            len(p.get_drawings()),
-        )
+        out[f"p{p.number}"] = _page_features(p)
     return out
 
 
@@ -323,12 +437,49 @@ def preflight(doc: pymupdf.Document, pno: int) -> None:
 _BLOCKED_BIDI = {"R", "AL", "AN"}
 
 
+@dataclass(slots=True)
+class _Snapshot:
+    """What a page shows, independent of the document it came from."""
+
+    glyphs: list[Glyph]
+    features: tuple
+    text: str
+    pix: pymupdf.Pixmap
+
+    @classmethod
+    def of(cls, page: pymupdf.Page) -> _Snapshot:
+        text = " ".join(page.get_text("text").split())
+        return cls(glyphs(page), _page_features(page), text, _pixmap(page))
+
+
 def verify(before_doc, after_doc, target: Target, replacement: str, background=None) -> list:
     """Raise :class:`EditRefused` unless the change is exactly the requested one."""
     if _features(before_doc) != _features(after_doc):
-        raise EditRefused("Links, Anmerkungen, Formulare oder andere Merkmale würden sich ändern.")
+        raise _CHANGED_FEATURES
     bp, ap = before_doc[target.page], after_doc[target.page]
-    bg, ag = glyphs(bp), glyphs(ap)
+    for other_b, other_a in zip(before_doc, after_doc, strict=True):
+        if other_b.number != target.page and other_b.read_contents() != other_a.read_contents():
+            raise EditRefused("Eine andere Seite würde verändert.")
+    return _verify_page(bp, _Snapshot.of(bp), _Snapshot.of(ap), target, replacement, background)
+
+
+_CHANGED_FEATURES = EditRefused(
+    "Links, Anmerkungen, Formulare oder andere Merkmale würden sich ändern."
+)
+
+
+def _verify_page(
+    page: pymupdf.Page,
+    before: _Snapshot,
+    after: _Snapshot,
+    target: Target,
+    replacement: str,
+    background: pymupdf.Pixmap | Callable[[], pymupdf.Pixmap] | None = None,
+    font: str | None = None,
+) -> list[pymupdf.Rect]:
+    if before.features != after.features:
+        raise _CHANGED_FEATURES
+    bg, ag = before.glyphs, after.glyphs
     removed, added = Counter(bg) - Counter(ag), Counter(ag) - Counter(bg)
     ref = target.line[target.start]
     for g in [*removed, *added]:
@@ -337,25 +488,39 @@ def verify(before_doc, after_doc, target: Target, replacement: str, background=N
         if _along(g) < _along(ref) - 0.1:
             raise EditRefused("Text vor der Auswahl würde verändert.")
 
-    _check_line(target, replacement, [g for g in _line_of(ag, ref) if not g.char.isspace()])
-    bounds = pymupdf.Rect(0, 0, ap.cropbox.width, ap.cropbox.height)
+    line = [g for g in _line_of(ag, ref) if not g.char.isspace()]
+    _check_line(target, replacement, line, font)
+    _check_spaces(before.text, after.text, target.needle, replacement)
+    bounds = pymupdf.Rect(0, 0, page.cropbox.width, page.cropbox.height)
     if any(not bounds.contains(pymupdf.Rect(g.bbox)) for g in added):
         raise EditRefused("Der Text würde über den Seitenrand hinausragen.")
 
-    pb, pa = _pixmap(bp), _pixmap(ap)
-    masks = [_pixel_rect(_mask_rect(g), bp, pb, MASK_MARGIN_PX) for g in [*removed, *added]]
+    pb, pa = before.pix, after.pix
+    masks = [_pixel_rect(_mask_rect(g), page, pb, MASK_MARGIN_PX) for g in [*removed, *added]]
     if stray := _diff_outside(pb, pa, masks):
         raise EditRefused(f"{stray} Bildpunkte ausserhalb des Textes würden sich ändern.")
 
     if background is not None:
-        _check_ink_and_room(bp, pb, pa, background, removed, added)
-    for other_b, other_a in zip(before_doc, after_doc, strict=True):
-        if other_b.number != target.page and other_b.read_contents() != other_a.read_contents():
-            raise EditRefused("Eine andere Seite würde verändert.")
+        if callable(background):
+            background = background()
+        _check_ink_and_room(page, bg, pb, pa, background, removed, added)
     return [_mask_rect(g) for g in [*removed, *added]]
 
 
-def _check_line(target: Target, replacement: str, after: list[Glyph]) -> None:
+def _check_spaces(before: str, after: str, needle: str, replacement: str) -> None:
+    """Words must not run together or fall apart: compare the text including its gaps."""
+    old, new = " ".join(needle.split()), " ".join(replacement.split())
+    at = before.find(old)
+    while at >= 0:
+        if f"{before[:at]}{new}{before[at + len(old) :]}" == after:
+            return
+        at = before.find(old, at + 1)
+    raise EditRefused("Wortabstände würden sich verändern.")
+
+
+def _check_line(
+    target: Target, replacement: str, after: list[Glyph], font: str | None = None
+) -> None:
     """The edited line must be prefix + replacement + suffix, with per-glyph style preserved.
 
     Comparing style *sets* is not enough: a bold run redrawn in regular would go unnoticed.
@@ -371,6 +536,8 @@ def _check_line(target: Target, replacement: str, after: list[Glyph]) -> None:
         g.style for g in after[: len(prefix)] + after[cut:]
     ]
     old_styles = {g.style[:-1] for g in target.line[target.start : target.start + count]}
+    if font:  # the font the user agreed to, in the original size and colour
+        old_styles |= {(font, *style[1:]) for style in old_styles}
     if not same_glyphs or any(g.style[:-1] not in old_styles for g in after[len(prefix) : cut]):
         raise EditRefused("Schrift oder Farbe würde sich ändern.")
 
@@ -382,7 +549,7 @@ def _mask_rect(g: Glyph) -> pymupdf.Rect:
     return r + ((0, -extra, 0, extra) if abs(g.dir[0]) > abs(g.dir[1]) else (-extra, 0, extra, 0))
 
 
-def _check_ink_and_room(page, pb, pa, background, removed, added) -> None:
+def _check_ink_and_room(page, before, pb, pa, background, removed, added) -> None:
     for g in added:
         if g.char.isspace():
             continue
@@ -401,7 +568,7 @@ def _check_ink_and_room(page, pb, pa, background, removed, added) -> None:
         if (r := pymupdf.Rect(i["bbox"])).contains(old_area) and not old_area.is_empty
     ]
     gone = set(removed)
-    others = [pymupdf.Rect(g.bbox) for g in glyphs(page) if g not in gone and not g.char.isspace()]
+    others = [pymupdf.Rect(g.bbox) for g in before if g not in gone and not g.char.isspace()]
     old = [_pixel_rect(g.bbox, page, pb, 1) for g in removed]
     n = background.n
     for g in added:
@@ -426,63 +593,100 @@ def _check_ink_and_room(page, pb, pa, background, removed, added) -> None:
             raise EditRefused("Nicht genug Platz: der neue Text würde andere Inhalte überlagern.")
 
 
-# ------------------------------------------------------------------ entry point
-def _with_contents(source: bytes, pno: int, stream: bytes) -> tuple[pymupdf.Document, int]:
-    doc = pymupdf.open("pdf", source)
-    x = doc.get_new_xref()
-    doc.update_object(x, "<<>>")
-    doc.update_stream(x, stream)
-    doc.xref_set_key(doc[pno].xref, "Contents", f"{x} 0 R")
-    return doc, x
+# ------------------------------------------------------------------ entry points
+def edit_text(
+    doc: pymupdf.Document,
+    pno: int,
+    needle: str,
+    replacement: str,
+    *,
+    occurrence: int = 0,
+    near: tuple[float, float] | None = None,
+    substitute: Substitute | None = None,
+) -> list[pymupdf.Rect]:
+    """Change the text in the open document and verify the page.
 
-
-def replace_text(
-    source: bytes, pno: int, needle: str, replacement: str, occurrence: int = 0
-) -> EditResult:
-    """Return new PDF bytes, or raise :class:`EditRefused`. ``source`` is never modified."""
+    Raises :class:`EditRefused` or :class:`FontUnsupported`; the caller must then drop the
+    document's unsaved state.
+    """
     if not _squash(replacement) or "\n" in replacement:
         raise EditRefused("Leerer oder mehrzeiliger Ersatztext wird nicht unterstützt.")
     if any(unicodedata.bidirectional(c) in _BLOCKED_BIDI for c in needle + replacement):
         raise EditRefused("Rechts-nach-links-Text wird nicht unterstützt.")
-    doc = pymupdf.open("pdf", source)
-    preflight(doc, pno)
     page = doc[pno]
-    target = locate(page, needle, occurrence)
+    target = locate(page, needle, occurrence, near)
     if target.line[target.start].style[6] != 0:
         raise EditRefused("Vertikaler Schriftsatz wird nicht unterstützt.")
-    stream = page.read_contents()
+    content = PageContent.load(doc, pno)
+    stream = content.base_stream()
     try:
         ops = list(operations(stream))
     except ContentStreamError as exc:
         raise EditRefused("Der Seiteninhalt lässt sich nicht sicher lesen.") from exc
-    slots, modes = _slots(doc, page, ops)
+    slots, states = _slots(doc, page, ops)
     runs = _candidates(slots, needle)
     if not runs:
         raise EditRefused(
             "Dieser Text liegt in einer nicht bearbeitbaren Struktur "
             "(Formularobjekt, Sonderschrift oder gemischte Schriften)."
         )
-    reason = EditRefused("Keine passende Textstelle.")
+    known = _render_warnings(doc, pno)
+    before = _Snapshot.of(page)
+    x = doc.get_new_xref()
+    doc.update_object(x, "<<>>")
+
+    def show(new_stream: bytes) -> pymupdf.Page:
+        doc.update_stream(x, new_stream)
+        content.base = [x]
+        content.store()
+        return doc[pno]
+
+    reason: Exception = EditRefused("Keine passende Textstelle.")
     for run in runs:
         try:
-            edits, touched = _build_edits(ops, slots, run, replacement)
+            if substitute:
+                edits, touched = _build_substitution(
+                    ops, slots, states, run, needle, replacement, substitute
+                )
+            else:
+                edits, touched = _build_edits(ops, slots, run, needle, replacement)
+            if not edits:
+                raise EditRefused("Der Text ist unverändert.")
             new_stream = splice(stream, edits)
-            edited, _ = _with_contents(source, pno, new_stream)
-            _untouched_objects(doc, edited, {page.xref})
-            hide = [(ops[o].start, ops[o].start, b" 3 Tr ") for o in touched]
-            hide += [(ops[o].end, ops[o].end, f" {modes[o]} Tr ".encode()) for o in touched]
-            hidden, _ = _with_contents(source, pno, splice(stream, hide))
-            known = _render_warnings(doc, pno)
-            if (_render_warnings(hidden, pno) | _render_warnings(edited, pno)) - known:
+            after = _Snapshot.of(show(new_stream))
+            if _render_warnings(doc, pno) - known:
                 raise EditRefused("Der geänderte Seiteninhalt wäre fehlerhaft.")
-            data = edited.tobytes(garbage=1, deflate=True, encryption=pymupdf.PDF_ENCRYPT_KEEP)
-            rects = verify(
-                doc, pymupdf.open("pdf", data), target, replacement, _pixmap(hidden[pno])
-            )
-        except FontUnsupported as exc:
-            reason = EditRefused(str(exc))
-        except EditRefused as exc:
+
+            def background(touched=touched) -> pymupdf.Pixmap:
+                hide = [(ops[o].start, ops[o].start, b" 3 Tr ") for o in touched]
+                hide += [(ops[o].end, ops[o].end, b" %d Tr " % states[o].mode) for o in touched]
+                show(splice(stream, hide))
+                if _render_warnings(doc, pno) - known:
+                    raise EditRefused("Der geänderte Seiteninhalt wäre fehlerhaft.")
+                return _pixmap(doc[pno])
+
+            font = substitute.font.name if substitute else None
+            rects = _verify_page(page, before, after, target, replacement, background, font)
+        except (EditRefused, FontUnsupported) as exc:
             reason = exc
         else:
-            return EditResult(data, changed_rects=rects)
+            show(new_stream)
+            return rects
     raise reason
+
+
+def replace_text(
+    source: bytes, pno: int, needle: str, replacement: str, occurrence: int = 0
+) -> EditResult:
+    """Return new PDF bytes, or raise :class:`EditRefused`. ``source`` is never modified."""
+    doc, edited = pymupdf.open("pdf", source), pymupdf.open("pdf", source)
+    preflight(doc, pno)
+    try:
+        edit_text(edited, pno, needle, replacement, occurrence=occurrence)
+    except FontUnsupported as exc:
+        raise EditRefused(str(exc)) from exc
+    _untouched_objects(doc, edited, {doc.page_xref(pno)})
+    data = edited.tobytes(garbage=1, deflate=True, encryption=pymupdf.PDF_ENCRYPT_KEEP)
+    target = locate(doc[pno], needle, occurrence)
+    rects = verify(doc, pymupdf.open("pdf", data), target, replacement)
+    return EditResult(data, changed_rects=rects)

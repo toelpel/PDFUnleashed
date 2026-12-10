@@ -29,9 +29,11 @@ def run(conn: Connection) -> None:
                     engine.close(**args)
                 case "render":
                     reply["result"], payload = engine.render(**args)
+                case "preview":
+                    reply["result"], payload = engine.preview(**args)
                 case "text":
                     reply["result"] = {"lines": engine.text(**args), "links": engine.links(**args)}
-                case "inspect" | "save" | "change" | "outline" | "search":
+                case "contents" | "inspect" | "save" | "change" | "outline" | "search":
                     reply["result"] = getattr(engine, op)(**args)
                 case _:
                     raise PdfError("unknown_op", "Unbekannte Anfrage.")

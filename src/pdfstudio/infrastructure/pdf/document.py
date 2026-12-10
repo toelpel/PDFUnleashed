@@ -7,12 +7,14 @@ import shutil
 import time
 import uuid
 from collections.abc import Callable, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 
 import pymupdf
 
 from pdfstudio.infrastructure.storage.working_copy import WorkingCopy, unchanged
 
+from . import page_edit
 from .errors import PdfError
 
 _DAMAGED = "Die Datei ist kein gültiges PDF oder stark beschädigt."
@@ -62,6 +64,7 @@ def is_encrypted(doc: pymupdf.Document) -> bool:
 class PdfDocument:
     def __init__(self, copy: WorkingCopy, password: str | None):
         self.copy, self.password = copy, password
+        self._revs: dict[int, int] = {}  # page xref -> how often its content changed
         self.doc, self._restricted = open_pdf(copy.path, password)
 
     @classmethod
@@ -104,7 +107,7 @@ class PdfDocument:
             pages.append({
                 # Stable for this session: the working copy is never renumbered.
                 "id": f"{xref}.{n}",
-                "w": page.rect.width, "h": page.rect.height, "rotation": page.rotation,
+                "w": page.rect.width, "h": page.rect.height, "rotation": page.rotation, "rev": self._revs.get(xref, 0),
             })  # fmt: skip
         return {
             "pages": pages,
@@ -125,8 +128,16 @@ class PdfDocument:
         return out
 
     # ------------------------------------------------------------ changes
-    def _change(self, label: str, apply: Callable[[pymupdf.Document], Order | None]) -> None:
-        """Run one change; it is committed completely or not at all."""
+    def _change(
+        self,
+        label: str,
+        apply: Callable[[pymupdf.Document], Order | None],
+        touched: Sequence[int] = (),
+    ) -> None:
+        """Run one change; it is committed completely or not at all.
+
+        ``touched``: pages that look different afterwards.
+        """
         if reason := self.blocked():
             raise PdfError("protected", reason)
         xrefs = [self.doc.page_xref(i) for i in range(self.doc.page_count)]
@@ -156,7 +167,9 @@ class PdfDocument:
             self._reopen()
             if self.doc.is_repaired:
                 raise PdfError("internal", "Die Änderung ergab kein gültiges PDF.")
-            self.copy.commit(label)
+            changed = [xrefs[n] for n in touched]
+            self.copy.commit(label, changed)
+            self._bump(changed)
         except Exception as exc:
             self.close()
             self.copy.rollback()
@@ -318,13 +331,47 @@ class PdfDocument:
 
         return self._inserting(at, "Bilder einfügen", insert)
 
+    # ------------------------------------------------------------ page content
+    def edit(self, page: int, action: str, args: dict) -> dict:
+        """Change what one page shows; see :mod:`page_edit`."""
+        self._checked([page])
+        made: dict = {}
+
+        def apply(doc):
+            made.update(page_edit.apply(doc, page, action, args))
+
+        label = args.pop("label", None) or page_edit.LABELS.get(action, "Seite ändern")
+        self._change(label, apply, [page])
+        return made
+
+    @contextmanager
+    def trial(self, page: int, action: str, args: dict):
+        """The page as it would look; nothing is kept."""
+        self._checked([page])
+        if reason := self.blocked():
+            raise PdfError("protected", reason)
+        try:
+            made = page_edit.apply(self.doc, page, action, args)
+            yield self.doc[page], made
+        finally:
+            self._reopen()
+
+    def _bump(self, xrefs: Sequence[int]) -> None:
+        for xref in xrefs:
+            self._revs[xref] = self._revs.get(xref, 0) + 1
+
+    # ------------------------------------------------------------ history
     def undo(self) -> None:
         if self.copy.undo_label:
+            pages = self.copy.state.steps[self.copy.state.pos - 1].pages
             self._travel(self.copy.undo)
+            self._bump(pages)
 
     def redo(self) -> None:
         if self.copy.redo_label:
+            pages = self.copy.state.steps[self.copy.state.pos].pages
             self._travel(self.copy.redo)
+            self._bump(pages)
 
     def _travel(self, step: Callable[[], None]) -> None:
         self.close()  # Windows cannot cut a file that is open

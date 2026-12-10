@@ -12,6 +12,7 @@ import hashlib
 import json
 import os
 import shutil
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -40,6 +41,7 @@ class Step:
     label: str
     end: int  # length of work.pdf after this step
     file: str  # the appended bytes, for redo
+    pages: list[int] = field(default_factory=list)  # xrefs of pages that look different
 
 
 @dataclass
@@ -146,7 +148,7 @@ class WorkingCopy:
         self.state.base = self.path.stat().st_size
         self._write()
 
-    def commit(self, label: str) -> None:
+    def commit(self, label: str, pages: Sequence[int] = ()) -> None:
         """Record what was appended to work.pdf since the last step."""
         s = self.state
         start, end = self.length, self.path.stat().st_size
@@ -161,7 +163,7 @@ class WorkingCopy:
         del s.steps[s.pos :]
         if s.saved > s.pos:
             s.saved = -1
-        s.steps.append(Step(label, end, name))
+        s.steps.append(Step(label, end, name, list(pages)))
         s.pos += 1
         while len(s.steps) > 1 and (len(s.steps) > MAX_STEPS or end - s.base > MAX_BYTES):
             first = s.steps.pop(0)

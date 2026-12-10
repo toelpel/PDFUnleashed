@@ -1,0 +1,73 @@
+"""The fonts for new text: free, bundled with MuPDF, embedded once per document."""
+
+from __future__ import annotations
+
+from functools import cache
+
+import pymupdf
+
+from .errors import PdfError
+from .resources import set_resource
+
+# family -> regular, bold, italic, bold italic
+_CODES = {
+    "sans": ("helv", "hebo", "heit", "hebi"),
+    "serif": ("tiro", "tibo", "tiit", "tibi"),
+    "mono": ("cour", "cobo", "coit", "cobi"),
+}
+_KEY = "PDFStudioFonts"
+
+
+def font_code(family: str, bold: bool = False, italic: bool = False) -> str:
+    return _CODES[family][bool(bold) + 2 * bool(italic)]
+
+
+@cache
+def font(code: str) -> pymupdf.Font:
+    return pymupdf.Font(code)
+
+
+def similar(name: str, flags: int) -> str:
+    """The bundled font closest to one found in a document."""
+    low = name.lower()
+    bold = bool(flags & pymupdf.TEXT_FONT_BOLD) or any(
+        w in low for w in ("bold", "black", "heavy", "semib")
+    )
+    italic = bool(flags & pymupdf.TEXT_FONT_ITALIC) or "italic" in low or "oblique" in low
+    sans = any(
+        w in low for w in ("sans", "arial", "helvet", "segoe", "calibri", "verdana", "gothic")
+    )
+    if flags & pymupdf.TEXT_FONT_MONOSPACED or "mono" in low or "courier" in low:
+        family = "mono"
+    elif not sans and (flags & pymupdf.TEXT_FONT_SERIFED or "times" in low or "serif" in low):
+        family = "serif"
+    else:
+        family = "sans"
+    return font_code(family, bold, italic)
+
+
+def use_font(doc: pymupdf.Document, page: pymupdf.Page, code: str) -> str:
+    """Make the font available on the page; returns its resource name."""
+    set_resource(doc, page.xref, "Font", f"PS{code}", f"{font_xref(doc, page, code)} 0 R")
+    return f"PS{code}"
+
+
+def font_xref(doc: pymupdf.Document, page: pymupdf.Page, code: str) -> int:
+    """The embedded font; ``page`` takes it in if the document does not have it yet."""
+    catalog = doc.pdf_catalog()
+    kind, value = doc.xref_get_key(catalog, f"{_KEY}/{code}")
+    xref = int(value.split()[0]) if kind == "xref" else 0
+    if not 0 < xref < doc.xref_length() or doc.xref_get_key(xref, "Type")[1] != "/Font":
+        xref = page.insert_font(fontname=f"PS{code}", fontbuffer=font(code).buffer)
+        if doc.xref_get_key(catalog, _KEY)[0] == "null":
+            doc.xref_set_key(catalog, _KEY, "<<>>")
+        doc.xref_set_key(catalog, f"{_KEY}/{code}", f"{xref} 0 R")
+    return xref
+
+
+def encode(code: str, text: str) -> bytes:
+    """Glyph codes for the embedded (Identity-H) font."""
+    f = font(code)
+    if missing := sorted({c for c in text if not f.has_glyph(ord(c))}):
+        raise PdfError("missing_glyph", "Diese Zeichen sind nicht verfügbar: " + " ".join(missing))
+    return b"".join(f.has_glyph(ord(c)).to_bytes(2) for c in text)

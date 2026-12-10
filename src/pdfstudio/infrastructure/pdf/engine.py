@@ -9,6 +9,7 @@ import pymupdf
 from pdfstudio.domain.search import find
 from pdfstudio.domain.text_selection import PageText
 
+from . import page_edit
 from .document import PdfDocument, open_pdf
 from .errors import PdfError
 
@@ -68,6 +69,9 @@ class PdfEngine:
                 select = self._insert_session(doc, session, **args)
             case "images":
                 select = doc.insert_images(**{**args, "paths": [Path(p) for p in args["paths"]]})
+            case "edit":
+                made = doc.edit(args["page"], args["action"], args["args"])
+                return {**doc.describe(), "select": None, "made": made}
             case "undo":
                 doc.undo()
             case "redo":
@@ -110,6 +114,20 @@ class PdfEngine:
                 out.append([n, [text.rects(*span) for span in spans]])
         return out
 
+    def contents(self, session: str, page: int) -> dict:
+        """What can be selected and edited on a page."""
+        self._page(session, page)
+        return page_edit.describe(self._doc(session).doc, page)
+
+    def preview(
+        self, session: str, page: int, action: str, args: dict, scale: float, clip=None
+    ) -> tuple[dict, bytes]:
+        """The page as a change would make it look."""
+        self._display_list = None
+        with self._doc(session).trial(page, action, args) as (changed, made):
+            info, data = self._pixels(changed.get_displaylist(), scale, clip)
+        return {**info, "made": made}, data
+
     def links(self, session: str, page: int) -> list[dict]:
         """Links in page space. Anything but pages and web addresses is only marked, never run."""
         out = []
@@ -134,6 +152,10 @@ class PdfEngine:
         else:
             dl = self._page(session, page).get_displaylist()
             self._display_list = (session, page, dl)
+        return self._pixels(dl, scale, clip)
+
+    @staticmethod
+    def _pixels(dl: pymupdf.DisplayList, scale: float, clip: list[int] | None):
         rect = dl.rect
         area = clip or [0, 0, round(rect.width * scale), round(rect.height * scale)]
         if (area[2] - area[0]) * (area[3] - area[1]) > MAX_RENDER_PIXELS:
