@@ -1,0 +1,133 @@
+"""Capture the real application for comparison with docs/design/mockups.
+
+Run: ``uv run python spikes/screenshots.py [outdir]``; set QT_SCALE_FACTOR to test DPI scaling.
+"""
+
+from __future__ import annotations
+
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+import pymupdf
+
+from pdfstudio.app import create
+from pdfstudio.ui import dialogs
+from pdfstudio.ui.theme import ThemeMode
+
+ROOT = Path(__file__).resolve().parent.parent
+LOREM = (
+    "Gesamtdarstellung des Projektverlaufs, der erreichten Meilensteine, Ergebnisse und "
+    "Handlungsempfehlungen für die nächste Projektphase."
+)
+
+
+def demo(path: Path) -> None:
+    doc = pymupdf.open()
+    page = doc.new_page(width=595, height=842)
+    sh = page.new_shape()
+    for y, colour in ((560, (0.75, 0.87, 1)), (620, (0.4, 0.65, 0.96)), (690, (0.03, 0.4, 0.85))):
+        sh.draw_polyline(
+            [(0, y), (200, y + 50), (420, y - 30), (595, y - 110), (595, 842), (0, 842)]
+        )
+        sh.finish(fill=colour, color=None)
+    sh.draw_rect(pymupdf.Rect(60, 300, 130, 304))
+    sh.finish(fill=(0.03, 0.4, 0.85), color=None)
+    sh.commit()
+    page.insert_text((60, 90), "Muster AG", fontname="hebo", fontsize=16)
+    page.insert_text(
+        (60, 200), "Projektbericht", fontname="hebo", fontsize=52, color=(0.08, 0.14, 0.24)
+    )
+    page.insert_text((60, 260), "2025", fontname="hebo", fontsize=52, color=(0.03, 0.4, 0.85))
+    page.insert_textbox(pymupdf.Rect(60, 330, 430, 430), LOREM, fontsize=14, fontname="helv")
+    for i in range(1, 12):
+        p = doc.new_page(width=595, height=842)
+        p.insert_text((60, 90), f"{i}. Kapitel", fontname="hebo", fontsize=24)
+        p.insert_textbox(pymupdf.Rect(60, 120, 535, 780), (LOREM + "\n\n") * 6, fontsize=12)
+    doc.save(path)
+
+
+def main() -> int:
+    out = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "docs" / "design" / "screenshots"
+    out.mkdir(parents=True, exist_ok=True)
+
+    def wait(cond=lambda: False, seconds=0.4):
+        end = time.perf_counter() + seconds
+        while time.perf_counter() < end and not cond():
+            app.processEvents()
+            time.sleep(0.005)
+
+    def shot(name: str) -> None:
+        wait(seconds=0.5)
+        win.grab().save(str(out / f"{name}.png"))
+
+    with tempfile.TemporaryDirectory() as tmp:
+        app, win = create(sys.argv[:1], Path(tmp) / "data", ThemeMode.LIGHT)
+        pdf, second = Path(tmp) / "Projektbericht 2025.pdf", Path(tmp) / "Vertrag.pdf"
+        demo(pdf)
+        demo(second)
+        bad = Path(tmp) / "Defekt.pdf"
+        bad.write_bytes(b"kein PDF")
+        win.show()
+        shot("empty-light")
+        for n, path in enumerate((pdf, second), 1):
+            win.open_path(path)
+            wait(lambda n=n: len(win.views()) == n, 10)
+        win.tabs.setCurrentIndex(0)
+        view = win.current_view()
+        canvas = view.canvas
+        wait(lambda: canvas._rendered_once, 10)
+        wait(seconds=1)
+        shot("viewer-light")
+        win.actions_["find"].trigger()
+        view.search.field.setText("meilensteine")
+        wait(seconds=1.5)
+        shot("search-light")
+        view.search.close_search()
+        view.side._outline_tab.click()
+        shot("outline-light")
+        view.side._pages_tab.click()
+        win.actions_["organize"].trigger()
+        view.grid.select_pages([2, 3])
+        win.actions_["rotate_right"].trigger()
+        wait(lambda: not view.busy, 5)
+        view.grid._drop_at = 6
+        wait(seconds=1)
+        shot("organizer-light")
+        win._themes.set_mode(ThemeMode.DARK)
+        shot("organizer-dark")
+        win.actions_["organize"].trigger()
+        win.open_path(bad)
+        wait(win.message.isVisible, 10)
+        shot("viewer-error-dark")
+        win.message.hide()
+        shot("viewer-dark")
+        for _ in range(2):
+            win.current_view().state["dirty"] = False
+            win.close_tab(0)
+        # No real user paths in published pictures.
+        win.empty.set_recent([Path("C:/Dokumente") / p.name for p in (second, pdf)])
+        shot("home-dark")
+        win._themes.set_mode(ThemeMode.LIGHT)
+        shot("home-light")
+        win.open_path(pdf)
+        wait(lambda: win.current_view() is not None, 10)
+        win.resize(640, 480)
+        wait(seconds=1)
+        shot("viewer-minimum-light")
+        win.actions_["organize"].trigger()
+        wait(seconds=1)
+        shot("organizer-minimum-light")
+        dialog = dialogs.BlankPageDialog(win, (595, 842))
+        dialog.show()
+        wait()
+        dialog.grab().save(str(out / "dialog-blank-light.png"))
+        dialog.close()
+        win.current_view().state["dirty"] = False
+        win.close()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

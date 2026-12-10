@@ -1,0 +1,78 @@
+#Requires -Version 5.1
+# Portable folder: python.org's signed embeddable Python + locked wheels + our package.
+# Produces dist\PDFStudio, smoke-tests it, then writes ZIP and SHA256. See docs/adr/0003-packaging.md.
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+Set-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
+$PyVersion = '3.13.17'  # last 3.13 with Windows binaries on python.org
+$PySha256 = '9e35319bffedab8b36ad44d8f377cb4f1733bcec257a0b6d04d94f01486ddb38'
+
+function Assert-Exit([string]$What) { if ($LASTEXITCODE) { throw "$What fehlgeschlagen (Code $LASTEXITCODE)." } }
+
+# --- signed runtime
+New-Item -ItemType Directory -Force build\portable | Out-Null
+$archive = "build\portable\python-$PyVersion-embed-amd64.zip"
+if (-not (Test-Path -LiteralPath $archive)) {
+    Invoke-WebRequest "https://www.python.org/ftp/python/$PyVersion/python-$PyVersion-embed-amd64.zip" -OutFile $archive -UseBasicParsing
+}
+if ((Get-FileHash -LiteralPath $archive).Hash -ne $PySha256) { throw 'Python-Archiv: SHA256 stimmt nicht.' }
+$root = 'dist\PDFStudio'
+if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }
+Expand-Archive -LiteralPath $archive -DestinationPath "$root\runtime"
+foreach ($f in 'python.exe', 'pythonw.exe', 'python313.dll') {
+    $sig = Get-AuthenticodeSignature -LiteralPath "$root\runtime\$f"
+    if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Python Software Foundation') {
+        throw "$f ist nicht von der Python Software Foundation signiert."
+    }
+}
+# No site-packages, no PYTHON* variables, nothing from the user's own Python.
+Set-Content -LiteralPath "$root\runtime\python313._pth" -Value 'python313.zip', '.', '..\app' -Encoding ascii
+
+# --- locked dependencies and our code
+$req = 'build\portable\requirements.txt'
+uv export --locked --extra ocr --no-dev --no-emit-project --quiet --output-file $req; Assert-Exit 'uv export'
+uv pip install --target "$root\app" --python-version 3.13 --only-binary ':all:' --require-hashes --no-config --quiet -r $req; Assert-Exit 'uv pip install'
+Copy-Item -Recurse src\pdfstudio "$root\app\pdfstudio"
+Get-ChildItem -LiteralPath "$root\app" -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse -Force
+Remove-Item -Recurse -Force -LiteralPath "$root\app\bin" -ErrorAction SilentlyContinue  # unused launchers
+
+# --- drop what is never loaded
+$qt = "$root\app\PySide6"
+Get-ChildItem -LiteralPath $qt -File | Where-Object {
+    $_.Name -match '^(Qt6?(Qml|Quick|Network|OpenGL|DBus|Designer|Test|Sql|Help|UiTools|Labs|VirtualKeyboard|Xml|Concurrent))|^opengl32sw|\.exe$|\.pyi$|^avcodec|^avformat|^avutil|^sw(re|sc)'
+} | Remove-Item -Force
+foreach ($d in 'qml', 'include', 'metatypes', 'typesystems', 'glue', 'scripts', 'support', 'doc', 'resources') {
+    Remove-Item -Recurse -Force -LiteralPath "$qt\$d" -ErrorAction SilentlyContinue
+}
+Get-ChildItem -LiteralPath "$qt\translations" -ErrorAction SilentlyContinue | Where-Object Name -notmatch '^qtbase_(de|en)' | Remove-Item -Recurse -Force
+Get-ChildItem -LiteralPath "$qt\plugins" -ErrorAction SilentlyContinue | Where-Object Name -notin 'platforms', 'styles', 'imageformats', 'iconengines', 'printsupport' | Remove-Item -Recurse -Force
+Get-ChildItem -LiteralPath "$root\app\cv2" -Filter '*videoio_ffmpeg*' -ErrorAction SilentlyContinue | Remove-Item -Force
+# Clean Windows has no VC++ runtime; the application directory is searched first by every DLL.
+Get-ChildItem -LiteralPath $qt -Filter 'msvcp140*.dll' | Copy-Item -Destination "$root\runtime"
+
+# --- starter, documents
+Set-Content -LiteralPath "$root\PDF Studio.cmd" -Encoding ascii -Value '@start "" "%~dp0runtime\pythonw.exe" -m pdfstudio.app %*'
+New-Item -ItemType Directory -Force "$root\licenses" | Out-Null
+Copy-Item docs\licenses\*, LICENSE "$root\licenses"
+Copy-Item -LiteralPath "$root\runtime\LICENSE.txt" "$root\licenses\python-LICENSE.txt"
+
+# --- smoke test from a path with spaces and umlauts, without the developer's PATH or Python variables
+$test = Join-Path $env:TEMP "PDF Studio Pr$([char]0xFC)fung $PID"
+Copy-Item -Recurse -LiteralPath $root $test
+$out = Join-Path (Get-Location) 'artifacts\smoke_portable'
+$path = $env:PATH
+try {
+    $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+    $p = Start-Process -FilePath "$test\runtime\pythonw.exe" -ArgumentList '-m', 'pdfstudio.app', '--smoke-test', "`"$out`"" -PassThru
+    if (-not $p.WaitForExit(120000)) { $p.Kill(); throw 'Smoke-Test: Zeitlimit erreicht.' }
+    if ($p.ExitCode) { throw "Smoke-Test fehlgeschlagen, siehe $out\smoke.json" }
+} finally {
+    $env:PATH = $path
+    Remove-Item -Recurse -Force -LiteralPath $test -ErrorAction SilentlyContinue
+}
+
+$zip = 'dist\PDFStudio-win-x64.zip'
+Compress-Archive -Path $root -DestinationPath $zip -Force
+(Get-FileHash -LiteralPath $zip).Hash | Set-Content -LiteralPath "$zip.sha256"
+$mb = [math]::Round((Get-ChildItem -LiteralPath $root -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)
+Write-Host "PASS $zip (Ordner $mb MB, ZIP $([math]::Round((Get-Item $zip).Length / 1MB)) MB)"

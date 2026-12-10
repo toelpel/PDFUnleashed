@@ -1,0 +1,376 @@
+"""One open document: page canvas, sidebar, page organiser, search, and its editing state."""
+
+from __future__ import annotations
+
+import itertools
+from collections.abc import Callable
+from pathlib import Path
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QAction
+from PySide6.QtWidgets import (
+    QHBoxLayout,
+    QSplitter,
+    QStackedWidget,
+    QToolButton,
+    QTreeWidget,
+    QTreeWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
+
+from pdfstudio.infrastructure.worker.client import WorkerClient
+
+from . import dialogs, theme
+from .actions import ActionRegistry
+from .canvas import PageCanvas
+from .components import label
+from .pages import PageList, PageModel
+from .search_bar import SearchBar
+
+_session_ids = itertools.count(1)
+CHANGE_TIMEOUT_MS = 120_000
+SAVE_TIMEOUT_MS = 600_000
+
+
+class OutlineTree(QTreeWidget):
+    target = Signal(int, float)
+
+    def __init__(self):
+        super().__init__()
+        self.setHeaderHidden(True)
+        self.setAccessibleName(self.tr("Lesezeichen"))
+        self.itemClicked.connect(self._go)
+        self.itemActivated.connect(self._go)
+
+    def set_entries(self, entries: list[dict]) -> None:
+        self.clear()
+        parents: list[tuple[int, QTreeWidgetItem]] = []
+        for e in entries:
+            while parents and parents[-1][0] >= e["level"]:
+                parents.pop()
+            item = QTreeWidgetItem(parents[-1][1] if parents else self, [e["title"]])
+            item.setToolTip(0, e["title"])
+            item.setData(0, Qt.ItemDataRole.UserRole, (e["page"], e["y"]))
+            item.setDisabled(e["page"] < 0)
+            parents.append((e["level"], item))
+        self.expandToDepth(0)
+
+    def _go(self, item: QTreeWidgetItem) -> None:
+        page, y = item.data(0, Qt.ItemDataRole.UserRole)
+        if page >= 0:
+            self.target.emit(page, y)
+
+
+class SidePanel(QWidget):
+    def __init__(self, pages: PageList, actions: ActionRegistry):
+        super().__init__()
+        self.setObjectName("sidePanel")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        self.outline = OutlineTree()
+        self._no_outline = label(self.tr("Dieses Dokument hat keine Lesezeichen."), "secondary")
+        self._no_outline.setWordWrap(True)
+        self._no_outline.setAlignment(Qt.AlignmentFlag.AlignTop)
+        self._no_outline.setContentsMargins(*[theme.SPACE_M] * 4)
+        self._stack = QStackedWidget()
+        for w in (pages, self.outline, self._no_outline):
+            self._stack.addWidget(w)
+        head = QWidget(objectName="toolRow")
+        head.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        row = QHBoxLayout(head)
+        row.setContentsMargins(theme.SPACE_S, theme.SPACE_XS, theme.SPACE_S, theme.SPACE_XS)
+        row.setSpacing(theme.SPACE_XS)
+        self._pages_tab = self._tab(self.tr("Seiten"), 0)
+        self._outline_tab = self._tab(self.tr("Lesezeichen"), 1)
+        row.addWidget(self._pages_tab)
+        row.addWidget(self._outline_tab)
+        row.addStretch()
+        box = QVBoxLayout(self)
+        box.setContentsMargins(0, 0, 0, 0)
+        box.setSpacing(0)
+        box.addWidget(head)
+        box.addWidget(self._stack, 1)
+        self._has_outline = False
+        self._pages_tab.setChecked(True)
+
+    def _tab(self, text: str, n: int) -> QToolButton:
+        button = QToolButton(text=text, checkable=True, autoExclusive=True)
+        button.setProperty("role", "text")
+        button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        button.clicked.connect(lambda: self._select(n))
+        return button
+
+    def _select(self, n: int) -> None:
+        self._stack.setCurrentIndex(n if n == 0 or self._has_outline else 2)
+
+    def set_outline(self, entries: list[dict]) -> None:
+        self._has_outline = bool(entries)
+        self.outline.set_entries(entries)
+        self._select(1 if self._outline_tab.isChecked() else 0)
+
+
+class Organizer(QWidget):
+    """The page grid with its own small command row (reference: mockup 05)."""
+
+    def __init__(self, pages: PageList, actions: ActionRegistry):
+        super().__init__()
+        row = QHBoxLayout()
+        row.setContentsMargins(theme.SPACE_S, theme.SPACE_XS, theme.SPACE_S, theme.SPACE_XS)
+        row.setSpacing(theme.SPACE_XS)
+        groups = (
+            ("rotate_left", "rotate_right"),
+            ("duplicate", "delete_pages"),
+            ("insert_blank", "insert_pdf", "insert_images"),
+        )
+        for names in groups:
+            for name in names:
+                row.addWidget(self._button(actions[name]))
+            row.addSpacing(theme.SPACE_S)
+        row.addStretch()
+        head = QWidget(objectName="toolRow")
+        head.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        head.setLayout(row)
+        box = QVBoxLayout(self)
+        box.setContentsMargins(0, 0, 0, 0)
+        box.setSpacing(0)
+        box.addWidget(head)
+        box.addWidget(pages, 1)
+        self._buttons = head.findChildren(QToolButton)
+
+    @staticmethod
+    def _button(action: QAction) -> QToolButton:
+        button = QToolButton()
+        button.setDefaultAction(action)
+        button.setProperty("role", "text")
+        button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        button.setAccessibleName(action.iconText())
+        rotate = action.iconText().startswith("Nach")
+        style = Qt.ToolButtonStyle
+        button.setToolButtonStyle(
+            style.ToolButtonIconOnly if rotate else style.ToolButtonTextBesideIcon
+        )
+        return button
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        # Narrow windows show icons only; names stay available as tooltips.
+        wide = event.size().width() > 760
+        style = Qt.ToolButtonStyle
+        for b in self._buttons:
+            if not b.accessibleName().startswith("Nach"):
+                b.setToolButtonStyle(
+                    style.ToolButtonTextBesideIcon if wide else style.ToolButtonIconOnly
+                )
+
+
+class DocumentView(QWidget):
+    """``session`` identifies the document in the worker, ``folder`` holds its working copy."""
+
+    changed = Signal()  # anything the window shows about this document
+    failed = Signal(str, str)  # error code, message
+
+    def __init__(
+        self,
+        worker: WorkerClient,
+        actions: ActionRegistry,
+        path: Path,
+        folder: Path,
+        parent: QWidget | None = None,
+    ):
+        super().__init__(parent)
+        self._worker = worker
+        self.path, self.folder = path, folder
+        self.session = f"s{next(_session_ids)}"
+        self.password: str | None = None  # kept in memory only, to reopen after a worker crash
+        self.state: dict = {"dirty": False, "undo": None, "redo": None, "blocked": None,
+                            "signed": False}  # fmt: skip
+        self.signature_confirmed = False
+        self.busy = ""  # what is being done right now, empty if nothing
+
+        self.canvas = PageCanvas(worker, self.session)
+        self.model = PageModel(self)
+        self.thumbs = PageList(worker, self.session, self.model, grid=False)
+        self.grid = PageList(worker, self.session, self.model, grid=True)
+        self.search = SearchBar(worker, self.session, self.canvas, actions)
+        self.side = SidePanel(self.thumbs, actions)
+        self.organizer = Organizer(self.grid, actions)
+
+        reader = QWidget()
+        box = QVBoxLayout(reader)
+        box.setContentsMargins(0, 0, 0, 0)
+        box.setSpacing(0)
+        box.addWidget(self.search)
+        box.addWidget(self.canvas, 1)
+        self._stack = QStackedWidget()
+        self._stack.addWidget(reader)
+        self._stack.addWidget(self.organizer)
+        self._splitter = QSplitter(Qt.Orientation.Horizontal)
+        self._splitter.setHandleWidth(1)
+        self._splitter.addWidget(self.side)
+        self._splitter.addWidget(self._stack)
+        self._splitter.setStretchFactor(1, 1)
+        self._splitter.setCollapsible(1, False)
+        self.side.setMinimumWidth(170)
+        self._splitter.setSizes([190, 900])
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(self._splitter)
+        self.setFocusProxy(self.canvas)
+
+        self._sidebar = True
+        self.canvas.page_changed.connect(self._page_changed)
+        self.thumbs.activated_page.connect(self.canvas.go_to_page)
+        self.grid.doubleClicked.connect(lambda i: self._open_from_grid(i.row()))
+        self.side.outline.target.connect(self.canvas.go_to_page)
+        self.search.closed.connect(self.canvas.setFocus)
+        for pages in (self.thumbs, self.grid):
+            pages.selection_changed.connect(self.changed)
+            pages.move_requested.connect(
+                lambda chosen, before: self.change("move", pages=chosen, before=before)
+            )
+            pages.pages_dropped.connect(
+                lambda source, chosen, at: self.change(
+                    "session", source=source, pages=chosen, at=at
+                )
+            )
+
+    # ------------------------------------------------------------ layout
+    @property
+    def organizing(self) -> bool:
+        return self._stack.currentIndex() == 1
+
+    def set_organizing(self, on: bool) -> None:
+        if on == self.organizing:
+            return
+        self._stack.setCurrentIndex(1 if on else 0)
+        self._show_side()
+        if on:
+            self.grid.select_pages([self.canvas.current_page])
+            self.grid.setFocus()
+        else:
+            chosen = self.grid.selected_pages()
+            if chosen:
+                self.canvas.go_to_page(chosen[0])
+            self.canvas.setFocus()
+        self.changed.emit()
+
+    def _open_from_grid(self, page: int) -> None:
+        self.grid.select_pages([page])
+        self.set_organizing(False)
+
+    def set_sidebar(self, on: bool) -> None:
+        self._sidebar = on
+        self._show_side()
+
+    def _show_side(self) -> None:
+        self.side.setVisible(self._sidebar and not self.organizing)
+
+    # ------------------------------------------------------------ pages
+    def target_pages(self) -> list[int]:
+        """The pages that page commands act on."""
+        pages = self.grid if self.organizing else self.thumbs
+        chosen = pages.selected_pages() if self.organizing or self.side.isVisible() else []
+        return chosen or ([] if self.organizing else [self.canvas.current_page])
+
+    def insert_position(self) -> int:
+        chosen = self.target_pages()
+        return chosen[-1] + 1 if chosen else self.canvas.page_count
+
+    def _page_changed(self, page: int) -> None:
+        chosen = self.thumbs.selected_pages()
+        if chosen != [page] and not (len(chosen) > 1 and self.thumbs.hasFocus()):
+            self.thumbs.select_pages([page])
+
+    def apply(self, result: dict) -> None:
+        """Show the state the worker reported."""
+        self.state = {k: v for k, v in result.items() if k not in ("pages", "select")}
+        pages = result["pages"]
+        if pages != self.model.pages:
+            for widget in (self.thumbs, self.grid):
+                widget.cancel()
+            self.model.set_pages(pages)
+            self.canvas.set_pages(pages)
+            for widget in (self.thumbs, self.grid):
+                widget.pages_changed()
+            select = result.get("select") or [self.canvas.current_page]
+            self.grid.select_pages(select)
+            if result.get("select") and not self.organizing:
+                self.canvas.go_to_page(select[0])
+            self.thumbs.select_pages([self.canvas.current_page])
+            self.search.restart()
+            self._worker.request(
+                "outline",
+                {"session": self.session},
+                lambda entries, _: self.side.set_outline(entries),
+                priority=8,
+                group=f"outline:{self.session}",
+            )
+        self.changed.emit()
+
+    def release(self) -> None:
+        """Cancel everything this view still wants from the worker."""
+        self.search.close_search()
+        self.canvas.release()
+        self.thumbs.release()
+        self.grid.release()
+        self._worker.cancel(f"outline:{self.session}")
+
+    # ------------------------------------------------------------ changes
+    def change(self, kind: str, *, then: Callable[[], None] | None = None, **args) -> None:
+        """Ask the worker for one change. Ignored while another one is running."""
+        if self.busy:
+            return
+        if kind not in ("undo", "redo"):
+            if self.state["blocked"]:
+                self.failed.emit("protected", self.state["blocked"])
+                return
+            if self.state["signed"] and not self.signature_confirmed:
+                if not dialogs.confirm_signed(self):
+                    return
+                self.signature_confirmed = True
+        self._start(self.tr("Wird geändert …"))
+
+        def done(result, _payload) -> None:
+            self.busy = ""
+            self.apply(result)
+            if then:
+                then()
+
+        self._worker.request(
+            "change",
+            {"session": self.session, "kind": kind, **args},
+            done,
+            self._failed,
+            priority=1,
+            timeout_ms=CHANGE_TIMEOUT_MS,
+        )
+
+    def save(self, target: Path, *, overwrite: bool, then: Callable[[], None] | None) -> None:
+        if self.busy:
+            return
+        self._start(self.tr("Wird gespeichert …"))
+
+        def done(result, _payload) -> None:
+            self.busy = ""
+            self.path = Path(result["path"])
+            self.apply(result)
+            if then:
+                then()
+
+        self._worker.request(
+            "save",
+            {"session": self.session, "path": str(target), "overwrite": overwrite},
+            done,
+            self._failed,
+            priority=1,
+            timeout_ms=SAVE_TIMEOUT_MS,
+        )
+
+    def _start(self, text: str) -> None:
+        self.busy = text
+        self.changed.emit()
+
+    def _failed(self, code: str, message: str) -> None:
+        self.busy = ""
+        self.changed.emit()
+        self.failed.emit(code, message)

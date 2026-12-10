@@ -1,0 +1,107 @@
+"""One QAction per command, shared by toolbar, status bar, menus and shortcuts."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from PySide6.QtCore import QCoreApplication, QObject, Qt
+from PySide6.QtGui import QAction, QActionGroup, QKeySequence
+
+from .icons import icon
+
+
+@dataclass(frozen=True, slots=True)
+class Spec:
+    text: str
+    icon: str
+    shortcuts: tuple[str, ...] = ()
+    group: str | None = None
+    needs_document: bool = True
+    checkable: bool = False
+    short: str = ""  # label on buttons, if shorter than in menus
+
+
+SPECS: dict[str, Spec] = {
+    "open": Spec("Öffnen …", "folder-open", ("Ctrl+O",), needs_document=False, short="Öffnen"),
+    "save": Spec("Speichern", "save", ("Ctrl+S",)),
+    "save_as": Spec("Speichern unter …", "", ("Ctrl+Shift+S",)),
+    "close_tab": Spec("Tab schliessen", "x", ("Ctrl+W", "Ctrl+F4")),
+    "quit": Spec("Beenden", "", ("Alt+F4",), needs_document=False),
+    "next_tab": Spec("Nächster Tab", "", ("Ctrl+Tab",)),
+    "prev_tab": Spec("Vorheriger Tab", "", ("Ctrl+Shift+Tab",)),
+    "undo": Spec("Rückgängig", "undo-2", ("Ctrl+Z",)),
+    "redo": Spec("Wiederholen", "redo-2", ("Ctrl+Y", "Ctrl+Shift+Z")),
+    "copy": Spec("Kopieren", "copy", ("Ctrl+C",)),
+    "find": Spec("Suchen", "search", ("Ctrl+F",)),
+    "find_next": Spec("Nächster Treffer", "chevron-down", ("F3",)),
+    "find_prev": Spec("Vorheriger Treffer", "chevron-up", ("Shift+F3",)),
+    "select": Spec("Auswählen", "mouse-pointer-2", ("V",), group="tool"),
+    "hand": Spec("Hand", "hand", ("H",), group="tool"),
+    "zoom_in": Spec("Vergrössern", "zoom-in", ("Ctrl++", "Ctrl+=")),
+    "zoom_out": Spec("Verkleinern", "zoom-out", ("Ctrl+-",)),
+    "zoom_100": Spec("Originalgrösse", "expand", ("Ctrl+0",)),
+    "fit_page": Spec("Ganze Seite", "fullscreen", ("Ctrl+1",)),
+    "fit_width": Spec("Seitenbreite", "move-horizontal", ("Ctrl+2",)),
+    "continuous": Spec("Fortlaufend", "", checkable=True, needs_document=False),
+    "sidebar": Spec("Seitenleiste", "panel-left", ("Ctrl+B",), checkable=True),
+    "fullscreen": Spec("Vollbild", "", ("F11",), checkable=True, needs_document=False),
+    "first": Spec("Erste Seite", "chevron-first", ("Ctrl+Home",)),
+    "prev": Spec("Vorherige Seite", "chevron-left", ("Ctrl+PgUp",)),
+    "next": Spec("Nächste Seite", "chevron-right", ("Ctrl+PgDown",)),
+    "last": Spec("Letzte Seite", "chevron-last", ("Ctrl+End",)),
+    "organize": Spec("Seiten organisieren", "layout-grid", ("Ctrl+Shift+O",), checkable=True,
+                     short="Seiten"),
+    "rotate_left": Spec("Nach links drehen", "rotate-ccw", ("Ctrl+Shift+L",)),
+    "rotate_right": Spec("Nach rechts drehen", "rotate-cw", ("Ctrl+Shift+R",)),
+    "duplicate": Spec("Seiten duplizieren", "copy-plus", ("Ctrl+D",), short="Duplizieren"),
+    "delete_pages": Spec("Seiten löschen", "trash-2", short="Löschen"),
+    "copy_pages": Spec("Seiten kopieren", "copy"),
+    "paste_pages": Spec("Seiten einfügen", "file-plus", ("Ctrl+Shift+V",)),
+    "insert_blank": Spec("Leere Seite einfügen …", "file-plus", short="Leere Seite"),
+    "insert_pdf": Spec("Seiten aus PDF einfügen …", "file-input", short="Aus PDF"),
+    "insert_images": Spec("Bilder als Seiten einfügen …", "image-plus", short="Bilder"),
+    "theme": Spec("Hell/Dunkel umschalten", "sun-moon", ("Ctrl+Shift+D",), needs_document=False),
+}  # fmt: skip
+
+
+class ActionRegistry(QObject):
+    def __init__(self, parent: QObject):
+        super().__init__(parent)
+        self._actions: dict[str, QAction] = {}
+        groups: dict[str, QActionGroup] = {}
+        for name, spec in SPECS.items():
+            action = QAction(QCoreApplication.translate("Actions", spec.text), parent)
+            if spec.icon:
+                action.setIcon(icon(spec.icon))
+            if spec.short:
+                action.setIconText(QCoreApplication.translate("Actions", spec.short))
+            action.setCheckable(spec.checkable)
+            keys = [QKeySequence(k) for k in spec.shortcuts]
+            action.setShortcuts(keys)
+            action.setShortcutContext(Qt.ShortcutContext.WindowShortcut)
+            if keys:
+                shown = keys[0].toString(QKeySequence.SequenceFormat.NativeText)
+                action.setToolTip(f"{action.text().removesuffix(' …')} ({shown})")
+            if spec.group:
+                action.setCheckable(True)
+                if spec.group not in groups:
+                    groups[spec.group] = QActionGroup(parent)
+                groups[spec.group].addAction(action)
+            self._actions[name] = action
+
+    def __getitem__(self, name: str) -> QAction:
+        return self._actions[name]
+
+    def names(self) -> list[str]:
+        return list(self._actions)
+
+    def set_hint(self, name: str, what: str | None) -> None:
+        """Say in the tooltip what an action would affect, e.g. which step is undone."""
+        action = self._actions[name]
+        base = action.toolTip().split("\n")[0]
+        action.setToolTip(f"{base}\n{what}" if what else base)
+
+    def set_document_open(self, is_open: bool) -> None:
+        for name, spec in SPECS.items():
+            if spec.needs_document:
+                self._actions[name].setEnabled(is_open)

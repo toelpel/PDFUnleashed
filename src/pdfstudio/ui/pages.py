@@ -1,0 +1,415 @@
+"""Page thumbnails with multi-selection and drag & drop: the sidebar and the organiser grid."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from PySide6.QtCore import (
+    QAbstractListModel,
+    QItemSelection,
+    QItemSelectionRange,
+    QMimeData,
+    QModelIndex,
+    QPoint,
+    QRect,
+    QSize,
+    Qt,
+    QTimer,
+    Signal,
+)
+from PySide6.QtGui import QColor, QDrag, QImage, QKeySequence, QPainter, QPen, QPixmap
+from PySide6.QtWidgets import QAbstractItemView, QListView, QStyle, QStyledItemDelegate
+
+from pdfstudio.infrastructure.worker.client import WorkerClient
+
+from . import theme
+from .canvas import TileCache
+
+MIME = "application/x-pdfstudio-pages"
+CACHE_BYTES = 64 * 2**20
+IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg"}
+_LABEL = 24
+_PAD = theme.SPACE_S
+
+
+def encode_pages(session: str, pages: list[int]) -> QMimeData:
+    mime = QMimeData()
+    mime.setData(MIME, json.dumps({"session": session, "pages": pages}).encode())
+    return mime
+
+
+def decode_pages(mime: QMimeData) -> tuple[str, list[int]] | None:
+    """Session and pages of our own drag or clipboard data."""
+    if not mime.hasFormat(MIME):
+        return None
+    try:
+        data = json.loads(mime.data(MIME).data())
+        session, pages = data["session"], data["pages"]
+    except (ValueError, KeyError, TypeError):
+        return None
+    if not isinstance(session, str) or not all(type(p) is int for p in pages):
+        return None
+    return session, pages
+
+
+class PageModel(QAbstractListModel):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.pages: list[dict] = []
+
+    def set_pages(self, pages: list[dict]) -> None:
+        self.beginResetModel()
+        self.pages = pages
+        self.endResetModel()
+
+    def rowCount(self, parent: QModelIndex | None = None) -> int:
+        return 0 if parent and parent.isValid() else len(self.pages)
+
+    def data(self, index: QModelIndex, role: int = Qt.ItemDataRole.DisplayRole):
+        if not index.isValid():
+            return None
+        if role == Qt.ItemDataRole.DisplayRole:
+            return str(index.row() + 1)
+        if role == Qt.ItemDataRole.AccessibleTextRole:
+            return self.tr("Seite {0} von {1}").format(index.row() + 1, len(self.pages))
+        return None
+
+    def flags(self, index: QModelIndex) -> Qt.ItemFlag:
+        flags = super().flags(index)
+        return flags | Qt.ItemFlag.ItemIsDragEnabled if index.isValid() else flags
+
+
+class _Delegate(QStyledItemDelegate):
+    def sizeHint(self, _option, _index) -> QSize:
+        view: PageList = self.parent()
+        width = view.thumb_size + 2 * _PAD
+        if not view.grid:  # one centred column
+            width = max(width, view.viewport().width() - 2)
+        return QSize(width, view.thumb_size + 2 * _PAD + _LABEL)
+
+    def paint(self, painter: QPainter, option, index: QModelIndex) -> None:
+        view: PageList = self.parent()
+        t, row = theme.tokens(), index.row()
+        selected = bool(option.state & QStyle.StateFlag.State_Selected)
+        focused = bool(option.state & QStyle.StateFlag.State_HasFocus)
+        hover = bool(option.state & QStyle.StateFlag.State_MouseOver)
+        painter.save()
+        painter.setRenderHints(
+            QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform
+        )
+        cell = option.rect.adjusted(2, 2, -2, -2)
+        if selected or hover:
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(t.selection if selected else t.hover))
+            painter.drawRoundedRect(cell, theme.RADIUS, theme.RADIUS)
+        page = view.page_rect(option.rect, row)
+        painter.fillRect(page, Qt.GlobalColor.white)
+        if pixmap := view.thumbnail(row):
+            painter.drawPixmap(page, pixmap)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.setPen(QPen(QColor(t.accent if selected else t.border), 2 if selected else 1))
+        painter.drawRect(page)
+        label = QRect(cell.x(), cell.bottom() - _LABEL, cell.width(), _LABEL)
+        painter.setPen(QColor(t.text if selected else t.text_secondary))
+        font = option.font
+        font.setBold(selected)
+        painter.setFont(font)
+        painter.drawText(label, Qt.AlignmentFlag.AlignCenter, index.data())
+        if focused:
+            painter.setPen(QPen(QColor(t.text), 1, Qt.PenStyle.DotLine))
+            painter.drawRoundedRect(cell, theme.RADIUS, theme.RADIUS)
+        painter.restore()
+
+
+class PageList(QListView):
+    """``activated_page`` on click or Enter; changes are requested, never done here."""
+
+    activated_page = Signal(int)
+    selection_changed = Signal()
+    move_requested = Signal(list, int)  # pages, before
+    pages_dropped = Signal(str, list, int)  # session, pages, before
+    files_dropped = Signal(list, int)  # paths, before
+    copy_requested = Signal()
+    paste_requested = Signal()
+    delete_requested = Signal()
+
+    def __init__(self, worker: WorkerClient, session: str, model: PageModel, *, grid: bool):
+        super().__init__()
+        self._worker, self._session, self.grid = worker, session, grid
+        self.thumb_size = 190 if grid else 130
+        self._cache = TileCache(CACHE_BYTES)
+        self._pending: set[tuple] = set()
+        self._failed: set[tuple] = set()
+        self._drop_at: int | None = None
+        self.setModel(model)
+        self.setItemDelegate(_Delegate(self))
+        self.setViewMode(QListView.ViewMode.IconMode)
+        self.setMovement(QListView.Movement.Static)
+        self.setResizeMode(QListView.ResizeMode.Adjust)
+        self.setUniformItemSizes(True)
+        self.setSpacing(theme.SPACE_S if grid else 0)
+        self.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setMouseTracking(True)
+        self.setDragEnabled(True)
+        self.setAcceptDrops(True)
+        self.setDropIndicatorShown(False)  # ours marks the gap between pages
+        self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.setAccessibleName(self.tr("Seitenübersicht") if grid else self.tr("Seiten"))
+        self._timer = QTimer(self, singleShot=True, interval=40)
+        self._timer.timeout.connect(self._request_visible)
+        self.verticalScrollBar().valueChanged.connect(lambda _v: self._timer.start())
+        self.selectionModel().selectionChanged.connect(lambda *_: self.selection_changed.emit())
+        self.clicked.connect(lambda i: self.activated_page.emit(i.row()))
+        self.activated.connect(lambda i: self.activated_page.emit(i.row()))
+
+    # ------------------------------------------------------------ pages
+    def pages_changed(self) -> None:
+        """The model was reset: stale requests and pixmaps go, thumbnails that still fit stay."""
+        self.cancel()
+        model: PageModel = self.model()
+        self._cache.keep({(p["id"], p["rotation"]) for p in model.pages})
+        self._failed.clear()
+        self._timer.start()
+
+    def cancel(self) -> None:
+        self._worker.cancel(self._group)
+        self._pending.clear()
+
+    def release(self) -> None:
+        """The document is being closed: ask the worker for nothing any more."""
+        self.cancel()
+        self._timer.stop()
+        self.model().set_pages([])
+        self._timer.stop()
+
+    def reset_render(self) -> None:
+        self._cache.clear()
+        self.pages_changed()
+
+    def selected_pages(self) -> list[int]:
+        return sorted(i.row() for i in self.selectedIndexes())
+
+    def select_pages(self, pages: list[int]) -> None:
+        model = self.selectionModel()
+        selection = QItemSelection()  # in one go: every single change would refresh the window
+        for n in pages:
+            index = self.model().index(n, 0)
+            selection.append(QItemSelectionRange(index))
+        model.select(selection, model.SelectionFlag.ClearAndSelect)
+        if pages:
+            first = self.model().index(pages[0], 0)
+            model.setCurrentIndex(first, model.SelectionFlag.NoUpdate)
+            self.scrollTo(first)
+
+    # ------------------------------------------------------------ thumbnails
+    @property
+    def _group(self) -> str:
+        return f"thumbs:{self._session}:{self.grid}"
+
+    def _scale(self, row: int) -> float:
+        page = self.model().pages[row]
+        return self.thumb_size / max(page["w"], page["h"])
+
+    def page_rect(self, cell: QRect, row: int) -> QRect:
+        page, s = self.model().pages[row], self._scale(row)
+        w, h = max(8, round(page["w"] * s)), max(8, round(page["h"] * s))
+        x = cell.center().x() - w // 2
+        return QRect(x, cell.y() + _PAD + (self.thumb_size - h) // 2, w, h)
+
+    def _key(self, row: int) -> tuple:
+        page = self.model().pages[row]
+        dpr = round(self.devicePixelRatioF() * 100)
+        return (page["id"], page["rotation"]), self.thumb_size, dpr
+
+    def thumbnail(self, row: int) -> QPixmap | None:
+        pixmap = self._cache.get(self._key(row))
+        if pixmap is None and not self._timer.isActive():
+            self._timer.start()
+        return pixmap
+
+    def _visible_rows(self) -> list[int]:
+        view = self.viewport().rect().adjusted(0, -self.thumb_size, 0, self.thumb_size)
+        model = self.model()
+        return [
+            row
+            for row in range(model.rowCount())
+            if view.intersects(self.visualRect(model.index(row, 0)))
+        ]
+
+    def _request_visible(self) -> None:
+        if not self.isVisible():
+            return
+        wanted = {self._key(row): row for row in self._visible_rows()}
+        if self._pending - wanted.keys():  # scrolled on: do not render what nobody sees
+            self.cancel()
+        for key, row in wanted.items():
+            if key in self._pending or key in self._failed or self._cache.get(key) is not None:
+                continue
+            self._pending.add(key)
+            self._worker.request(
+                "render",
+                {
+                    "session": self._session,
+                    "page": row,
+                    "scale": self._scale(row) * self.devicePixelRatioF(),
+                },
+                lambda info, data, key=key: self._ready(key, info, data),
+                lambda _code, _msg, key=key: self._drop(key),
+                priority=7,
+                group=self._group,
+            )
+
+    def _ready(self, key: tuple, info: dict, data) -> None:
+        self._pending.discard(key)
+        img = QImage(data, info["w"], info["h"], info["stride"], QImage.Format.Format_RGB888)
+        self._cache.put(key, QPixmap.fromImage(img))
+        self.viewport().update()
+
+    def _drop(self, key: tuple) -> None:
+        self._pending.discard(key)
+        self._failed.add(key)
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._timer.start()
+
+    def resizeEvent(self, event) -> None:
+        if not self.grid:
+            self.scheduleDelayedItemsLayout()
+        super().resizeEvent(event)
+        self._timer.start()
+
+    # ------------------------------------------------------------ keyboard
+    def event(self, event) -> bool:
+        if event.type() == event.Type.ShortcutOverride and (
+            event.matches(QKeySequence.StandardKey.Copy)
+            or event.matches(QKeySequence.StandardKey.Paste)
+            or event.matches(QKeySequence.StandardKey.Delete)
+        ):
+            event.accept()  # ours while the page list has the focus
+            return True
+        return super().event(event)
+
+    def keyPressEvent(self, event) -> None:
+        if event.matches(QKeySequence.StandardKey.Copy):
+            self.copy_requested.emit()
+        elif event.matches(QKeySequence.StandardKey.Paste):
+            self.paste_requested.emit()
+        elif event.key() == Qt.Key.Key_Delete:
+            self.delete_requested.emit()
+        else:
+            super().keyPressEvent(event)
+
+    # ------------------------------------------------------------ drag & drop
+    def startDrag(self, _actions) -> None:
+        pages = self.selected_pages()
+        if not pages:
+            return
+        drag = QDrag(self)
+        drag.setMimeData(encode_pages(self._session, pages))
+        drag.setPixmap(self._drag_picture(pages))
+        drag.setHotSpot(QPoint(-8, -8))
+        drag.exec(Qt.DropAction.MoveAction | Qt.DropAction.CopyAction, Qt.DropAction.MoveAction)
+
+    def _drag_picture(self, pages: list[int]) -> QPixmap:
+        t, dpr = theme.tokens(), self.devicePixelRatioF()
+        text = self.tr("{0} Seiten").format(len(pages)) if len(pages) > 1 else ""
+        text = text or self.tr("Seite {0}").format(pages[0] + 1)
+        size = QSize(self.fontMetrics().horizontalAdvance(text) + 24, 30)
+        picture = QPixmap(size * dpr)
+        picture.setDevicePixelRatio(dpr)
+        picture.fill(Qt.GlobalColor.transparent)
+        p = QPainter(picture)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setBrush(QColor(t.accent))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.drawRoundedRect(QRect(QPoint(), size), theme.RADIUS, theme.RADIUS)
+        p.setPen(QColor(t.on_accent))
+        p.drawText(QRect(QPoint(), size), Qt.AlignmentFlag.AlignCenter, text)
+        p.end()
+        return picture
+
+    @staticmethod
+    def _files(mime: QMimeData) -> list[Path]:
+        paths = [Path(u.toLocalFile()) for u in mime.urls() if u.isLocalFile()]
+        return [p for p in paths if p.suffix.lower() in IMAGE_SUFFIXES | {".pdf"}]
+
+    def drop_position(self, pos: QPoint) -> int:
+        """The page in front of which something dropped at ``pos`` would land."""
+        count = self.model().rowCount()
+        for row in range(count):
+            r = self.visualRect(self.model().index(row, 0))
+            if self._one_column():
+                if pos.y() < r.center().y():
+                    return row
+            elif pos.y() < r.top() or (pos.y() <= r.bottom() and pos.x() < r.center().x()):
+                return row
+        return count
+
+    def _one_column(self) -> bool:
+        model = self.model()
+        if model.rowCount() < 2:
+            return not self.grid
+        a, b = (self.visualRect(model.index(i, 0)) for i in (0, 1))
+        return b.top() > a.center().y()
+
+    def dragEnterEvent(self, event) -> None:
+        if decode_pages(event.mimeData()) or self._files(event.mimeData()):
+            event.acceptProposedAction()
+
+    def dragMoveEvent(self, event) -> None:
+        pages = decode_pages(event.mimeData())
+        if not pages and not self._files(event.mimeData()):
+            event.ignore()
+            return
+        own = pages and pages[0] == self._session
+        event.setDropAction(Qt.DropAction.MoveAction if own else Qt.DropAction.CopyAction)
+        event.accept()
+        pos = event.position().toPoint()
+        self._drop_at = self.drop_position(pos)
+        margin, bar = 32, self.verticalScrollBar()
+        if pos.y() < margin:
+            bar.setValue(bar.value() - 24)
+        elif pos.y() > self.viewport().height() - margin:
+            bar.setValue(bar.value() + 24)
+        self.viewport().update()
+
+    def dragLeaveEvent(self, _event) -> None:
+        self._drop_at = None
+        self.viewport().update()
+
+    def dropEvent(self, event) -> None:
+        at = self.drop_position(event.position().toPoint())
+        self._drop_at = None
+        self.viewport().update()
+        if found := decode_pages(event.mimeData()):
+            session, pages = found
+            event.accept()
+            if session == self._session:
+                self.move_requested.emit(pages, at)
+            else:
+                self.pages_dropped.emit(session, pages, at)
+        elif files := self._files(event.mimeData()):
+            event.acceptProposedAction()
+            self.files_dropped.emit(files, at)
+
+    def paintEvent(self, event) -> None:
+        super().paintEvent(event)
+        if self._drop_at is None or not self.model().rowCount():
+            return
+        last = self._drop_at >= self.model().rowCount()
+        row = self._drop_at - 1 if last else self._drop_at
+        r = self.visualRect(self.model().index(row, 0))
+        painter = QPainter(self.viewport())
+        painter.setPen(QPen(QColor(theme.tokens().accent), 3))
+        if self._one_column():
+            y = r.bottom() + 1 if last else r.top()
+            painter.drawLine(r.left() + 4, y, r.right() - 4, y)
+        else:
+            gap = self.spacing() // 2 + 1
+            x = r.right() + gap if last else r.left() - gap
+            painter.drawLine(x, r.top() + 4, x, r.bottom() - 4)
+        painter.end()

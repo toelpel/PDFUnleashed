@@ -1,0 +1,486 @@
+"""One open PDF in the worker: the working copy, its native handle, page operations and saving."""
+
+from __future__ import annotations
+
+import os
+import shutil
+import time
+import uuid
+from collections.abc import Callable, Sequence
+from pathlib import Path
+
+import pymupdf
+
+from pdfstudio.infrastructure.storage.working_copy import WorkingCopy, unchanged
+
+from .errors import PdfError
+
+_DAMAGED = "Die Datei ist kein gültiges PDF oder stark beschädigt."
+_EDIT = pymupdf.PDF_PERM_MODIFY | pymupdf.PDF_PERM_ASSEMBLE
+_INHERITED = ("MediaBox", "CropBox", "Rotate", "Resources")
+# MuPDF image orientation -> rotation for insert_image.
+_TURNS = {2: 90, 3: 180, 4: 270}
+MAX_IMAGE_PIXELS = 100_000_000
+VALIDATE_SECONDS = 8.0
+
+Order = list[int | None]  # new page order; None marks a page that was not there before
+
+
+def open_pdf(path: Path, password: str | None) -> tuple[pymupdf.Document, bool]:
+    """Open and authenticate. The flag tells whether the document's restrictions apply."""
+    if not path.is_file():
+        raise PdfError("not_found", "Die Datei wurde nicht gefunden.")
+    try:
+        doc = pymupdf.open(path, filetype="pdf")
+    except Exception as exc:
+        raise PdfError("damaged", _DAMAGED) from exc
+    try:
+        owner = False
+        if doc.needs_pass:
+            if password is None:
+                raise PdfError("password_required", "Das PDF ist passwortgeschützt.")
+            level = doc.authenticate(password)
+            if not level:
+                raise PdfError("password_wrong", "Das Passwort ist nicht korrekt.")
+            owner = bool(level & 4)
+        # A file that is not a PDF gets "repaired" into a document without usable pages.
+        if not doc.is_pdf or doc.page_count == 0:
+            raise PdfError("damaged", _DAMAGED)
+        return doc, is_encrypted(doc) and not owner
+    except PdfError:
+        doc.close()
+        raise
+    except Exception as exc:
+        doc.close()
+        raise PdfError("damaged", _DAMAGED) from exc
+
+
+def is_encrypted(doc: pymupdf.Document) -> bool:
+    return bool((doc.metadata or {}).get("encryption"))
+
+
+class PdfDocument:
+    def __init__(self, copy: WorkingCopy, password: str | None):
+        self.copy, self.password = copy, password
+        self.doc, self._restricted = open_pdf(copy.path, password)
+
+    @classmethod
+    def open(cls, source: Path, folder: Path, password: str | None) -> PdfDocument:
+        """Open ``source``; resume instead if ``folder`` already holds its working copy."""
+        if WorkingCopy.exists(folder):
+            try:
+                return cls(WorkingCopy.load(folder), password)
+            except (OSError, ValueError, KeyError, TypeError) as exc:
+                raise PdfError("recovery", "Die Arbeitskopie ist nicht mehr lesbar.") from exc
+        open_pdf(source, password)[0].close()  # cheap checks before anything is copied
+        try:
+            return cls(WorkingCopy.create(folder, source), password)
+        except OSError as exc:
+            raise PdfError("io", "Die Arbeitskopie konnte nicht angelegt werden.") from exc
+
+    def close(self) -> None:
+        if not self.doc.is_closed:
+            self.doc.close()
+
+    def _reopen(self) -> None:
+        self.close()
+        self.doc, self._restricted = open_pdf(self.copy.path, self.password)
+
+    # ------------------------------------------------------------ description
+    def blocked(self) -> str | None:
+        """Why this document must not be changed, or None."""
+        if self._restricted and not self.doc.permissions & _EDIT:
+            return "Das PDF ist gegen Änderungen geschützt. Dafür braucht es das Besitzerpasswort."
+        if self.doc.xref_get_key(self.doc.pdf_catalog(), "AcroForm/XFA")[0] != "null":
+            return "PDFs mit XFA-Formular können nicht sicher geändert werden."
+        return None
+
+    def describe(self) -> dict:
+        seen: dict[int, int] = {}
+        pages = []
+        for page in self.doc:
+            xref = page.xref
+            seen[xref] = n = seen.get(xref, 0) + 1
+            pages.append({
+                # Stable for this session: the working copy is never renumbered.
+                "id": f"{xref}.{n}",
+                "w": page.rect.width, "h": page.rect.height, "rotation": page.rotation,
+            })  # fmt: skip
+        return {
+            "pages": pages,
+            "dirty": self.copy.dirty,
+            "undo": self.copy.undo_label,
+            "redo": self.copy.redo_label,
+            "blocked": self.blocked(),
+            "signed": self.doc.get_sigflags() > 0,
+            "repaired": bool(self.doc.is_repaired),
+        }
+
+    def outline(self) -> list[dict]:
+        out = []
+        for level, title, page, dest in self.doc.get_toc(simple=False):
+            to = dest.get("to") if isinstance(dest, dict) else None
+            out.append({"level": level, "title": title, "page": page - 1,
+                        "y": max(0.0, float(to.y)) if to else 0.0})  # fmt: skip
+        return out
+
+    # ------------------------------------------------------------ changes
+    def _change(self, label: str, apply: Callable[[pymupdf.Document], Order | None]) -> None:
+        """Run one change; it is committed completely or not at all."""
+        if reason := self.blocked():
+            raise PdfError("protected", reason)
+        xrefs = [self.doc.page_xref(i) for i in range(self.doc.page_count)]
+        if len(set(xrefs)) != len(xrefs):
+            raise PdfError("unsupported", "Der Aufbau dieses PDFs erlaubt keine sichere Änderung.")
+        try:
+            if not self.doc.can_save_incrementally():  # repaired file: rewrite it cleanly once
+                tmp = self.copy.folder / "rewrite.pdf"
+                self.doc.save(tmp, encryption=pymupdf.PDF_ENCRYPT_KEEP)
+                self.doc.close()
+                self.copy.rebase(tmp)
+                self._reopen()
+            labels = None
+            if self.doc.get_page_labels():
+                labels = [page.get_label() for page in self.doc]
+                # PyMuPDF misreads escaped characters; a wrong label must never be written back.
+                if any(not c.isascii() or c in "\\()<>" for text in labels for c in text):
+                    raise PdfError(
+                        "unsupported", "Die Seitenbezeichnungen dieses PDFs sind nicht lesbar."
+                    )
+            _make_pages_self_contained(self.doc)
+            order = apply(self.doc)
+            if labels and order is not None:
+                self._relabel(labels, order)
+            self.doc.saveIncr()
+            # Always reopen: a second saveIncr on one handle would overwrite the first update.
+            self._reopen()
+            if self.doc.is_repaired:
+                raise PdfError("internal", "Die Änderung ergab kein gültiges PDF.")
+            self.copy.commit(label)
+        except Exception as exc:
+            self.close()
+            self.copy.rollback()
+            self._reopen()
+            if isinstance(exc, PdfError):
+                raise
+            raise PdfError("failed", "Die Änderung war bei diesem PDF nicht möglich.") from exc
+
+    def _relabel(self, labels: list[str], order: Order) -> None:
+        """Keep every page's printed page number with its page."""
+        rules = "".join(
+            f"{i}<</P{pymupdf.get_pdf_str(labels[old] if old is not None else str(i + 1))}>>"
+            for i, old in enumerate(order)
+        )
+        doc = self.doc  # not set_page_labels: it writes a broken file for labels like "A-(1"
+        doc.xref_set_key(doc.pdf_catalog(), "PageLabels", f"<</Nums[{rules}]>>")
+
+    def _checked(self, pages: Sequence[int]) -> list[int]:
+        out = sorted(set(pages))
+        if not out or out[0] < 0 or out[-1] >= self.doc.page_count:
+            raise PdfError("bad_page", "Diese Seiten gibt es nicht.")
+        return out
+
+    def _check_position(self, at: int) -> None:
+        if not 0 <= at <= self.doc.page_count:
+            raise PdfError("bad_page", "Diese Position gibt es nicht.")
+
+    def rotate(self, pages: Sequence[int], degrees: int) -> None:
+        chosen = self._checked(pages)
+        if degrees % 90:
+            raise PdfError("bad_angle", "Seiten lassen sich nur in 90°-Schritten drehen.")
+
+        def apply(doc):
+            for n in chosen:
+                page = doc[n]
+                page.set_rotation((page.rotation + degrees) % 360)
+
+        self._change("Seiten drehen", apply)
+
+    def delete(self, pages: Sequence[int]) -> None:
+        chosen = self._checked(pages)
+        count = self.doc.page_count
+        if len(chosen) == count:
+            raise PdfError("last_page", "Mindestens eine Seite muss im Dokument bleiben.")
+
+        def apply(doc):
+            doc.delete_pages(chosen)
+            return [i for i in range(count) if i not in set(chosen)]
+
+        self._change("Seiten löschen", apply)
+
+    def move(self, pages: Sequence[int], before: int) -> list[int]:
+        """Move pages, keeping their order, in front of page ``before`` (count = to the end)."""
+        chosen, count = self._checked(pages), self.doc.page_count
+        self._check_position(before)
+        moving = set(chosen)
+        anchor = next((i for i in range(before, count) if i not in moving), None)
+        rest = [i for i in range(count) if i not in moving]
+        at = rest.index(anchor) if anchor is not None else len(rest)
+        target = rest[:at] + chosen + rest[at:]
+        if target == list(range(count)):
+            return chosen
+
+        def apply(doc):
+            order = list(range(count))
+            for page in chosen:
+                doc.move_page(order.index(page), order.index(anchor) if anchor is not None else -1)
+                order.remove(page)
+                order.insert(order.index(anchor) if anchor is not None else len(order), page)
+            return order
+
+        self._change("Seiten verschieben", apply)
+        return list(range(at, at + len(chosen)))
+
+    def duplicate(self, pages: Sequence[int]) -> list[int]:
+        """Copy pages directly behind the last chosen one."""
+        chosen, count = self._checked(pages), self.doc.page_count
+        at = chosen[-1] + 1
+
+        def apply(doc):
+            twin = None
+            for i, n in enumerate(chosen):
+                if doc.xref_get_key(doc.page_xref(n), "Annots")[0] != "null":
+                    # Only a real import gives copied form fields names of their own.
+                    twin = twin or open_pdf(self.copy.path, self.password)[0]
+                    doc.insert_pdf(twin, from_page=n, to_page=n, start_at=_end(doc, at + i))
+                else:
+                    doc.fullcopy_page(n, -1)
+                    if at + i != doc.page_count - 1:
+                        doc.move_page(doc.page_count - 1, at + i)
+            if twin:
+                twin.close()
+            return [*range(at), *[None] * len(chosen), *range(at, count)]
+
+        self._change("Seiten duplizieren", apply)
+        return list(range(at, at + len(chosen)))
+
+    def _inserting(
+        self, at: int, label: str, insert: Callable[[pymupdf.Document], None]
+    ) -> list[int]:
+        self._check_position(at)
+        count = self.doc.page_count
+
+        def apply(doc):
+            insert(doc)
+            return [*range(at), *[None] * (doc.page_count - count), *range(at, count)]
+
+        self._change(label, apply)
+        return list(range(at, at + self.doc.page_count - count))
+
+    def insert_blank(self, at: int, width: float, height: float, count: int = 1) -> list[int]:
+        if not (10 <= width <= 14400 and 10 <= height <= 14400 and 1 <= count <= 500):
+            raise PdfError("bad_size", "Diese Seitengrösse wird nicht unterstützt.")
+
+        def insert(doc):
+            for i in range(count):
+                doc.new_page(_end(doc, at + i), width=width, height=height)
+
+        return self._inserting(at, "Leere Seite einfügen", insert)
+
+    def insert_from(self, at: int, other: pymupdf.Document, pages: Sequence[int]) -> list[int]:
+        if not pages or min(pages) < 0 or max(pages) >= other.page_count:
+            raise PdfError("bad_page", "Diese Seiten gibt es nicht.")
+
+        def insert(doc):
+            for i, n in enumerate(pages):
+                doc.insert_pdf(other, from_page=n, to_page=n, start_at=_end(doc, at + i))
+
+        return self._inserting(at, "Seiten einfügen", insert)
+
+    def insert_file(
+        self, at: int, path: Path, pages: Sequence[int] | None, password: str | None
+    ) -> list[int]:
+        other, restricted = open_pdf(path, password)
+        with other:
+            if restricted and not other.permissions & pymupdf.PDF_PERM_COPY:
+                raise PdfError("protected", "Aus diesem PDF dürfen keine Seiten kopiert werden.")
+            wanted = list(range(other.page_count)) if pages is None else pages
+            return self.insert_from(at, other, wanted)
+
+    def insert_images(
+        self, at: int, paths: Sequence[Path], size: Sequence[float] | None
+    ) -> list[int]:
+        """One page per image, fitted to ``size`` (turned as needed) or as large as the image."""
+
+        def insert(doc):
+            for i, path in enumerate(paths):
+                data, w, h, dpi, turn = _read_image(path)
+                if turn % 180:
+                    w, h = h, w
+                if size:
+                    pw, ph = sorted(size)
+                    if w > h:
+                        pw, ph = ph, pw
+                else:
+                    pw, ph = (max(10, min(14400, v * 72 / dpi)) for v in (w, h))
+                page = doc.new_page(_end(doc, at + i), width=pw, height=ph)
+                page.insert_image(page.rect, stream=data, rotate=turn)
+
+        return self._inserting(at, "Bilder einfügen", insert)
+
+    def undo(self) -> None:
+        if self.copy.undo_label:
+            self._travel(self.copy.undo)
+
+    def redo(self) -> None:
+        if self.copy.redo_label:
+            self._travel(self.copy.redo)
+
+    def _travel(self, step: Callable[[], None]) -> None:
+        self.close()  # Windows cannot cut a file that is open
+        try:
+            step()
+        finally:
+            self._reopen()
+
+    # ------------------------------------------------------------ save
+    def save(self, target: Path, *, overwrite: bool) -> None:
+        """Write to a temporary neighbour, check it, then replace the target in one step."""
+        state = self.copy.state
+        same = os.path.normcase(target) == os.path.normcase(state.source)
+        try:
+            if same and not overwrite and target.exists() and not unchanged(target, state.known):
+                raise PdfError(
+                    "changed", "Die Datei wurde inzwischen von einem anderen Programm geändert."
+                )
+            tmp = target.with_name(f".{target.stem[:40]}-{uuid.uuid4().hex[:8]}.tmp")
+            try:
+                self._write(tmp)
+                self._validate(tmp)
+                _replace(tmp, target)
+            finally:
+                tmp.unlink(missing_ok=True)
+            self.copy.mark_saved(target)
+        except PermissionError as exc:
+            raise PdfError(
+                "locked",
+                "Die Datei ist schreibgeschützt oder in einem anderen Programm geöffnet.",
+            ) from exc
+        except OSError as exc:
+            raise PdfError("io", "Die Datei konnte nicht geschrieben werden.") from exc
+
+    def _write(self, tmp: Path) -> None:
+        if self.copy.untouched:
+            shutil.copyfile(self.copy.path, tmp)  # nothing changed: keep it byte for byte
+        else:
+            doc, _ = open_pdf(self.copy.path, self.password)  # saving renumbers the handle
+            try:
+                _strip_unreachable_pages(doc)
+                doc.save(tmp, garbage=1, encryption=pymupdf.PDF_ENCRYPT_KEEP)
+            except (RuntimeError, ValueError) as exc:
+                raise PdfError("io", "Die Datei konnte nicht geschrieben werden.") from exc
+            finally:
+                doc.close()
+        with tmp.open("rb+") as f:
+            os.fsync(f.fileno())
+
+    def _validate(self, tmp: Path) -> None:
+        """The written file must show the same pages. All geometry, content as time permits."""
+        problem = PdfError("invalid", "Die gespeicherte Datei hat die Prüfung nicht bestanden.")
+        if self.copy.untouched:
+            if tmp.stat().st_size != self.copy.length:
+                raise problem
+            return
+        try:
+            doc, _ = open_pdf(tmp, self.password)
+        except PdfError as exc:
+            raise problem from exc
+        mine, count = self.doc, self.doc.page_count
+        with doc:
+            if doc.page_count != count or doc.is_repaired:
+                raise problem
+            if is_encrypted(doc) != is_encrypted(mine):
+                raise problem
+            for a, b in zip(mine, doc, strict=True):
+                if (a.rotation, a.mediabox, a.cropbox) != (b.rotation, b.mediabox, b.cropbox):
+                    raise problem
+            end = time.monotonic() + VALIDATE_SECONDS
+            for n in _spread(count):
+                a, b = (d[n].get_pixmap(dpi=36) for d in (mine, doc))
+                if a.samples != b.samples or mine[n].get_text() != doc[n].get_text():
+                    raise problem
+                if time.monotonic() > end:
+                    break
+
+
+def _read_image(path: Path) -> tuple[bytes, int, int, float, int]:
+    """Data, stored width and height, resolution, and the turn that shows a photo upright."""
+    try:
+        data = path.read_bytes()
+        if not data.startswith((b"\x89PNG", b"\xff\xd8\xff")):
+            raise ValueError("neither PNG nor JPEG")
+        # Not image_profile(): it is broken for PNG and JPEG in this PyMuPDF version.
+        buffer = pymupdf.mupdf.fz_new_buffer_from_copied_data(data)
+        image = pymupdf.mupdf.fz_new_image_from_buffer(buffer)
+        w, h = image.w(), image.h()
+        orientation = pymupdf.mupdf.fz_image_orientation(image)
+        xres, _ = pymupdf.mupdf.fz_image_resolution(image)
+    except Exception as exc:
+        raise PdfError("bad_image", f"{path.name} ist kein lesbares PNG oder JPEG.") from exc
+    if w * h > MAX_IMAGE_PIXELS:
+        raise PdfError("too_large", f"{path.name} ist zu gross.")
+    return data, w, h, min(600, max(72, xres or 96)), _TURNS.get(orientation, 0)
+
+
+def _end(doc: pymupdf.Document, at: int) -> int:
+    return -1 if at >= doc.page_count else at
+
+
+def _spread(count: int) -> list[int]:
+    """All pages, ordered so that an early stop still covers the whole document."""
+    out: dict[int, None] = {}
+    step = count
+    while step:
+        out.update(dict.fromkeys(range(0, count, step)))
+        step //= 2
+    return list(out)
+
+
+def _make_pages_self_contained(doc: pymupdf.Document) -> None:
+    """Copy attributes inherited from the page tree onto each page, then clear the tree.
+
+    Otherwise a page that moves to another branch would silently lose its size or rotation,
+    and an inserted page would pick up a foreign one.
+    """
+    nodes: set[int] = set()
+    for i in range(doc.page_count):
+        page = doc.page_xref(i)
+        missing = [k for k in _INHERITED if doc.xref_get_key(page, k)[0] == "null"]
+        node, seen = page, set()
+        while (parent := doc.xref_get_key(node, "Parent"))[0] == "xref" and node not in seen:
+            seen.add(node)
+            node = int(parent[1].split()[0])
+            nodes.add(node)
+            for key in list(missing):
+                kind, value = doc.xref_get_key(node, key)
+                if kind != "null":
+                    doc.xref_set_key(page, key, value)
+                    missing.remove(key)
+    for node in nodes:
+        for key in _INHERITED:
+            if doc.xref_get_key(node, key)[0] != "null":
+                doc.xref_set_key(node, key, "null")
+
+
+def _strip_unreachable_pages(doc: pymupdf.Document) -> None:
+    """Empty deleted pages that something (structure tree, links) still refers to.
+
+    Garbage collection keeps such pages, and with them content the user believes deleted.
+    """
+    live = {doc.page_xref(i) for i in range(doc.page_count)}
+    for xref in range(1, doc.xref_length()):
+        if xref not in live and doc.xref_get_key(xref, "Type") == ("name", "/Page"):
+            for key in ("Contents", "Resources", "Annots", "Thumb"):
+                if doc.xref_get_key(xref, key)[0] != "null":
+                    doc.xref_set_key(xref, key, "null")
+
+
+def _replace(tmp: Path, target: Path) -> None:
+    for attempt in range(6):  # virus scanners hold new files for a moment
+        try:
+            os.replace(tmp, target)
+            return
+        except PermissionError:
+            if attempt == 5:
+                raise
+            time.sleep(0.2)

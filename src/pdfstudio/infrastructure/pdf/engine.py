@@ -1,0 +1,160 @@
+"""All PDF requests of the app. Lives in the worker process."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pymupdf
+
+from pdfstudio.domain.search import find
+from pdfstudio.domain.text_selection import PageText
+
+from .document import PdfDocument, open_pdf
+from .errors import PdfError
+
+MAX_RENDER_PIXELS = 40_000_000
+
+
+class PdfEngine:
+    def __init__(self):
+        pymupdf.TOOLS.mupdf_display_errors(False)
+        self._docs: dict[str, PdfDocument] = {}
+        self._display_list: tuple[str, int, pymupdf.DisplayList] | None = None
+
+    # ------------------------------------------------------------ documents
+    def open(self, session: str, path: str, folder: str, password: str | None = None) -> dict:
+        doc = PdfDocument.open(Path(path), Path(folder), password)
+        self.close(session)
+        self._docs[session] = doc
+        return {**doc.describe(), "path": doc.copy.state.source}
+
+    def close(self, session: str) -> None:
+        self._display_list = None
+        if doc := self._docs.pop(session, None):
+            doc.close()
+
+    def inspect(self, path: str, password: str | None = None) -> dict:
+        doc, _ = open_pdf(Path(path), password)
+        with doc:
+            return {"count": doc.page_count}
+
+    def save(self, session: str, path: str, overwrite: bool = False) -> dict:
+        doc = self._doc(session)
+        doc.save(Path(path), overwrite=overwrite)
+        return {**doc.describe(), "path": path}
+
+    # ------------------------------------------------------------ changes
+    def change(self, session: str, kind: str, **args) -> dict:
+        """Apply one change and describe the new state; ``select`` lists the affected pages."""
+        doc = self._doc(session)
+        self._display_list = None
+        select: list[int] | None = None
+        match kind:
+            case "rotate":
+                doc.rotate(**args)
+                select = args["pages"]
+            case "delete":
+                doc.delete(**args)
+                select = [min(*args["pages"], doc.doc.page_count - 1)]
+            case "move":
+                select = doc.move(**args)
+            case "duplicate":
+                select = doc.duplicate(**args)
+            case "blank":
+                select = doc.insert_blank(**args)
+            case "file":
+                select = doc.insert_file(**{**args, "path": Path(args["path"])})
+            case "session":
+                select = self._insert_session(doc, session, **args)
+            case "images":
+                select = doc.insert_images(**{**args, "paths": [Path(p) for p in args["paths"]]})
+            case "undo":
+                doc.undo()
+            case "redo":
+                doc.redo()
+            case _:
+                raise PdfError("unknown_op", "Unbekannte Anfrage.")
+        return {**doc.describe(), "select": select}
+
+    def _insert_session(self, doc: PdfDocument, own: str, at: int, source: str, pages: list[int]):
+        other = self._doc(source)
+        if source != own:
+            return doc.insert_from(at, other.doc, pages)
+        twin, _ = open_pdf(doc.copy.path, doc.password)  # a document cannot import from itself
+        with twin:
+            return doc.insert_from(at, twin, pages)
+
+    # ------------------------------------------------------------ reading
+    def _doc(self, session: str) -> PdfDocument:
+        doc = self._docs.get(session)
+        if doc is None:
+            raise PdfError("no_session", "Das Dokument ist nicht mehr geöffnet.")
+        return doc
+
+    def _page(self, session: str, page: int) -> pymupdf.Page:
+        doc = self._doc(session).doc
+        if not 0 <= page < doc.page_count:
+            raise PdfError("bad_page", "Diese Seite gibt es nicht.")
+        return doc[page]
+
+    def outline(self, session: str) -> list[dict]:
+        return self._doc(session).outline()
+
+    def search(self, session: str, query: str, pages: list[int], case: bool, words: bool):
+        """Matches per page: ``[[page, [[rect, ...], ...]], ...]`` in page space."""
+        out = []
+        for n in pages:
+            text = PageText(self.text(session, n))
+            spans = find(text, query, case=case, words=words)
+            if spans:
+                out.append([n, [text.rects(*span) for span in spans]])
+        return out
+
+    def links(self, session: str, page: int) -> list[dict]:
+        """Links in page space. Anything but pages and web addresses is only marked, never run."""
+        out = []
+        for link in self._page(session, page).get_links():
+            item: dict = {"r": [round(v, 2) for v in link["from"]]}
+            if (
+                link["kind"] in (pymupdf.LINK_GOTO, pymupdf.LINK_NAMED)
+                and link.get("page", -1) >= 0
+            ):
+                item["page"] = link["page"]
+                item["y"] = max(0.0, float(getattr(link.get("to"), "y", 0.0)))
+            elif link["kind"] == pymupdf.LINK_URI:
+                item["uri"] = link["uri"]
+            out.append(item)
+        return out
+
+    def render(self, session: str, page: int, scale: float, clip: list[int] | None = None):
+        """Render ``clip`` (device pixels) of a page at ``scale`` device pixels per point."""
+        cached = self._display_list
+        if cached and cached[:2] == (session, page):
+            dl = cached[2]
+        else:
+            dl = self._page(session, page).get_displaylist()
+            self._display_list = (session, page, dl)
+        rect = dl.rect
+        area = clip or [0, 0, round(rect.width * scale), round(rect.height * scale)]
+        if (area[2] - area[0]) * (area[3] - area[1]) > MAX_RENDER_PIXELS:
+            raise PdfError("too_large", "Die Seite ist für diese Vergrösserung zu gross.")
+        pix = dl.get_pixmap(
+            matrix=pymupdf.Matrix(scale, scale),
+            alpha=False,
+            clip=pymupdf.Rect(area) / scale + (rect.x0, rect.y0, rect.x0, rect.y0),
+        )
+        return {"w": pix.width, "h": pix.height, "stride": pix.stride}, pix.samples
+
+    def text(self, session: str, page: int) -> list[dict]:
+        flags = pymupdf.TEXT_PRESERVE_WHITESPACE | pymupdf.TEXT_MEDIABOX_CLIP
+        lines = []
+        for block in self._page(session, page).get_text("rawdict", flags=flags)["blocks"]:
+            for line in block.get("lines", ()):
+                chars = [c for span in line["spans"] for c in span["chars"]]
+                lines.append(
+                    {
+                        "t": "".join(c["c"] for c in chars),
+                        "r": [[round(v, 2) for v in c["bbox"]] for c in chars],
+                    }
+                )
+        return lines
