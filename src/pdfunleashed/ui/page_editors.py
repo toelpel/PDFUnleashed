@@ -294,7 +294,8 @@ class RunEditor(_Editor):
         canvas = self.layer.canvas
         x0, y0, x1, y1 = canvas.page_matrix(self.page).apply_rect(tuple(self.run["rect"]))
         view = canvas.viewport().rect()
-        width = int(max(240, min(max(340, x1 - x0 + 110), view.width() - 16)))
+        extra = 0 if self.scan is None else self.look.sizeHint().width() + theme.SPACE_XS
+        width = int(max(240, min(max(340, x1 - x0 + 110) + extra, view.width() - 16)))
         self.setFixedWidth(width)
         # Wrapped text has no reliable size hint: ask the layout for this width.
         self.layout().invalidate()

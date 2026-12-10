@@ -307,9 +307,9 @@ def _measure(picture, pixels, corners, text: str) -> tuple[list, _Line]:
     full = math.dist((ax, ay), (dx, dy))
     if not 0.35 * full <= size <= 1.4 * full:
         size = 0.75 * full
-    strong = grey <= np.percentile(grey[ink], 40)
+    strong = grey <= np.percentile(grey[ink], 20)
     if grey[ink].mean() > grey[~ink].mean():
-        strong = grey >= np.percentile(grey[ink], 60)
+        strong = grey >= np.percentile(grey[ink], 80)
     colours = patch.reshape(*grey.shape, -1)[strong & ink]
     middle = np.median(colours, axis=0).astype(int) if len(colours) else np.array([0])
     r, g, b = (list(middle) * 3)[:3]

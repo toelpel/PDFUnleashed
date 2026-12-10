@@ -12,6 +12,8 @@ from datetime import datetime
 from pathlib import Path
 
 import pymupdf
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtTest import QTest
 
 from pdfunleashed.app import create
 from pdfunleashed.ui import dialogs
@@ -48,6 +50,21 @@ def demo(path: Path) -> None:
         p = doc.new_page(width=595, height=842)
         p.insert_text((60, 90), f"{i}. Kapitel", fontname="hebo", fontsize=24)
         p.insert_textbox(pymupdf.Rect(60, 120, 535, 780), (LOREM + "\n\n") * 6, fontsize=12)
+    doc.save(path)
+
+
+def scan(path: Path) -> None:
+    import io
+
+    import ocr_benchmark as bench
+
+    doc = pymupdf.open()
+    qualities = ("scan_200dpi", "schlecht_150dpi", "sehr_blass_150dpi")
+    for i, (lang, quality) in enumerate(zip(("de", "it", "fr"), qualities, strict=True)):
+        data = io.BytesIO()
+        bench.make_page(bench.TEXTS[lang][0], "tiro", quality, i).save(data, "JPEG", quality=75)
+        page = doc.new_page(width=595, height=842)
+        page.insert_image(page.rect, stream=data.getvalue())
     doc.save(path)
 
 
@@ -135,6 +152,42 @@ def main() -> int:
         shot("home-dark")
         win._themes.set_mode(ThemeMode.LIGHT)
         shot("home-light")
+        scanned = Path(tmp) / "Gescannter Brief.pdf"
+        scan(scanned)
+        win.open_path(scanned)
+        wait(lambda: win.current_view() is not None and win.message.isVisible(), 15)
+        shot("scan-offer-light")
+        view = win.current_view()
+        win.actions_["ocr_all"].trigger()
+        wait(lambda: not view.recognition.running, 120)
+        shot("ocr-review-light")
+        win._themes.set_mode(ThemeMode.DARK)
+        shot("ocr-review-dark")
+        win._themes.set_mode(ThemeMode.LIGHT)
+        view.review.accepted.emit()
+        wait(lambda: not view.busy and not view.reviewing, 20)
+        win.ribbon.set_tab("edit")
+        wait(lambda: view.layer.contents(0) is not None, 5)
+        view.canvas.set_zoom(1.3)
+        win.message.hide()
+        view.show_page(0)
+        wait(seconds=0.5)
+        run = view.layer.contents(0)["runs"][2]
+        x0, y0, x1, y1 = run["rect"]
+        spot = view.canvas.page_matrix(0).apply((x0 + x1) / 2, (y0 + y1) / 2)
+        QTest.mouseClick(
+            view.canvas.viewport(), Qt.MouseButton.LeftButton, pos=QPoint(*map(round, spot))
+        )
+        editor = view.layer.editor
+        editor.field.setText(run["text"].replace(run["text"].split()[0], "Guten Tag", 1))
+        editor._typed()
+        wait(lambda: editor.state == "ok", 10)
+        editor.field.home(False)
+        shot("scan-edit-light")
+        view.layer.close_editor(apply=False, force=True)
+        view.state["dirty"] = False
+        win.close_tab(0)
+        wait()
         win.open_path(pdf)
         wait(lambda: win.current_view() is not None, 10)
         win.resize(640, 480)

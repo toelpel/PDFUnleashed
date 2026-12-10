@@ -1054,7 +1054,7 @@ class EditLayer(QObject):
             if ghost.page == n:
                 ghost.paint(painter)
         accent = QColor(theme.LIGHT.accent)  # pages are white in both themes
-        if isinstance(self.editor, RunEditor) and self.editor.page == n:
+        if isinstance(self.editor, RunEditor) and self.editor.page == n and not self._preview:
             self._outline(painter, self._m(n).apply_rect(tuple(self.editor.run["rect"])), accent)
         if self._hover and self._hover[0] == n and not self._drag and not self.editor:
             self._paint_hover(painter, accent)

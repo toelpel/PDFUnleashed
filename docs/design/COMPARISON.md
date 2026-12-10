@@ -1,7 +1,7 @@
 # Implementation against the mockups
 
 Real Windows 11 captures: `screenshots/` (made by `spikes/screenshots.py`, 150 % scaling).
-References: `mockups/01` to `05`.
+References: `mockups/01` to `06`.
 
 ## Matches
 Task tabs, command bar with icon above label, accent-tinted active tool, document tabs, thumbnails on the left,
@@ -14,12 +14,15 @@ radii come only from `ui/theme.py`. Light and dark both complete.
 |---|---|---|
 | Custom title bar | Native Windows title bar | Snap layouts, accessibility, dark mode for free |
 | Datei as a ribbon tab | Blue button that opens a menu | A menu needs no page of its own |
-| OCR, Extras, Hilfe tabs | Omitted until they have content | Empty tabs would be placeholders |
+| Extras, Hilfe tabs | Omitted until they have content | Empty tabs would be placeholders |
 | Icon rail on the left | Two tabs, Seiten and Lesezeichen | Attachments and layers do not exist yet |
 | Properties panel on the right | Style bar above the page, only while something is selected | Keeps the page large; same settings |
 | Quick actions, documents list in the organiser | Omitted | Repeats the commands already visible |
 | Favourites on Home | Recent files can be pinned | Same use, one list |
 | Coloured icons, varying logos | Single-colour Lucide set | The mockups disagree with each other |
+| OCR: language, mode and preprocessing sliders | None; recognition starts with one click | One model reads all languages; measured, no slider improved the result reliably |
+| OCR: per-word percentages, layout score | Words are green, amber or red | The scores are not probabilities, so numbers would mislead |
+| OCR: pages change at once | Only after "Durchsuchbar machen" | Nothing unreviewed enters the document |
 | "Größe" | "Grösse" | de-CH |
 
 ## Found by looking at screenshots, then fixed
