@@ -405,6 +405,33 @@ class PdfDocument:
         self._change(label, apply, [page])
         return made
 
+    def replace(
+        self, pages: list[list], replacement: str, substitute: bool = False,
+        progress: Callable[[int], None] | None = None,
+    ) -> list[list[dict]]:  # fmt: skip
+        """Replace hits on several pages as one step: ``[[page, hits], ...]``.
+
+        What cannot be replaced safely stays as it is; the answers say why.
+        """
+        from .replacing import replace_on_page
+
+        self._checked([n for n, _ in pages])
+        answers: list[list[dict]] = []
+
+        def apply(doc):
+            for n, hits in pages:
+                done = sum(map(len, answers))
+                step = progress and (lambda k, done=done: progress(done + k))
+                answers.append(replace_on_page(doc, n, hits, replacement, substitute, step))
+            every = [a for page in answers for a in page]
+            if len(every) == 1 and "problem" in every[0]:
+                raise PdfError(every[0]["code"], every[0]["problem"])
+            if not any("how" in a for a in every):
+                raise PdfError("refused", "Keine dieser Stellen lässt sich sicher ersetzen.")
+
+        self._change("Text ersetzen", apply, [n for n, _ in pages])
+        return answers
+
     @contextmanager
     def trial(self, page: int, action: str, args: dict):
         """The page as it would look; nothing is kept."""

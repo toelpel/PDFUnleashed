@@ -20,7 +20,7 @@ from pdfunleashed.domain.geometry import Matrix, zoom_to_scale
 from pdfunleashed.infrastructure.worker.client import WorkerClient
 
 from . import theme
-from .page_editors import BoxEditor, NoteEditor, RunEditor
+from .page_editors import BoxEditor, NoteEditor, ParagraphEditor, RunEditor
 from .strokes import distance, line_box, relative, simplify
 
 if TYPE_CHECKING:
@@ -85,7 +85,7 @@ class EditLayer(QObject):
         self.style = dict(DEFAULT_STYLE)
         self.signature: list | None = None  # strokes and height/width of the stored signature
         self.selection: list[Ref] = []
-        self.editor: BoxEditor | RunEditor | NoteEditor | None = None
+        self.editor: BoxEditor | RunEditor | ParagraphEditor | NoteEditor | None = None
         self._contents: dict[tuple, dict] = {}
         self._wanted: set[tuple] = set()
         self._hover: tuple[int, str, object] | None = None
@@ -519,6 +519,12 @@ class EditLayer(QObject):
         if hit and hit[1] in ("object", "annot"):
             self._drag = None
             self.open(hit[2])
+        elif (
+            hit and hit[1] == "run" and "scan" not in hit[2]
+            # The first click has opened the editor for the line.
+            and isinstance(self.editor, RunEditor) and self.editor.state == "same"
+        ):  # fmt: skip
+            self.edit_paragraph(hit[0], hit[2])
 
     def open(self, ref: Ref) -> None:
         """Edit the contents of an object: its text or comment."""
@@ -963,6 +969,32 @@ class EditLayer(QObject):
     def edit_run(self, n: int, run: dict) -> None:
         self._open_editor(RunEditor(self, n, run))
 
+    def edit_paragraph(self, n: int, run: dict, typed: tuple[str, str] | None = None) -> None:
+        """Edit the whole block around a run; ``typed`` is what was already changed in it."""
+        before = self.editor
+        x0, y0, x1, y1 = run["rect"]
+        along = run["dir"][0]
+        at = {"x": (x0 + x1) / 2, "y": run["origin"][1]} if along else {
+            "x": run["origin"][0], "y": (y0 + y1) / 2}  # fmt: skip
+
+        def ready(block: dict, _payload) -> None:
+            if self.editor is not before:
+                return  # something else was clicked meanwhile
+            self.clear_preview()
+            editor = ParagraphEditor(self, n, block)
+            self._open_editor(editor)
+            if typed:
+                editor.replace_first(*typed)
+
+        def wrong(_code: str, message: str) -> None:
+            if self.editor is before and isinstance(before, RunEditor):
+                before._show(before.state, message)
+
+        self._worker.request(
+            "paragraph", {"session": self._session, "page": n, **at}, ready, wrong,
+            priority=2, group=f"{self._group}:preview",
+        )  # fmt: skip
+
     def new_note(self, n: int, pos: QPointF) -> None:
         p = self._to_page(n, pos)
 
@@ -995,7 +1027,7 @@ class EditLayer(QObject):
 
     # ------------------------------------------------------------ preview of a text change
     def preview(
-        self, n: int, args: dict, done: Callable[[], None], failed: Callable[[str, str], None]
+        self, n: int, args: dict, done: Callable[[dict], None], failed: Callable[[str, str], None]
     ) -> None:
         """Render the page as the change would make it look."""
         page = self.canvas.page_rect(n)
@@ -1020,7 +1052,7 @@ class EditLayer(QObject):
                 area = QRectF(clip[0] / dpr, clip[1] / dpr, info["w"] / dpr, info["h"] / dpr)
                 self._preview = (key, area, QPixmap.fromImage(img))
                 self._repaint()
-                done()
+                done(info.get("made") or {})
 
         def wrong(code: str, message: str) -> None:
             if self.editor is editor:
@@ -1054,8 +1086,9 @@ class EditLayer(QObject):
             if ghost.page == n:
                 ghost.paint(painter)
         accent = QColor(theme.LIGHT.accent)  # pages are white in both themes
-        if isinstance(self.editor, RunEditor) and self.editor.page == n and not self._preview:
-            self._outline(painter, self._m(n).apply_rect(tuple(self.editor.run["rect"])), accent)
+        live = isinstance(self.editor, RunEditor | ParagraphEditor)
+        if live and self.editor.page == n and not self._preview:
+            self._outline(painter, self._m(n).apply_rect(tuple(self.editor.rect)), accent)
         if self._hover and self._hover[0] == n and not self._drag and not self.editor:
             self._paint_hover(painter, accent)
         dragging = self._drag and self._drag.moved and self._drag.kind in ("move", "resize")

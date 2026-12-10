@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 import pymupdf
@@ -9,9 +10,10 @@ import pymupdf
 from pdfunleashed.domain.search import find
 from pdfunleashed.domain.text_selection import PageText
 
-from . import annotations, export, page_edit, page_layout, text_layer
+from . import annotations, export, page_edit, page_layout, text_flow, text_layer
 from .document import PdfDocument, open_pdf
 from .errors import PdfError
+from .text_edit import EditRefused
 
 MAX_RENDER_PIXELS = 40_000_000
 OCR_DPI, MAX_OCR_PIXELS = 300, 36_000_000
@@ -21,6 +23,7 @@ class PdfEngine:
     def __init__(self):
         pymupdf.TOOLS.mupdf_display_errors(False)
         self._docs: dict[str, PdfDocument] = {}
+        self.progress: Callable[[int], None] | None = None
         self._display_list: tuple[str, int, pymupdf.DisplayList] | None = None
 
     # ------------------------------------------------------------ documents
@@ -73,6 +76,9 @@ class PdfEngine:
             case "edit":
                 made = doc.edit(args["page"], args["action"], args["args"])
                 return {**doc.describe(), "select": None, "made": made}
+            case "replace":
+                answers = doc.replace(**args, progress=self.progress)
+                return {**doc.describe(), "select": None, "answers": answers}
             case "crop":
                 doc.crop(**args)
             case "resize":
@@ -172,6 +178,32 @@ class PdfEngine:
             if spans:
                 out.append([n, [text.rects(*span) for span in spans]])
         return out
+
+    def hits(self, session: str, query: str, pages: list[int], case: bool, words: bool):
+        """Matches with what stands around them, for replacing them."""
+        out = []
+        for n in pages:
+            text = PageText(self.text(session, n))
+            found = []
+            for start, end in find(text, query, case=case, words=words):
+                x0, y0, _, y1 = text.chars[start].rect
+                found.append({
+                    "x": x0 + 0.1, "y": y1 - 0.25 * (y1 - y0), "text": text.text(start, end),
+                    "before": " ".join(text.text(start - 40, start).split("\n")),
+                    "after": " ".join(text.text(end, end + 40).split("\n")),
+                    "rects": text.rects(start, end),
+                })  # fmt: skip
+            if found:
+                out.append([n, found])
+        return out
+
+    def paragraph(self, session: str, page: int, x: float, y: float) -> dict:
+        """The block of text at a point, for editing it."""
+        self._page(session, page)
+        try:
+            return text_flow.describe(self._doc(session).doc, page, x, y)
+        except EditRefused as exc:
+            raise PdfError("refused", str(exc)) from exc
 
     def reading(self, session: str, page: int) -> dict:
         """What reading a page needs: its text, links and comments."""

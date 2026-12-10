@@ -6,8 +6,18 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QPoint, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QPalette, QTextOption
+from PySide6.QtGui import (
+    QColor,
+    QFont,
+    QPalette,
+    QTextCharFormat,
+    QTextCursor,
+    QTextDocument,
+    QTextFormat,
+    QTextOption,
+)
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QFrame,
     QHBoxLayout,
@@ -15,6 +25,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QPlainTextEdit,
     QPushButton,
+    QTextEdit,
     QVBoxLayout,
 )
 
@@ -154,75 +165,41 @@ class BoxEditor(_Editor):
             self.field.selectAll()
 
 
-class RunEditor(_Editor):
-    """Replaces a piece of existing text. The page itself shows the result while typing."""
+class _LiveEditor(_Editor):
+    """A bubble for existing text. The page itself shows the result while typing."""
 
-    def __init__(self, layer: EditLayer, page: int, run: dict):
+    action = ""
+
+    def __init__(self, layer: EditLayer, page: int, rect: list[float]):
         super().__init__(layer, page)
-        self.run = run
-        self.scan = run.get("scan")  # the line, if this is recognised text of a scan
-        self.action = "text" if self.scan is None else "scan_text"
+        self.rect = rect  # what is being changed, in page space
         self.state = "same"  # same | checking | ok | font | refused
         self._substitute = False
         self._finish = False  # apply as soon as the check has passed
         self.setObjectName("bubble")
-        self.field = QLineEdit(run["text"])
-        self.field.setAccessibleName(self.tr("Text ersetzen"))
-        self.field.setMinimumHeight(30)
-        self.field.installEventFilter(self)
-        self._ok = IconButton(icon_=icon("check", "success"), label=self.tr("Übernehmen (Enter)"))
-        cancel = IconButton(icon_=icon("x"), label=self.tr("Verwerfen (Esc)"))
+        self._ok = IconButton(icon_=icon("check", "success"), label=self._accept_label())
+        self._cancel = IconButton(icon_=icon("x"), label=self.tr("Verwerfen (Esc)"))
         self._ok.clicked.connect(self._accept)
-        cancel.clicked.connect(lambda: self.done.emit(False))
+        self._cancel.clicked.connect(lambda: self.done.emit(False))
         self.status = QLabel(wordWrap=True)
-        self.swap = QPushButton(self.tr("Mit ähnlicher Schrift einsetzen"))
+        self.swap = QPushButton(self.tr("Fehlende Zeichen ergänzen"))
         self.swap.clicked.connect(self._use_substitute)
         self.swap.hide()
-        row = QHBoxLayout()
-        row.setSpacing(theme.SPACE_XS)
-        row.addWidget(self.field, 1)
-        row.addWidget(self._ok)
-        row.addWidget(cancel)
-        box = QVBoxLayout(self)
-        box.setContentsMargins(*[theme.SPACE_S] * 4)
-        box.setSpacing(theme.SPACE_XS)
-        box.addLayout(row)
-        box.addWidget(self.status)
-        box.addWidget(self.swap)
         self._timer = QTimer(self, singleShot=True, interval=300)
         self._timer.timeout.connect(self._check)
-        self.field.textEdited.connect(self._typed)
-        if self.scan is not None:
-            row.insertWidget(1, self._build_look())
-            self._show("same", self.tr("Text eines Scans: Schrift und Papier werden nachgebildet."))
-            return
-        self._show("same", self.tr("{0}, {1} pt. Die Seite zeigt das Ergebnis beim Tippen.")
-                   .format(run["font"], f"{run['size']:g}"))  # fmt: skip
 
-    def _build_look(self) -> QComboBox:
-        self.look = QComboBox()
-        self.look.setAccessibleName(self.tr("Schrift"))
-        for text, look in (
-            (self.tr("Schrift: automatisch"), (None, None)),
-            (self.tr("Ohne Serifen"), ("sans", False)),
-            (self.tr("Ohne Serifen, fett"), ("sans", True)),
-            (self.tr("Mit Serifen"), ("serif", False)),
-            (self.tr("Mit Serifen, fett"), ("serif", True)),
-            (self.tr("Schreibmaschine"), ("mono", False)),
-        ):
-            self.look.addItem(text, look)
-        self.look.currentIndexChanged.connect(self._typed)
-        return self.look
+    def _accept_label(self) -> str:
+        return self.tr("Übernehmen (Enter)")
 
+    # For subclasses
     def _args(self) -> dict:
-        if self.scan is not None:
-            family, bold = self.look.currentData()
-            return {"line": self.scan, "text": self.field.text(), "family": family, "bold": bold}
-        return {
-            "needle": self.run["text"], "replacement": self.field.text(),
-            "x": self.run["origin"][0], "y": self.run["origin"][1],
-            "substitute": self._substitute, "code": self.run["code"],
-        }  # fmt: skip
+        raise NotImplementedError
+
+    def _unchanged(self) -> bool:
+        raise NotImplementedError
+
+    def _success(self, made: dict) -> str:
+        raise NotImplementedError
 
     def _show(self, state: str, text: str) -> None:
         self.state = state
@@ -235,7 +212,7 @@ class RunEditor(_Editor):
 
     def _typed(self) -> None:
         self._finish = False
-        if self.field.text() == self.run["text"]:
+        if self._unchanged():
             self._timer.stop()
             self.layer.clear_preview()
             self._show("same", self.tr("Unverändert"))
@@ -253,16 +230,8 @@ class RunEditor(_Editor):
         self._show("checking", self.tr("Wird geprüft …"))
         self.layer.preview(self.page, self._args(), self._passed, self._failed)
 
-    def _passed(self) -> None:
-        if not self.field.text().strip():
-            text = self.tr("Der Text wird gelöscht. Enter übernimmt.")
-        elif self.scan is not None:
-            text = self.tr("Nachgebildet, bitte prüfen. Enter übernimmt.")
-        elif self._substitute:
-            text = self.tr("Passt, mit ähnlicher Schrift. Enter übernimmt.")
-        else:
-            text = self.tr("Passt, in der Originalschrift. Enter übernimmt.")
-        self._show("ok", text)
+    def _passed(self, made: dict) -> None:
+        self._show("ok", self._success(made))
         if self._finish:
             self.done.emit(True)
 
@@ -290,21 +259,115 @@ class RunEditor(_Editor):
         if self.state == "ok":
             self.layer.ask(self.page, self.action, self._args())
 
+    def _width(self, area: float) -> float:
+        return max(340, area + 110)
+
     def place(self) -> None:
         canvas = self.layer.canvas
-        x0, y0, x1, y1 = canvas.page_matrix(self.page).apply_rect(tuple(self.run["rect"]))
+        x0, y0, x1, y1 = canvas.page_matrix(self.page).apply_rect(tuple(self.rect))
         view = canvas.viewport().rect()
-        extra = 0 if self.scan is None else self.look.sizeHint().width() + theme.SPACE_XS
-        width = int(max(240, min(max(340, x1 - x0 + 110) + extra, view.width() - 16)))
+        width = int(max(240, min(self._width(x1 - x0), view.width() - 16)))
         self.setFixedWidth(width)
         # Wrapped text has no reliable size hint: ask the layout for this width.
         self.layout().invalidate()
         height = max(self.minimumSizeHint().height(), self.layout().heightForWidth(width))
         x = max(8, min(round(x0) - 8, view.width() - width - 8))
         y = round(y1) + 10
-        if y + height > view.height() - 8 and y0 - 10 - height > 0:
-            y = round(y0) - 10 - height
+        if y + height > view.height() - 8:
+            if y0 - 10 - height > 0:
+                y = round(y0) - 10 - height
+            elif x1 + 10 + width < view.width() - 8:
+                x, y = round(x1) + 10, max(8, round(y0))
+            elif y0 < view.height():
+                y = max(8, view.height() - height - 8)
         self.setGeometry(x, y, width, height)
+
+
+class RunEditor(_LiveEditor):
+    """Replaces a piece of one line."""
+
+    def __init__(self, layer: EditLayer, page: int, run: dict):
+        super().__init__(layer, page, run["rect"])
+        self.run = run
+        self.scan = run.get("scan")  # the line, if this is recognised text of a scan
+        self.action = "text" if self.scan is None else "scan_text"
+        self.field = QLineEdit(run["text"])
+        self.field.setAccessibleName(self.tr("Text ersetzen"))
+        self.field.setMinimumHeight(30)
+        self.field.installEventFilter(self)
+        self.whole = IconButton(
+            icon_=icon("pilcrow"), label=self.tr("Ganzen Absatz bearbeiten (Doppelklick)")
+        )
+        self.whole.clicked.connect(self._open_whole)
+        self.whole.setVisible(self.scan is None)
+        row = QHBoxLayout()
+        row.setSpacing(theme.SPACE_XS)
+        for widget in (self.field, self.whole, self._ok, self._cancel):
+            row.addWidget(widget, int(widget is self.field))
+        box = QVBoxLayout(self)
+        box.setContentsMargins(*[theme.SPACE_S] * 4)
+        box.setSpacing(theme.SPACE_XS)
+        box.addLayout(row)
+        box.addWidget(self.status)
+        box.addWidget(self.swap, 0, Qt.AlignmentFlag.AlignLeft)
+        self.field.textEdited.connect(self._typed)
+        if self.scan is not None:
+            row.insertWidget(1, self._build_look())
+            self._show("same", self.tr("Text eines Scans: Schrift und Papier werden nachgebildet."))
+            return
+        self._show("same", self.tr("{0}, {1} pt. Die Seite zeigt das Ergebnis beim Tippen.")
+                   .format(run["font"], f"{run['size']:g}"))  # fmt: skip
+
+    def _open_whole(self) -> None:
+        # Nothing typed is thrown away: it is taken over into the paragraph.
+        typed = None if self._unchanged() else (self.run["text"], self.field.text())
+        self.layer.edit_paragraph(self.page, self.run, typed)
+
+    def _build_look(self) -> QComboBox:
+        self.look = QComboBox()
+        self.look.setAccessibleName(self.tr("Schrift"))
+        for text, look in (
+            (self.tr("Schrift: automatisch"), (None, None)),
+            (self.tr("Ohne Serifen"), ("sans", False)),
+            (self.tr("Ohne Serifen, fett"), ("sans", True)),
+            (self.tr("Mit Serifen"), ("serif", False)),
+            (self.tr("Mit Serifen, fett"), ("serif", True)),
+            (self.tr("Schreibmaschine"), ("mono", False)),
+        ):
+            self.look.addItem(text, look)
+        self.look.currentIndexChanged.connect(self._typed)
+        return self.look
+
+    def _args(self) -> dict:
+        if self.scan is not None:
+            family, bold = self.look.currentData()
+            return {"line": self.scan, "text": self.field.text(), "family": family, "bold": bold}
+        return {
+            "needle": self.run["text"], "replacement": self.field.text(),
+            "x": self.run["origin"][0], "y": self.run["origin"][1],
+            "substitute": self._substitute, "code": self.run["code"], "font": self.run["font"],
+        }  # fmt: skip
+
+    def _unchanged(self) -> bool:
+        return self.field.text() == self.run["text"]
+
+    def _success(self, made: dict) -> str:
+        if not self.field.text().strip():
+            return self.tr("Der Text wird gelöscht. Enter übernimmt.")
+        if self.scan is not None:
+            return self.tr("Nachgebildet, bitte prüfen. Enter übernimmt.")
+        if self._substitute:
+            return self.tr("Passt, mit ergänzter Schrift. Enter übernimmt.")
+        return self.tr("Passt, in der Originalschrift. Enter übernimmt.")
+
+    def _failed(self, code: str, message: str) -> None:
+        super()._failed(code, message)
+        if self.state == "refused" and self.scan is None:
+            self._show("refused", message + " " + self.tr("Mit ¶ bricht der ganze Absatz neu um."))
+
+    def _width(self, area: float) -> float:
+        extra = 0 if self.scan is None else self.look.sizeHint().width() + theme.SPACE_XS
+        return super()._width(area) + extra
 
     def eventFilter(self, _source, event) -> bool:
         if event.type() == event.Type.KeyPress:
@@ -319,6 +382,152 @@ class RunEditor(_Editor):
     def focus(self) -> None:
         self.field.setFocus()
         self.field.end(False)
+
+
+class ParagraphEditor(_LiveEditor):
+    """Rewrites a whole block of text; its lines break anew."""
+
+    action = "paragraph"
+    STYLE = QTextFormat.Property.UserProperty
+
+    def __init__(self, layer: EditLayer, page: int, block: dict):
+        super().__init__(layer, page, block["rect"])
+        self.block = block
+        self.field = QTextEdit()
+        self.field.setObjectName("paragraph")
+        self.field.setAcceptRichText(False)
+        self.field.setAccessibleName(self.tr("Absatz bearbeiten"))
+        self.field.setTabChangesFocus(True)
+        self.field.installEventFilter(self)
+        self._fill()
+        self.push = QCheckBox(self.tr("Text darunter nach unten schieben"))
+        self.push.toggled.connect(self._pushed)
+        self.push.hide()
+        row = QHBoxLayout()
+        row.setSpacing(theme.SPACE_XS)
+        row.addWidget(self.status, 1)
+        row.addWidget(self._ok)
+        row.addWidget(self._cancel)
+        box = QVBoxLayout(self)
+        box.setContentsMargins(*[theme.SPACE_S] * 4)
+        box.setSpacing(theme.SPACE_XS)
+        box.addWidget(self.field)
+        box.addWidget(self.push)
+        box.addWidget(self.swap, 0, Qt.AlignmentFlag.AlignLeft)
+        box.addLayout(row)
+        self.field.textChanged.connect(self._typed)
+        self._show("same", self.tr("Die Seite zeigt das Ergebnis beim Tippen. "
+                                   "Enter beginnt eine neue Zeile."))  # fmt: skip
+
+    def _accept_label(self) -> str:
+        return self.tr("Übernehmen (Ctrl+Enter)")
+
+    def _fill(self) -> None:
+        cursor, styles = self.field.textCursor(), self.block["styles"]
+        usual = styles[self.block["runs"][0][0]]["size"] or 11
+        for n, text in self.block["runs"]:
+            style = styles[n]
+            look = QTextCharFormat()
+            look.setProperty(self.STYLE, n)
+            name = style["name"].split("-")[0].split(",")[0].removesuffix("PSMT")
+            look.setFontFamilies([name.removesuffix("MT"), _SCREEN_FONT[style["family"]]])
+            look.setFontPointSize(max(7.0, min(20.0, 10.5 * style["size"] / usual)))
+            look.setFontItalic(style["italic"])
+            look.setFontWeight(QFont.Weight.Bold if style["bold"] else QFont.Weight.Normal)
+            colour = QColor(style["color"])
+            # White text cannot be read on the white field.
+            look.setForeground(colour if colour.lightness() < 190 else QColor("#101828"))
+            cursor.insertText(text, look)
+        self.field.document().clearUndoRedoStacks()
+        self.field.moveCursor(QTextCursor.MoveOperation.Start)
+
+    def runs(self) -> list[list]:
+        """What is typed, as ``[style number, text]``."""
+        out: list[list] = []
+
+        def add(n: int, text: str) -> None:
+            if out and out[-1][0] == n:
+                out[-1][1] += text
+            else:
+                out.append([n, text])
+
+        block = self.field.document().begin()
+        while block.isValid():
+            if out or block.blockNumber():
+                add(out[-1][0] if out else 0, "\n")
+            it = block.begin()
+            while not it.atEnd():
+                part = it.fragment()
+                add(int(part.charFormat().property(self.STYLE) or 0),
+                    part.text().replace("\u2028", "\n"))  # fmt: skip
+                it += 1
+            block = block.next()
+        return out
+
+    def replace_first(self, old: str, new: str) -> None:
+        cursor = self.field.document().find(old, 0, QTextDocument.FindFlag.FindCaseSensitively)
+        if not cursor.isNull():
+            cursor.insertText(new)
+            self.field.setTextCursor(cursor)
+
+    def _args(self) -> dict:
+        x, y = self.block["at"]
+        return {"x": x, "y": y, "text": self.block["text"], "runs": self.runs(),
+                "push": self.push.isChecked(), "substitute": self._substitute}  # fmt: skip
+
+    def _unchanged(self) -> bool:
+        return "".join(t for _, t in self.runs()) == self.block["text"]
+
+    def _typed(self) -> None:
+        super()._typed()
+        if self.state == "same":
+            self.push.hide()
+
+    def _pushed(self) -> None:
+        self.field.setFocus()
+        self._typed()
+
+    def _success(self, made: dict) -> str:
+        parts = []
+        if made.get("how") == "font":
+            parts.append(self.tr("Passt, mit ergänzter Schrift."))
+        else:
+            parts.append(self.tr("Passt."))
+        if made.get("pushed"):
+            parts.append(self.tr("Der Text darunter rückt nach unten."))
+        return " ".join([*parts, self.tr("Ctrl+Enter übernimmt.")])
+
+    def _failed(self, code: str, message: str) -> None:
+        if code == "no_room":
+            self.push.show()
+        super()._failed(code, message)
+
+    def _width(self, area: float) -> float:
+        return max(420, min(area + 24, 720))
+
+    def place(self) -> None:
+        # As tall as the text, within reason.
+        doc = self.field.document()
+        view = self.layer.canvas.viewport().height()
+        doc.setTextWidth(max(200, self.width() - 40))
+        tall = round(doc.size().height()) + 8
+        self.field.setFixedHeight(max(64, min(tall, 240, round(view * 0.45))))
+        super().place()
+
+    def eventFilter(self, _source, event) -> bool:
+        if event.type() != event.Type.KeyPress:
+            return False
+        ctrl = event.modifiers() & Qt.KeyboardModifier.ControlModifier
+        if event.key() == Qt.Key.Key_Escape:
+            self.done.emit(False)
+            return True
+        if ctrl and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            self._accept()
+            return True
+        return False
+
+    def focus(self) -> None:
+        self.field.setFocus()
 
 
 class NoteEditor(_Editor):

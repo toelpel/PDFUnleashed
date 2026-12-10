@@ -2,9 +2,26 @@
 
 from __future__ import annotations
 
+import contextlib
+import time
+from collections.abc import Callable
 from multiprocessing.connection import Connection
 
 from .protocol import ProtocolError, decode, encode
+
+
+def _reporter(conn: Connection, rid) -> Callable[[int], None]:
+    """Tells the UI now and then how far a long request is, which also shows that it is alive."""
+    last = time.monotonic()
+
+    def report(done: int) -> None:
+        nonlocal last
+        if time.monotonic() - last > 0.2:
+            last = time.monotonic()
+            with contextlib.suppress(OSError):
+                conn.send_bytes(encode({"id": rid, "progress": done}))
+
+    return report
 
 
 def run(conn: Connection) -> None:
@@ -21,6 +38,7 @@ def run(conn: Connection) -> None:
             continue
         rid, op, args = header.get("id"), header.get("op"), header.get("args", {})
         reply, payload = {"id": rid, "ok": True}, b""
+        engine.progress = _reporter(conn, rid)
         try:
             match op:
                 case "open":
@@ -39,6 +57,8 @@ def run(conn: Connection) -> None:
                     "contents" | "inspect" | "save" | "change" | "outline" | "search"
                     | "extract" | "create" | "merge" | "export_image" | "export_text" | "margins"
                     | "looks_scanned"
+                    | "paragraph"
+                    | "hits"
                 ):  # fmt: skip
                     reply["result"] = getattr(engine, op)(**args)
                 case _:

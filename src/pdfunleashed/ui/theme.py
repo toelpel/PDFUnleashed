@@ -238,6 +238,11 @@ QMenu::separator { height: 1px; background: $border; margin: 4px 8px; }
 QFrame#bubble {
     background: $panel; border: 1px solid $border_control; border-radius: 8px;
 }
+QTextEdit#paragraph {
+    background: #FFFFFF; color: #101828; border: 1px solid $border_control; border-radius: 4px;
+    selection-background-color: $accent; selection-color: #FFFFFF;
+}
+QTextEdit#paragraph:focus { border: 2px solid $accent; }
 QFrame#inkPad { background: #FFFFFF; border: 1px solid $border_control; border-radius: 8px; }
 QLabel#paper { background: #FFFFFF; border: 1px solid $border; border-radius: 4px; }
 QListWidget#doubts { background: $panel; }

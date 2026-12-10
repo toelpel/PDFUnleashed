@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pymupdf
 
-from . import annotations, fonts, images
+from . import annotations, fonts, images, system_fonts, text_flow
 from .errors import PdfError
 from .font_codec import FontUnsupported
 from .objects import PageContent, pdf_to_page
@@ -19,6 +19,8 @@ CHECK_PIXELS = 1_500_000
 LABELS = {
     "text": "Text ersetzen",
     "scan_text": "Text im Scan ersetzen",
+    "paragraph": "Absatz ändern",
+    "replace": "Text ersetzen",
     "add": "Objekt hinzufügen",
     "update": "Objekt ändern",
     "style": "Aussehen ändern",
@@ -153,18 +155,39 @@ def apply(doc: pymupdf.Document, pno: int, action: str, args: dict) -> dict:
         raise PdfError("unknown_op", "Unbekannte Anfrage.")
     try:
         return handler(doc, pno, **args) or {}
+    except text_flow.NoRoom as exc:
+        raise PdfError("no_room", str(exc)) from exc
     except EditRefused as exc:
         raise PdfError("refused", str(exc)) from exc
     except FontUnsupported as exc:
         raise PdfError("font", str(exc)) from exc
 
 
-def _replace_text(doc, pno, needle, replacement, x, y, code="", substitute=False):
+def _replace_text(doc, pno, needle, replacement, x, y, code="", font="", substitute=False):
     stand_in = None
-    if substitute:
+    if substitute and (file := system_fonts.find(font)):
+        xref = system_fonts.embed(doc, file, set(needle + replacement))
+        set_resource(doc, doc.page_xref(pno), "Font", f"PSW{xref}", f"{xref} 0 R")
+        name = system_fonts.usable_name(Path(file))
+        stand_in = Substitute(f"PSW{xref}", system_fonts.load(file), name)
+    elif substitute:
         stand_in = Substitute(fonts.use_font(doc, doc[pno], code), fonts.font(code))
     rects = edit_text(doc, pno, needle, replacement, near=(x, y), substitute=stand_in)
     return {"rects": [list(r) for r in rects]}
+
+
+def _paragraph(doc, pno, **args):
+    return text_flow.edit_block(doc, pno, **args)
+
+
+def _replace_hits(doc, pno, hits, replacement, substitute=False):
+    from .replacing import replace_on_page
+
+    found = replace_on_page(doc, pno, hits, replacement, substitute)
+    for answer in found:
+        if "problem" in answer and len(found) == 1:
+            raise PdfError(answer["code"], answer["problem"])
+    return {"answers": found}
 
 
 def _snapshot(doc, pno, pixels: int = CHECK_PIXELS) -> pymupdf.Pixmap:
@@ -473,6 +496,8 @@ def _crop_page(doc, pno, margins):
 _ACTIONS = {
     "text": _replace_text,
     "scan_text": _scan_text,
+    "paragraph": _paragraph,
+    "replace": _replace_hits,
     "add": _add,
     "update": _update,
     "style": _style,

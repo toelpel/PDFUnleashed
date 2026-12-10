@@ -38,6 +38,7 @@ SPECS: dict[str, Spec] = {
     "redo": Spec("Wiederholen", "redo-2", ("Ctrl+Y", "Ctrl+Shift+Z")),
     "copy": Spec("Kopieren", "copy", ("Ctrl+C",)),
     "find": Spec("Suchen", "search", ("Ctrl+F",)),
+    "replace": Spec("Suchen und ersetzen", "replace", ("Ctrl+H",), short="Ersetzen"),
     "find_next": Spec("Nächster Treffer", "chevron-down", ("F3",)),
     "find_prev": Spec("Vorheriger Treffer", "chevron-up", ("Shift+F3",)),
     "select": Spec("Auswählen", "mouse-pointer-2", ("V",), group="tool"),

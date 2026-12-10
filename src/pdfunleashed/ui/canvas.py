@@ -219,6 +219,10 @@ class PageCanvas(QAbstractScrollArea):
         place = Matrix.scale(zoom_to_scale(self._zoom)).then(Matrix(e=r.x(), f=r.y()))
         return self._pages[n].to_display.then(place)
 
+    def to_display(self, n: int) -> Matrix:
+        """Page space -> display space, in points."""
+        return self._pages[n].to_display
+
     def page_at(self, pos: QPointF) -> int | None:
         """The page under a point, None beside the pages."""
         return next((n for n in self._visible() if self._page_rect(n).contains(pos)), None)

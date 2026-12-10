@@ -29,3 +29,26 @@ def set_resource(
 
 def drop_resource(doc: pymupdf.Document, page_xref: int, category: str, name: str) -> None:
     set_resource(doc, page_xref, category, name, "null")
+
+
+class PageState:
+    """A page as it is now, to go back to when an attempt fails without losing earlier changes."""
+
+    def __init__(self, doc: pymupdf.Document, pno: int):
+        self.doc = doc
+        page = doc.page_xref(pno)
+        xrefs = {page}
+        owner, path = page, "Resources"
+        kind, value = doc.xref_get_key(page, path)
+        if kind == "xref":
+            owner, path = int(value.split()[0]), ""
+            xrefs.add(owner)
+        for name in ("XObject", "Font", "ExtGState"):
+            kind, value = doc.xref_get_key(owner, f"{path}/{name}".lstrip("/"))
+            if kind == "xref":
+                xrefs.add(int(value.split()[0]))
+        self.objects = {x: doc.xref_object(x) for x in xrefs}
+
+    def restore(self) -> None:
+        for xref, text in self.objects.items():
+            self.doc.update_object(xref, text)

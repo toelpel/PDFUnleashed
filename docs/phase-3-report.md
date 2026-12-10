@@ -53,6 +53,6 @@ restores it exactly. A line through the text or a busy background is refused.
 
 ## Reproduce
 ```powershell
-scripts	est.ps1
+scripts\test.ps1
 uv run --all-extras python spikes\ocr_benchmark.py
 ```

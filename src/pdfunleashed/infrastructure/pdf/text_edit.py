@@ -19,6 +19,7 @@ from . import fonts
 from .content_stream import ContentStreamError, operations, splice
 from .font_codec import FontCodec, FontUnsupported
 from .objects import PageContent
+from .text_model import TextModel
 
 VERIFY_DPI = 144
 MASK_MARGIN_PX = 2  # anti-aliasing fringe around changed glyph boxes
@@ -197,6 +198,18 @@ def _candidates(slots: list[_Slot], needle: str) -> list[list[int]]:
     return found
 
 
+def _nearest(doc, pno: int, slots: list[_Slot], runs: list[list[int]], origin) -> list[list[int]]:
+    """The runs that can be the one at ``origin``, best first; the verification has the say."""
+    places = {(s.op, s.token, s.start): (s.x, s.y) for s in TextModel(doc, pno).slots}
+
+    def far(run: list[int]) -> float:
+        s = slots[run[0]]
+        place = places.get((s.op, s.token, s.start))
+        return math.dist(place, origin) if place else 0.5  # unknown: perhaps
+
+    return sorted((r for r in runs if far(r) < 2), key=far)[:8] or runs[:8]
+
+
 def _minimal_change(old: list[str], new: str) -> tuple[int, int, str]:
     """Drop the shared prefix/suffix: returns (first, last+1) into ``old`` and the new middle."""
     lo, pos = 0, 0
@@ -286,6 +299,7 @@ class Substitute:
 
     resource: str
     font: pymupdf.Font
+    name: str = fonts.PREFIX  # what its name inside the PDF starts with
 
     def encode(self, text: str) -> bytes:
         missing = [c for c in text if not self.font.has_glyph(ord(c))]
@@ -372,14 +386,6 @@ def _diff_outside(a: pymupdf.Pixmap, b: pymupdf.Pixmap, masks) -> int:
         if ra != rb:
             bad += sum(ra[i : i + n] != rb[i : i + n] for i in range(0, len(ra), n))
     return bad
-
-
-def _crop(pix, rect):
-    x0, y0, x1, y1 = rect
-    return [
-        pix.samples[y * pix.stride + x0 * pix.n : y * pix.stride + x1 * pix.n]
-        for y in range(y0, y1)
-    ]
 
 
 def _page_features(p: pymupdf.Page) -> tuple:
@@ -555,11 +561,17 @@ def _mask_rect(g: Glyph) -> pymupdf.Rect:
 
 
 def _check_ink_and_room(page, before, pb, pa, background, removed, added) -> None:
+    shown, plain = memoryview(pa.samples), memoryview(background.samples)
     for g in added:
         if g.char.isspace():
             continue
-        r = _pixel_rect(g.bbox, page, pa)
-        if _crop(pa, r) == _crop(background, r):
+        if g.style[-1] == 0:  # the box that stands for a missing glyph
+            raise FontUnsupported(f"Zeichen {g.char!r} fehlt in der Schrift.")
+        x0, y0, x1, y1 = _pixel_rect(g.bbox, page, pa)
+        rows = [
+            slice(y * pa.stride + x0 * pa.n, y * pa.stride + x1 * pa.n) for y in range(y0, y1)
+        ]  # fmt: skip
+        if all(shown[row] == plain[row] for row in rows):
             raise FontUnsupported(
                 f"Zeichen {g.char!r} wäre unsichtbar (fehlt in der Schrift oder ist verdeckt)."
             )
@@ -575,7 +587,7 @@ def _check_ink_and_room(page, before, pb, pa, background, removed, added) -> Non
     gone = set(removed)
     others = [pymupdf.Rect(g.bbox) for g in before if g not in gone and not g.char.isspace()]
     old = [_pixel_rect(g.bbox, page, pb, 1) for g in removed]
-    n = background.n
+    n, ground = background.n, background.samples
     for g in added:
         x0, y0, x1, y1 = _pixel_rect(g.bbox, page, background)
         near = [o for o in old if o[0] < x1 and o[2] > x0 and o[1] < y1 and o[3] > y0]
@@ -588,7 +600,7 @@ def _check_ink_and_room(page, before, pb, pa, background, removed, added) -> Non
             for x in range(x0, x1):
                 if not any(a <= x < c and b <= y < d for a, b, c, d in near):
                     at = y * background.stride + x * n
-                    colours.add(background.samples[at : at + n])
+                    colours.add(ground[at : at + n])
         # Text already sitting on a picture may keep using that picture as its background.
         box = pymupdf.Rect(g.bbox)
         on_picture = any(r.contains(box) for r in backdrops) and not any(
@@ -635,6 +647,8 @@ def edit_text(
             "Dieser Text liegt in einer nicht bearbeitbaren Struktur "
             "(Formularobjekt, Sonderschrift oder gemischte Schriften)."
         )
+    if len(runs) > 1:
+        runs = _nearest(doc, pno, slots, runs, target.origin)
     known = _render_warnings(doc, pno)
     before = _Snapshot.of(page)
     x = doc.get_new_xref()
@@ -670,7 +684,7 @@ def edit_text(
                     raise EditRefused("Der geänderte Seiteninhalt wäre fehlerhaft.")
                 return _pixmap(doc[pno])
 
-            font = fonts.PREFIX if substitute else None
+            font = substitute.name if substitute else None
             rects = _verify_page(page, before, after, target, replacement, background, font)
         except (EditRefused, FontUnsupported) as exc:
             reason = exc

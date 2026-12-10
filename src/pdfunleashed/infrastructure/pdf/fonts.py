@@ -23,6 +23,15 @@ def font_code(family: str, bold: bool = False, italic: bool = False) -> str:
     return _CODES[family][bool(bold) + 2 * bool(italic)]
 
 
+def describe(code: str) -> tuple[str, bool, bool]:
+    """Family, bold and italic of a bundled font."""
+    for family, codes in _CODES.items():
+        if code in codes:
+            n = codes.index(code)
+            return family, bool(n & 1), bool(n & 2)
+    raise KeyError(code)
+
+
 @cache
 def font(code: str) -> pymupdf.Font:
     return pymupdf.Font(code)

@@ -38,6 +38,7 @@ from .icons import icon
 from .jobs import JobRun
 from .pages import IMAGE_SUFFIXES, PageList, decode_pages, encode_pages
 from .pages import MIME as PAGE_MIME
+from .replace_dialog import ReplaceDialog
 from .ribbon import Ribbon
 from .setup_dialogs import Installer, confirm_install
 from .status_bar import StatusBar
@@ -242,6 +243,7 @@ class MainWindow(QMainWindow):
         on_view("undo", lambda v: v.change("undo"))
         on_view("redo", lambda v: v.change("redo"))
         on_view("find", self._find)
+        on_view("replace", self._replace)
         on_view("find_next", lambda v: v.search.step(1))
         on_view("find_prev", lambda v: v.search.step(-1))
         on_view("copy", self._copy)
@@ -395,6 +397,7 @@ class MainWindow(QMainWindow):
             pages.customContextMenuRequested.connect(
                 lambda pos, pages=pages: self._page_menu(view, pages, pos)
             )
+        view.search.replace_all.connect(lambda *a: self._replace_all(view, *a))
         view.layer.tool_finished.connect(self._base_tool)
         view.layer.selection_changed.connect(self._sync)
         view.layer.area_changed.connect(self._sync)
@@ -1018,6 +1021,19 @@ class MainWindow(QMainWindow):
     def _find(self, view: DocumentView) -> None:
         self._organize(False)
         view.search.open_search()
+
+    def _replace(self, view: DocumentView) -> None:
+        self._organize(False)
+        view.search.open_search(replace=True)
+
+    def _replace_all(self, view: DocumentView, query, replacement, case, words) -> None:
+        dialog = ReplaceDialog(view, query, replacement, case, words)
+        dialog.exec()
+        if dialog.replaced:
+            self.message.show_message(
+                "success", self.tr("{0} Stellen ersetzt.").format(dialog.replaced),
+                (self.tr("Rückgängig"), lambda: view.change("undo")),
+            )  # fmt: skip
 
     def _follow(self, view: DocumentView, link: dict) -> None:
         if "page" in link:

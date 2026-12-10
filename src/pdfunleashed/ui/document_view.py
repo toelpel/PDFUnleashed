@@ -199,6 +199,7 @@ class DocumentView(QWidget):
         self.grid.doubleClicked.connect(lambda i: self._open_from_grid(i.row()))
         self.side.outline.target.connect(self.canvas.go_to_page)
         self.search.closed.connect(self.canvas.setFocus)
+        self.search.change_wanted.connect(self._replace_hit)
         for pages in (self.thumbs, self.grid):
             pages.selection_changed.connect(self.changed)
             pages.move_requested.connect(
@@ -362,7 +363,8 @@ class DocumentView(QWidget):
 
         self.change("edit", page=page, action=action, args=args, then=done)
 
-    def change(self, kind: str, *, then: Callable[[dict], None] | None = None, **args) -> None:
+    def change(self, kind: str, *, then: Callable[[dict], None] | None = None,
+               progress: Callable[[int], None] | None = None, **args) -> None:  # fmt: skip
         """Ask the worker for one change. Ignored while another one is running."""
         if self.busy:
             return
@@ -393,7 +395,12 @@ class DocumentView(QWidget):
             self._failed,
             priority=1,
             timeout_ms=CHANGE_TIMEOUT_MS,
+            progress=progress,
         )
+
+    def _replace_hit(self, page: int, args: dict) -> None:
+        pages = [[page, args.pop("hits")]]
+        self.change("replace", pages=pages, **args)
 
     def save(self, target: Path, *, overwrite: bool, then: Callable[[], None] | None) -> None:
         if self.busy:

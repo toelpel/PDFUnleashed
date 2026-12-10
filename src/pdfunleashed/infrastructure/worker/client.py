@@ -41,6 +41,7 @@ class _Job:
     group: object = field(compare=False)
     timeout_ms: int | None = field(compare=False)
     payload: bytes | memoryview = field(default=b"", compare=False)
+    progress: Callable[[int], None] | None = field(default=None, compare=False)
     cancelled: bool = field(default=False, compare=False)
 
 
@@ -74,8 +75,10 @@ class WorkerClient(QObject):
     # -------------------------------------------------------------- API
     def request(self, op: str, args: dict, done: Callback, failed: ErrorCallback | None = None,
                 *, priority: int = 5, group: object = None,
-                timeout_ms: int | None = None, payload: bytes | memoryview = b"") -> None:  # fmt: skip
-        job = _Job(priority, next(self._seq), op, args, done, failed, group, timeout_ms, payload)
+                timeout_ms: int | None = None, payload: bytes | memoryview = b"",
+                progress: Callable[[int], None] | None = None) -> None:  # fmt: skip
+        job = _Job(priority, next(self._seq), op, args, done, failed, group, timeout_ms, payload,
+                   progress=progress)  # fmt: skip
         heapq.heappush(self._queue, job)
         self._pump()
 
@@ -158,6 +161,11 @@ class WorkerClient(QObject):
             return
         job = self._current
         if job is None or header.get("id") != job.seq:
+            return
+        if "progress" in header:
+            self._watchdog.start(job.timeout_ms or self._timeout_ms)
+            if job.progress and not job.cancelled:
+                job.progress(header["progress"])
             return
         self._current = None
         self._watchdog.stop()
