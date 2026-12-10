@@ -14,8 +14,8 @@ radii come only from `ui/theme.py`. Light and dark both complete.
 |---|---|---|
 | Custom title bar | Native Windows title bar | Snap layouts, accessibility, dark mode for free |
 | Datei as a ribbon tab | Blue button that opens a menu | A menu needs no page of its own |
-| Hilfe tab | Omitted; Extras and Schützen exist since phase 5 | An empty tab would be a placeholder |
-| Icon rail on the left | Two tabs, Seiten and Lesezeichen | Attachments and layers do not exist yet |
+| Hilfe tab | Omitted; F1 shows all keys, Ctrl+K finds functions | A tab for two commands would be noise |
+| Icon rail on the left | Four tabs: pages, bookmarks, comments, attached files | Layers do not exist yet |
 | Properties panel on the right | Style bar above the page, only while something is selected | Keeps the page large; same settings |
 | Quick actions, documents list in the organiser | Omitted | Repeats the commands already visible |
 | Favourites on Home | Recent files can be pinned | Same use, one list |
