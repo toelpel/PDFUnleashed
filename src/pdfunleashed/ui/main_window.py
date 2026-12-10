@@ -45,6 +45,7 @@ from .compare_dialog import ChooseDialog, CompareDialog
 from .components import IconButton, MessageBar
 from .document_view import DocumentView
 from .edit_layer import SHAPES, STAMPS
+from .help_dialog import HelpDialog
 from .home import HomePage, Recent
 from .icons import icon
 from .jobs import JobRun
@@ -57,6 +58,7 @@ from .replace_dialog import ReplaceDialog
 from .ribbon import Ribbon
 from .setup_dialogs import Installer, confirm_install
 from .shrink_dialog import ShrinkDialog
+from .speech_bar import SpeechBar
 from .status_bar import StatusBar
 from .table_dialog import TableDialog
 from .theme import ThemeManager, ThemeMode
@@ -135,6 +137,9 @@ class MainWindow(QMainWindow):
         row.addStretch()
 
         self.message = MessageBar()
+        self.speech = SpeechBar(self._settings)
+        self.speech.stopped.connect(self._sync)
+        self.speech.problem.connect(lambda text: self.message.show_message("info", text))
         self.empty = HomePage([
             ("merge", self.tr("Zusammenführen"), "combine"),
             ("images_to_pdf", self.tr("Bilder zu PDF"), "images"),
@@ -152,6 +157,7 @@ class MainWindow(QMainWindow):
             (self.ribbon, 0),
             (self._tab_row, 0),
             (self.message, 0),
+            (self.speech, 0),
             (self.stack, 1),
             (self.status, 0),
         ):
@@ -190,7 +196,7 @@ class MainWindow(QMainWindow):
             file.addAction(self.tr("Auf diesem Computer einrichten …")).triggered.connect(
                 self._setup
             )
-        fill(file, None, "close_tab", "quit")
+        fill(file, None, "shortcuts", None, "close_tab", "quit")
 
         self._pages_menu = QMenu(self)
         fill(self._pages_menu, "organize", None, "rotate_left", "rotate_right", "duplicate",
@@ -289,6 +295,7 @@ class MainWindow(QMainWindow):
         on_document("shrink", self._shrink)
         on_document("rebuild", self._rebuild)
         on_document("compare", self._compare)
+        on_view("read_aloud", self._read_aloud)
         on_view("rename", self._rename)
         on_view("reveal", self._reveal)
         on_view("copy_path", lambda v: QGuiApplication.clipboard().setText(str(v.path)))
@@ -305,6 +312,7 @@ class MainWindow(QMainWindow):
         on_view("properties", self.protection.properties)
         a["merge"].triggered.connect(lambda: self.merge())
         a["batch"].triggered.connect(lambda: self.batch())
+        a["shortcuts"].triggered.connect(self._help)
         a["search_command"].triggered.connect(self.ribbon.focus_search)
         self.ribbon.tab_changed.connect(self._ribbon_changed)
         a["theme"].triggered.connect(self._toggle_theme)
@@ -566,6 +574,7 @@ class MainWindow(QMainWindow):
             self._keep_place(view)
         open_ = [str(v.path) for v in self.views()]
         self._settings["session"] = [*open_, *(p for p in self._left if p not in open_)]
+        self.speech.stop()
         self._worker.shutdown()
         if self._ocr:
             self._ocr.shutdown()
@@ -1136,6 +1145,13 @@ class MainWindow(QMainWindow):
             self.open_path(path)
         self._opened()
 
+    def _help(self) -> None:
+        HelpDialog(self, self.actions_).exec()
+
+    def _read_aloud(self, view: DocumentView) -> None:
+        self.speech.stop() if self.speech.active else self.speech.start(view)
+        self._sync()
+
     def _codes(self, view: DocumentView) -> None:
         def done(found: list) -> None:
             if found:
@@ -1406,6 +1422,7 @@ class MainWindow(QMainWindow):
             self.tabs.setCurrentIndex((self.tabs.currentIndex() + step) % n)
 
     def _tab_changed(self, index: int) -> None:
+        self.speech.stop()
         view = self.tabs.tabData(index) if index >= 0 else None
         self.stack.setCurrentWidget(view or self.empty)
         if view:
@@ -1690,6 +1707,7 @@ class MainWindow(QMainWindow):
         a["flatten"].setEnabled(editable and state["form"])
         for name in ("redact", "redact_find", "redact_apply"):
             a[name].setEnabled(editable)
+        a["read_aloud"].setChecked(self.speech.active)
         a["close_others"].setEnabled(len(self.views()) > 1)
         for name in (
             "rename",

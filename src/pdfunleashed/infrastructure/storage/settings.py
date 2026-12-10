@@ -12,7 +12,7 @@ MAX_RECENT = 10
 MAX_PLACES = 40
 _DEFAULTS = {"theme": "system", "recent": [], "sidebar": True, "continuous": True, "signature": [],
              "pinned": [], "asked": False, "opened": {},
-             "places": {}, "session": [], "spread": "", "colours": "normal"}  # fmt: skip
+             "places": {}, "session": [], "spread": "", "rate": 0, "voices": {}, "colours": "normal"}  # fmt: skip
 
 
 class Settings:

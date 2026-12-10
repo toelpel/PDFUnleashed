@@ -120,6 +120,7 @@ class PageCanvas(QAbstractScrollArea):
         self._colours = "normal"
         self.presenting = False
         self._hits: dict[int, list[list]] = {}
+        self._spoken: tuple[int, int, int] | None = None
         self._hit: tuple[int, int] | None = None
         self._pressed: QPointF | None = None
         self._lifted: tuple[tuple, QPixmap] | None = None
@@ -163,6 +164,7 @@ class PageCanvas(QAbstractScrollArea):
         after = [p.key for p in self._pages]
         if after == before:
             return
+        self._spoken = None
         ids = [p.id for p in self._pages]
         self._worker.cancel(self._group)
         self._pending.clear()
@@ -597,6 +599,7 @@ class PageCanvas(QAbstractScrollArea):
             self._paint_page(painter, n, rect)
             self._paint_hits(painter, n, rect)
             self._paint_selection(painter, n, rect)
+            self._paint_spoken(painter, n, rect)
             self._tint(painter, rect)
             painter.setPen(QPen(QColor(t.border), 1))
             painter.drawRect(rect.adjusted(-0.5, -0.5, 0.5, 0.5))
@@ -676,6 +679,50 @@ class PageCanvas(QAbstractScrollArea):
         """Search results per page; ``current`` is (page, number on that page)."""
         self._hits, self._hit = hits, current
         self.viewport().update()
+
+    # ------------------------------------------------------------ reading aloud
+    def page_text(self, n: int) -> PageText | None:
+        return self._pages[n].text
+
+    def reading_start(self) -> tuple[int, int]:
+        """Page and character to start at: the selection, else the top of what is visible."""
+        if self.has_selection():
+            return min(self._anchor, self._focus)
+        n, text = self._current, self._pages[self._current].text
+        page_id, y = self.place()
+        if text and page_id == self._pages[n].id:
+            m = self._pages[n].to_display
+            for i, c in enumerate(text.chars):
+                if m.apply_rect(c.rect)[1] >= y - 2:
+                    return n, i
+        return n, 0
+
+    def set_spoken(self, word: tuple[int, int, int] | None) -> None:
+        """The word being said: page, first and last character."""
+        if word == self._spoken:
+            return
+        self._spoken = word
+        if word and (text := self._pages[word[0]].text):
+            rects = text.rects(word[1], word[2] + 1)
+            if rects:
+                self.show_area(word[0], rects[0])
+        self.viewport().update()
+
+    def _paint_spoken(self, painter: QPainter, n: int, rect: QRectF) -> None:
+        p = self._pages[n]
+        if not self._spoken or self._spoken[0] != n or p.text is None:
+            return
+        m = p.to_display.then(Matrix.scale(zoom_to_scale(self._zoom)))
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Multiply)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor("#FFE066"))
+        for r in p.text.rects(self._spoken[1], self._spoken[2] + 1):
+            x0, y0, x1, y1 = m.apply_rect(r)
+            box = QRectF(rect.x() + x0 - 2, rect.y() + y0 - 1, x1 - x0 + 4, y1 - y0 + 2)
+            painter.drawRoundedRect(box, 3, 3)
+        painter.restore()
 
     def _paint_selection(self, painter: QPainter, n: int, rect: QRectF) -> None:
         span = self._span_on(n)

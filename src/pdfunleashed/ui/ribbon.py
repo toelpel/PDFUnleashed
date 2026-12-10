@@ -52,7 +52,7 @@ TABS: dict[str, tuple[str, tuple[tuple[str, ...], ...]]] = {
     "extras": ("E&xtras", (("select", "area"), ("table", "codes", "compare"), ("shrink", "rebuild"), ("batch", "merge"))),
     "view": ("&Ansicht", (
         ("zoom_in", "zoom_out", "zoom_100"), ("fit_page", "fit_width"),
-        ("continuous", "spread", "sidebar"), ("colours", "present", "fullscreen"),
+        ("continuous", "spread", "sidebar"), ("colours", "read_aloud"), ("present", "fullscreen"),
     )),
 }  # fmt: skip
 
@@ -71,7 +71,7 @@ class CommandSearch(QLineEdit):
         super().__init__()
         self._actions = actions
         self._found: dict[str, QAction] = {}
-        self.setPlaceholderText(self.tr("Funktion suchen (Ctrl+Q)"))
+        self.setPlaceholderText(self.tr("Funktion suchen (Ctrl+K)"))
         self.setAccessibleName(self.tr("Funktion suchen"))
         self.setClearButtonEnabled(True)
         self._model = QStringListModel(self)
@@ -199,7 +199,7 @@ class Ribbon(QWidget):
         self.search.setFocus()
 
     def _make_room(self) -> None:
-        """In a narrow window the tabs matter more; Ctrl+Q still brings the search back."""
+        """In a narrow window the tabs matter more; Ctrl+K still brings the search back."""
         self.search.setVisible(self.width() >= NARROW or self.search.hasFocus())
 
     def set_document_open(self, is_open: bool) -> None:
