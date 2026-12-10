@@ -42,6 +42,7 @@ from .protect import Protection
 from .replace_dialog import ReplaceDialog
 from .ribbon import Ribbon
 from .setup_dialogs import Installer, confirm_install
+from .shrink_dialog import ShrinkDialog
 from .status_bar import StatusBar
 from .theme import ThemeManager, ThemeMode
 
@@ -50,7 +51,7 @@ OBJECT_MIME = "application/x-pdfunleashed-objects"
 EDIT_TOOLS = ("edit", "add_text", "add_image", "sign", *SHAPES, "ink")
 _READ_TOOLS = ("select", "hand", "area")
 TAB_TOOLS = {
-    "start": _READ_TOOLS, "view": _READ_TOOLS, "pages": _READ_TOOLS,
+    "start": _READ_TOOLS, "view": _READ_TOOLS, "pages": _READ_TOOLS, "extras": _READ_TOOLS,
     "ocr": _READ_TOOLS, "protect": (*_READ_TOOLS, "redact"), "edit": (*EDIT_TOOLS, "hand"), "comment": (*_READ_TOOLS, "note", "stamp", "ink"),
 }  # fmt: skip
 _PDF_FILTER = "PDF-Dateien (*.pdf)"
@@ -148,7 +149,7 @@ class MainWindow(QMainWindow):
         file = self._file_menu
         fill(file, "new", "open")
         self._recent_menu = file.addMenu(self.tr("Zuletzt verwendet"))
-        fill(file, None, "save", "save_as", "export", None, "print", "properties", None, "merge", "split",
+        fill(file, None, "save", "save_as", "export", "shrink", None, "print", "properties", None, "merge", "split",
              "images_to_pdf", None)  # fmt: skip
         modes = file.addMenu(icon("palette"), self.tr("Design"))
         group = QActionGroup(self)
@@ -201,9 +202,13 @@ class MainWindow(QMainWindow):
         def on_view(name: str, fn) -> None:
             a[name].triggered.connect(lambda *_: self._with_view(fn))
 
+        def on_document(name: str, fn) -> None:
+            """For what needs the document as it is, with what is just being typed."""
+            on_view(name, lambda view: view.settle(lambda: fn(view)))
+
         a["open"].triggered.connect(self.open_dialog)
-        on_view("save", self.save)
-        on_view("save_as", self.save_as)
+        on_document("save", self.save)
+        on_document("save_as", self.save_as)
         a["close_tab"].triggered.connect(lambda: self.close_tab(self.tabs.currentIndex()))
         a["quit"].triggered.connect(self.close)
         a["next_tab"].triggered.connect(lambda: self._cycle(1))
@@ -223,22 +228,25 @@ class MainWindow(QMainWindow):
             lambda on: self._with_view(lambda v: v.layer.set_cropping(on))
         )
         on_view("paste", self._paste)
-        on_view("print", self._print)
+        on_document("print", self._print)
         on_view("crop", self._crop)
         on_view("page_size", self._page_size)
         on_view("page_numbers", lambda v: self._repeat(v, "number"))
         on_view("header_footer", lambda v: self._repeat(v, "header"))
         on_view("watermark", lambda v: self._repeat(v, "watermark"))
-        on_view("export", self._export)
-        on_view("split", self._split)
+        on_document("export", self._export)
+        on_document("split", self._split)
         on_view("ocr_all", lambda v: self._recognise(v, v.model.pages))
         on_view("ocr_page", lambda v: self._recognise(v, [v.model.pages[v.page]]))
         on_view("ocr_remove", self._remove_ocr)
+        on_document("shrink", self._shrink)
+        on_view("fill", self._fill)
+        on_document("flatten", self._flatten)
         on_view("redact", self.protection.mark)
         on_view("redact_find", self.protection.find)
-        on_view("redact_apply", self.protection.apply)
-        on_view("protect", self.protection.set_password)
-        on_view("unprotect", self.protection.remove_password)
+        on_document("redact_apply", self.protection.apply)
+        on_document("protect", self.protection.set_password)
+        on_document("unprotect", self.protection.remove_password)
         on_view("properties", self.protection.properties)
         a["merge"].triggered.connect(lambda: self.merge())
         a["search_command"].triggered.connect(self.ribbon.focus_search)
@@ -442,7 +450,9 @@ class MainWindow(QMainWindow):
 
     def _settle(self, view: DocumentView, then: Callable[[], None]) -> None:
         """Continue with ``then`` once unsaved changes are saved or given up."""
-        if view.busy:
+        if view.typing:
+            view.settle(lambda: self._settle(view, then))
+        elif view.busy:
             self.message.show_message("info", f"{view.path.name}: {view.busy}")
         elif not view.state["dirty"]:
             then()
@@ -471,7 +481,7 @@ class MainWindow(QMainWindow):
     def closeEvent(self, event) -> None:
         if not self._quitting:
             for view in self.views():
-                if view.busy or view.state["dirty"]:
+                if view.busy or view.typing or view.state["dirty"]:
                     event.ignore()
                     # Settle one document, then try again until none is left.
                     self._settle(view, lambda view=view: self._settled(view))
@@ -840,7 +850,14 @@ class MainWindow(QMainWindow):
                     (self.tr("Text erkennen"), lambda: self._recognise(view, view.model.pages)),
                 )
 
-        if not view.state["blocked"]:
+        state = view.state
+        if state["form"] and not (state["unfillable"] or state["signed"]):
+            self.message.show_message(
+                "info",
+                self.tr("Das ist ein Formular. Klicken Sie auf ein Feld, um es auszufüllen."),
+                (self.tr("Erstes Feld (F4)"), lambda: self._fill(view)),
+            )
+        elif not view.state["blocked"]:
             args, group = {"session": view.session}, f"outline:{view.session}"
             self._worker.request("looks_scanned", args, answer, priority=9, group=group)
 
@@ -880,6 +897,41 @@ class MainWindow(QMainWindow):
 
     def _remove_ocr(self, view: DocumentView) -> None:
         view.change("ocr", pages=[[n, []] for n in range(len(view.model.pages))])
+
+    # ------------------------------------------------------------ smaller files
+    def _shrink(self, view: DocumentView) -> None:
+        dialog = ShrinkDialog(view)
+        name = view.path.with_name(f"{view.path.stem} {self.tr('klein')}.pdf")
+        drop = ("optimise_drop", {"session": view.session})
+        if not self._ask(dialog) or not (
+            path := self._target(self.tr("Kleinere Kopie speichern"), name, _PDF_FILTER)
+        ):
+            self._worker.request(*drop, lambda *_: None)
+            return
+        before, after = dialog.result_text()
+        text = self.tr("{0} gespeichert: {1} statt {2}").format(path.name, after, before)
+        save = {"session": view.session, "level": dialog.level, "path": str(path)}
+        self._run_jobs(
+            self.tr("Wird gespeichert …"), [("optimise_save", save), drop],
+            lambda _r: self._made(text, path.parent),
+        )  # fmt: skip
+
+    # ------------------------------------------------------------ forms
+    def _fill(self, view: DocumentView) -> None:
+        if self.ribbon.tab != "start":
+            self.ribbon.set_tab("start")
+        self._pick_tool("select")
+        view.layer.first_field()
+
+    def _flatten(self, view: DocumentView) -> None:
+        def done(_result: dict) -> None:
+            self.message.show_message(
+                "success",
+                self.tr("Die Felder sind jetzt fester Teil der Seiten."),
+                (self.tr("Rückgängig"), lambda: view.change("undo")),
+            )
+
+        view.change("flatten", then=done)
 
     # ------------------------------------------------------------ marked area
     def _copy_area_text(self, view: DocumentView) -> None:
@@ -1300,7 +1352,7 @@ class MainWindow(QMainWindow):
             self.status.set_size(*c.page_size(here))
         ready = not view.busy
         a["organize"].setChecked(organizing)
-        a["save"].setEnabled(ready and state["dirty"])
+        a["save"].setEnabled(ready and (state["dirty"] or view.typing))
         a["save_as"].setEnabled(ready)
         for name, label in (("undo", state["undo"]), ("redo", state["redo"])):
             a[name].setEnabled(ready and bool(label))
@@ -1324,9 +1376,11 @@ class MainWindow(QMainWindow):
             a[name].setEnabled(editable or (view.busy != "" and not state["blocked"]))
         for name in ("highlight", "underline", "strikeout"):
             a[name].setEnabled(editable and not organizing)
+        a["fill"].setEnabled(ready and state["form"] and not state["unfillable"])
+        a["flatten"].setEnabled(editable and state["form"])
         for name in ("redact", "redact_find", "redact_apply"):
             a[name].setEnabled(editable)
-        for name in ("protect", "properties"):
+        for name in ("protect", "properties", "shrink"):
             a[name].setEnabled(ready)
         a["unprotect"].setEnabled(ready and state["encrypted"])
         a["delete_object"].setEnabled(bool(kinds) and editable)

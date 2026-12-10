@@ -11,7 +11,7 @@ from pdfunleashed.domain import sensitive
 from pdfunleashed.domain.search import find
 from pdfunleashed.domain.text_selection import PageText
 
-from . import annotations, export, page_edit, page_layout, redaction, text_flow, text_layer
+from . import annotations, export, forms, page_edit, page_layout, redaction, text_flow, text_layer
 from .document import PdfDocument, open_pdf
 from .errors import PdfError
 from .text_edit import EditRefused
@@ -88,6 +88,8 @@ class PdfEngine:
                 return {**doc.describe(), "select": None, "answers": answers}
             case "properties":
                 doc.set_properties(**args)
+            case "flatten":
+                doc.flatten()
             case "mark":
                 doc.mark(**args)
             case "crop":
@@ -211,6 +213,20 @@ class PdfEngine:
         self._display_list = None
         self._doc(session).protect(Path(path), values)
 
+    def optimise(self, session: str, level: str) -> dict:
+        return self._doc(session).optimise(level)
+
+    def optimise_look(self, session: str, level: str, page: int, scale: float, clip=None):
+        """A page of the smaller version."""
+        with self._doc(session).optimised(level) as doc:
+            return self._pixels(doc[page].get_displaylist(), scale, clip)
+
+    def optimise_save(self, session: str, level: str, path: str) -> None:
+        self._doc(session).optimise_save(level, Path(path))
+
+    def optimise_drop(self, session: str) -> None:
+        self._doc(session).optimise_drop()
+
     def redaction(self, session: str) -> dict:
         """What is marked, and what else applying would remove."""
         return redaction.overview(self._doc(session).doc)
@@ -254,6 +270,7 @@ class PdfEngine:
             "lines": self.text(session, page),
             "links": self.links(session, page),
             "annots": annotations.listing(self._page(session, page)),
+            "fields": forms.listing(self._page(session, page)),
         }
 
     def contents(self, session: str, page: int) -> dict:

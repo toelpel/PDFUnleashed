@@ -255,6 +255,11 @@ class PreviewPane(QWidget):
             self._show(pages[0])
         self._sync()
 
+    def show_page(self, page: int) -> None:
+        if page != self.view.page:
+            self._show(page)
+            self._sync()
+
     def _show(self, page: int) -> None:
         self.view.set_page(page)
         self.page_changed.emit(page)

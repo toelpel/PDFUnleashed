@@ -14,7 +14,7 @@ import pymupdf
 
 from pdfunleashed.infrastructure.storage.working_copy import WorkingCopy, unchanged
 
-from . import page_edit, page_layout, redaction, text_layer
+from . import forms, optimise, page_edit, page_layout, redaction, text_layer
 from .errors import PdfError
 
 _DAMAGED = "Die Datei ist kein gültiges PDF oder stark beschädigt."
@@ -90,9 +90,10 @@ class PdfDocument:
         self.doc, self._restricted = open_pdf(self.copy.path, self.password)
 
     # ------------------------------------------------------------ description
-    def blocked(self) -> str | None:
-        """Why this document must not be changed, or None."""
-        if self._restricted and not self.doc.permissions & _EDIT:
+    def blocked(self, filling: bool = False) -> str | None:
+        """Why this document must not be changed (or only filled in), or None."""
+        allowed = _EDIT | pymupdf.PDF_PERM_FORM if filling else _EDIT
+        if self._restricted and not self.doc.permissions & allowed:
             return "Das PDF ist gegen Änderungen geschützt. Dafür braucht es das Besitzerpasswort."
         if self.doc.xref_get_key(self.doc.pdf_catalog(), "AcroForm/XFA")[0] != "null":
             return "PDFs mit XFA-Formular können nicht sicher geändert werden."
@@ -115,6 +116,8 @@ class PdfDocument:
             "undo": self.copy.undo_label,
             "redo": self.copy.redo_label,
             "blocked": self.blocked(),
+            "unfillable": self.blocked(filling=True),
+            "form": bool(self.doc.is_form_pdf),
             "signed": self.doc.get_sigflags() > 0,
             "repaired": bool(self.doc.is_repaired),
             "encrypted": is_encrypted(self.doc),
@@ -136,12 +139,13 @@ class PdfDocument:
         label: str,
         apply: Callable[[pymupdf.Document], Order | None],
         touched: Sequence[int] = (),
+        filling: bool = False,
     ) -> None:
         """Run one change; it is committed completely or not at all.
 
         ``touched``: pages that look different afterwards.
         """
-        if reason := self.blocked():
+        if reason := self.blocked(filling):
             raise PdfError("protected", reason)
         xrefs = [self.doc.page_xref(i) for i in range(self.doc.page_count)]
         if len(set(xrefs)) != len(xrefs):
@@ -397,6 +401,8 @@ class PdfDocument:
     def edit(self, page: int, action: str, args: dict) -> dict:
         """Change what one page shows; see :mod:`page_edit`."""
         self._checked([page])
+        if action == "field":
+            return self._fill(page, **args)
         made: dict = {}
 
         def apply(doc):
@@ -405,6 +411,19 @@ class PdfDocument:
         label = args.pop("label", None) or page_edit.LABELS.get(action, "Seite ändern")
         self._change(label, apply, [page])
         return made
+
+    def _fill(self, page: int, xref: int, value: str) -> dict:
+        touched: list[int] = []
+
+        def apply(doc):
+            touched.extend(forms.set_value(doc, page, xref, value)["pages"])
+
+        self._change("Formular ausfüllen", apply, touched, filling=True)
+        return {}
+
+    def flatten(self) -> None:
+        every = range(self.doc.page_count)
+        self._change("Formular abschliessen", forms.flatten, every)
 
     def replace(
         self, pages: list[list], replacement: str, substitute: bool = False,
@@ -542,6 +561,37 @@ class PdfDocument:
             raise PdfError("failed", "Das war bei diesem PDF nicht möglich.") from exc
         finally:
             tmp.unlink(missing_ok=True)
+
+    # ------------------------------------------------------------ making it smaller
+    def _small(self, level: str) -> Path:
+        return self.copy.folder / f"small-{level}.pdf"
+
+    def optimise(self, level: str) -> dict:
+        """Prepare a smaller version next to the working copy; sizes before and after."""
+        out = self._small(level)
+        try:
+            with open_pdf(self.copy.path, self.password)[0] as doc:
+                _strip_unreachable_pages(doc)
+                optimise.make(doc, out, level, self.password)
+        except (RuntimeError, ValueError, OSError) as exc:
+            raise PdfError("failed", "Das war bei diesem PDF nicht möglich.") from exc
+        path = Path(self.copy.state.source) if self.copy.untouched else self.copy.path
+        if not path.exists():
+            path = self.copy.path
+        return {
+            "before": path.stat().st_size, "after": out.stat().st_size,
+            "pictures": optimise.picture_pages(self.doc),
+        }  # fmt: skip
+
+    def optimised(self, level: str) -> pymupdf.Document:
+        return open_pdf(self._small(level), self.password)[0]
+
+    def optimise_save(self, level: str, target: Path) -> None:
+        self._new_file(target, lambda tmp: shutil.copyfile(self._small(level), tmp))
+
+    def optimise_drop(self) -> None:
+        for level in optimise.LEVELS:
+            self._small(level).unlink(missing_ok=True)
 
     # ------------------------------------------------------------ redaction
     def mark(self, pages: list[list]) -> None:

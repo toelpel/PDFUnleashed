@@ -51,6 +51,8 @@ def run(conn: Connection) -> None:
                     reply["result"], payload = engine.ocr_image(**args)
                 case "preview":
                     reply["result"], payload = engine.preview(**args)
+                case "optimise_look":
+                    reply["result"], payload = engine.optimise_look(**args)
                 case "text":
                     reply["result"] = engine.reading(**args)
                 case (
@@ -59,7 +61,8 @@ def run(conn: Connection) -> None:
                     | "looks_scanned"
                     | "paragraph"
                     | "hits" | "sensitive" | "redaction" | "redact"
-                    | "properties" | "protect"
+                    | "properties" | "protect" | "optimise" | "optimise_save"
+                    | "optimise_drop"
                 ):  # fmt: skip
                     reply["result"] = getattr(engine, op)(**args)
                 case _:

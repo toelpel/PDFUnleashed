@@ -89,7 +89,7 @@ def test_text_is_gone_and_the_rest_stays(redact):
 
 def test_every_fixture(redact, fixtures):
     for file in sorted(fixtures.glob("*.pdf")):
-        if file.stem in ("encrypted", "damaged", "not_a_pdf", "existing_redaction"):
+        if file.stem in ("encrypted", "damaged", "not_a_pdf", "existing_redaction", "form"):
             continue
         doc = pymupdf.open(file)
         words = doc[0].get_text("words")
@@ -405,3 +405,11 @@ def test_personal_data_is_found(engine):
     ]
     assert found == ["CH93 0076 2011 6238 5295 7", "756.9217.0769.85", "hans.muster@example.org",
                      "044 668 18 00", "+41 44 668 18 00", "4111 1111 1111 1111"]  # fmt: skip
+
+
+def test_password_fields_are_refused(engine, fixtures):
+    e = engine(pymupdf.open(fixtures / "form.pdf"))
+    e.change("s", "mark", pages=[[0, [[60, 90, 120, 120]]]])
+    with pytest.raises(PdfError, match="Passwortfeld"):
+        e.redact("s", str(fixtures / "never.pdf"))
+    assert not (fixtures / "never.pdf").exists()

@@ -20,6 +20,7 @@ from pdfunleashed.domain.geometry import Matrix, zoom_to_scale
 from pdfunleashed.infrastructure.worker.client import WorkerClient
 
 from . import theme
+from .form_fields import FieldEditor, paint_fields
 from .page_editors import BoxEditor, NoteEditor, ParagraphEditor, RunEditor
 from .strokes import distance, line_box, relative, simplify
 
@@ -92,6 +93,7 @@ class EditLayer(QObject):
         self._drag: _Drag | None = None
         self._ghosts: list[_Ghost] = []
         self._guides: list[tuple[QPointF, QPointF]] = []
+        self._seek: tuple[int, int | None, int] | None = None
         self._preview: tuple[tuple, QRectF, QPixmap] | None = None
         self.area: tuple[int, list[float]] | None = None  # page, rectangle as the page is seen
         self.cropping = False  # the handles of the selected image cut it instead of scaling it
@@ -151,10 +153,17 @@ class EditLayer(QObject):
             self.editor.page >= self.canvas.page_count
             or self.canvas.page_key(self.editor.page) != self.editor.key
         ):
-            self._drop_editor()
+            if getattr(self.editor, "stays", False) and self._same_page(self.editor):
+                self.editor.key = self.canvas.page_key(self.editor.page)
+            else:
+                self._drop_editor()
         self.selection = [r for r in self.selection if r.page < self.canvas.page_count]
         if self.active:
             self.refresh()
+
+    def _same_page(self, editor) -> bool:
+        n = editor.page
+        return n < self.canvas.page_count and self.canvas.page_key(n)[:2] == editor.key[:2]
 
     def page_rendered(self, key: tuple) -> None:
         """The first up-to-date picture of a page arrived: it replaces its ghosts."""
@@ -1041,6 +1050,60 @@ class EditLayer(QObject):
         editor.offer_delete(remove)
         self._open_editor(editor)
 
+    # ------------------------------------------------------------ form fields
+    def edit_field(self, n: int, field: dict, *, pressed: bool = True) -> None:
+        """Let a field be filled; a pressed box or button changes at once."""
+        editor = FieldEditor(self, n, field)
+        editor.leave.connect(self._next_field)
+        self._open_editor(editor)
+        if pressed and field["kind"] in ("check", "radio"):
+            editor.field.switched.emit()
+        elif pressed and field["kind"] == "choice":
+            editor.field.showPopup()
+
+    def fill(self, n: int, field: dict, value: str) -> None:
+        if field["kind"] == "radio":
+            for f in self.canvas.fields(n) or ():
+                if f["kind"] == "radio" and f["name"] == field["name"]:
+                    f["value"] = ""
+        field["value"] = value  # until the page has been read again
+        self.ask(n, "field", {"xref": field["xref"], "value": value})
+
+    def _next_field(self, step: int) -> None:
+        editor = self.editor
+        n, xref = editor.page, editor.data["xref"]
+        self.close_editor(apply=True)
+        self.go_to_field(n, xref, step)
+
+    def first_field(self) -> None:
+        self.go_to_field(self.canvas.current_page, None, 1)
+
+    def go_to_field(self, n: int, after: int | None, step: int) -> None:
+        """The next field that can be filled, also on the pages that follow."""
+        self._seek = None
+        while 0 <= n < self.canvas.page_count:
+            fields = self.canvas.fields(n)
+            if fields is None:
+                self._seek = (n, after, step)  # goes on once the page has been read
+                self.canvas.read_page(n)
+                return
+            xrefs = [f["xref"] for f in fields]
+            todo = fields if step > 0 else fields[::-1]
+            if after in xrefs:
+                at = xrefs.index(after)
+                todo = fields[at + 1 :] if step > 0 else fields[:at][::-1]
+            for f in todo:
+                if not f["locked"]:
+                    self.canvas.show_area(n, f["rect"])
+                    self.edit_field(n, f, pressed=False)
+                    return
+            n, after = n + step, None
+
+    def fields_ready(self, n: int) -> None:
+        if self._seek and self._seek[0] == n:
+            self.go_to_field(*self._seek)
+        self._repaint()
+
     # ------------------------------------------------------------ preview of a text change
     def preview(
         self, n: int, args: dict, done: Callable[[dict], None], failed: Callable[[str, str], None]
@@ -1095,6 +1158,8 @@ class EditLayer(QObject):
     def paint(self, painter: QPainter, n: int, rect: QRectF) -> None:
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        if not self.active and (fields := self.canvas.fields(n)):
+            paint_fields(painter, fields, self._m(n))
         if self._preview and self._preview[0] == (self.canvas.page_key(n), self.canvas.zoom):
             _, area, pixmap = self._preview
             painter.drawPixmap(area.translated(rect.topLeft()), pixmap, QRectF(pixmap.rect()))

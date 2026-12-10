@@ -251,6 +251,7 @@ QListWidget#doubts::item:hover { background: $hover; }
 QListWidget#doubts::item:selected { background: $selection; color: $text; }
 QProgressBar { background: $border; border: none; border-radius: 3px; }
 QProgressBar::chunk { background: $accent; border-radius: 3px; }
+QFrame#fieldEditor { background: transparent; border: none; }
 QFrame#boxEditor { background: #FFFFFF; border: 1px dashed $accent; }
 QWidget#sidePanel { background: $panel; }
 QWidget#toolRow { background: $panel; border-bottom: 1px solid $border; }

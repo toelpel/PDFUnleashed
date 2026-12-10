@@ -41,6 +41,7 @@ class PageItem:
     text: PageText | None = None
     links: list[dict] | None = None
     annots: list[dict] | None = None
+    fields: list[dict] | None = None
     rev: int = 0  # changes whenever the page looks different
     stale: tuple | None = None  # key of the previous look, shown until the new one is rendered
 
@@ -142,6 +143,7 @@ class PageCanvas(QAbstractScrollArea):
             page = PageItem(info["id"], w, h, Matrix.rotation(rot, uw, uh), rotation=rot)
             page.rev = info.get("rev", 0)
             if was := old.get(page.id):
+                page.fields = was.fields
                 if was.rev == page.rev:
                     page.text = was.text  # page space, so rotation does not matter
                 elif was.rotation == rot and (was.width, was.height) == (w, h):
@@ -174,7 +176,7 @@ class PageCanvas(QAbstractScrollArea):
         self._failed.clear()
         self._cache.clear()
         for p in self._pages:
-            p.text = p.links = p.annots = p.stale = None
+            p.text = p.links = p.annots = p.fields = p.stale = None
         self.layer.reset()
         self._request_timer.start()
 
@@ -203,6 +205,19 @@ class PageCanvas(QAbstractScrollArea):
 
     def annots(self, n: int) -> list[dict]:
         return self._pages[n].annots or []
+
+    def fields(self, n: int) -> list[dict] | None:
+        """The form fields of a page; None while not known."""
+        return self._pages[n].fields
+
+    def field_at(self, pos: QPointF) -> tuple[int, dict] | None:
+        n, x, y = self._viewport_to_display(pos)
+        x, y = self._pages[n].to_display.inverted().apply(x, y)
+        for f in reversed(self._pages[n].fields or ()):
+            x0, y0, x1, y1 = f["rect"]
+            if x0 <= x <= x1 and y0 <= y <= y1 and not f["locked"]:
+                return n, f
+        return None
 
     def page_key(self, n: int) -> tuple[str, int, int]:
         return self._pages[n].key
@@ -426,15 +441,20 @@ class PageCanvas(QAbstractScrollArea):
                 if self._cache.get(key) is None:
                     clip = [d.x(), d.y(), d.x() + d.width(), d.y() + d.height()]
                     self._request_render(n, key, self._device_scale(), clip, 4)
-            if None in (p.text, p.links, p.annots) and (n, "text") not in self._pending:
-                self._pending.add((n, "text"))
-                self._worker.request(
-                    "text",
-                    {"session": self._session, "page": n},
-                    lambda found, _, n=n: self._text_ready(n, found),
-                    priority=6,
-                    group=self._group,
-                )
+            self.read_page(n)
+
+    def read_page(self, n: int) -> None:
+        """Ask for the text of a page, its links, comments and form fields."""
+        p = self._pages[n]
+        if None in (p.text, p.links, p.annots) and (n, "text") not in self._pending:
+            self._pending.add((n, "text"))
+            self._worker.request(
+                "text",
+                {"session": self._session, "page": n},
+                lambda found, _, n=n: self._text_ready(n, found),
+                priority=6,
+                group=self._group,
+            )
 
     def _request_render(self, n, key, scale, clip, priority) -> None:
         if key in self._pending or key in self._failed:
@@ -471,6 +491,8 @@ class PageCanvas(QAbstractScrollArea):
             self._pages[n].text = PageText(found["lines"])
             self._pages[n].links = found["links"]
             self._pages[n].annots = found["annots"]
+            self._pages[n].fields = found["fields"]
+            self.layer.fields_ready(n)
 
     def paintEvent(self, _event) -> None:
         t = theme.tokens()
@@ -672,7 +694,9 @@ class PageCanvas(QAbstractScrollArea):
                 self.layer.release_mouse()
             return
         still = start and (start - event.position()).manhattanLength() < 4
-        if still and (link := self._link_at(event.position())):
+        if still and selecting and (field := self.field_at(event.position())):
+            self.layer.edit_field(*field)
+        elif still and (link := self._link_at(event.position())):
             self.link_clicked.emit(link)
         elif still and selecting and (found := self.layer.annot_at(event.position())):
             self.layer.edit_note(*found)
@@ -710,7 +734,10 @@ class PageCanvas(QAbstractScrollArea):
         elif pos is not None and self._pages:
             n, x, y = self._viewport_to_display(pos)
             p = self._pages[n]
-            if self._link_at(pos) or self.layer.annot_at(pos):
+            field = self.field_at(pos)
+            if field and field[1]["kind"] == "text":
+                shape = Qt.CursorShape.IBeamCursor
+            elif field or self._link_at(pos) or self.layer.annot_at(pos):
                 shape = Qt.CursorShape.PointingHandCursor
             elif p.text and p.text.hits_text(*p.to_display.inverted().apply(x, y)):
                 shape = Qt.CursorShape.IBeamCursor

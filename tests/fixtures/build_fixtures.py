@@ -446,6 +446,89 @@ def links_and_widgets():
 
 
 @fixture
+def form():
+    """Every kind of form field. Written by hand, as other programs lay them out."""
+    doc, page = _a4()
+    _a4(doc)
+    page = doc[0]
+    for y, text in (
+        (114, "Name"), (164, "Bemerkung"), (244, "PLZ"), (274, "Land"), (324, "Farbe"),
+        (374, "Anrede"), (404, "Newsletter"), (434, "Nummer"), (464, "Passwort"), (494, "Total"),
+    ):  # fmt: skip
+        page.insert_text((72, y), text, fontsize=11)
+    doc[1].insert_text((72, 114), "Nochmals der Name", fontsize=11)
+
+    def new(source: str, stream: bytes | None = None) -> int:
+        x = doc.get_new_xref()
+        doc.update_object(x, source)
+        if stream is not None:
+            doc.update_stream(x, stream)
+        return x
+
+    helv = new("<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>")
+    zadb = new("<</Type/Font/Subtype/Type1/BaseFont/ZapfDingbats>>")
+    look = "/Type/XObject/Subtype/Form/BBox[0 0 14 14]"
+    box = b"0.5 w 0.5 0.5 13 13 re S "
+    off = new(f"<<{look}>>", box)
+    on = new(f"<<{look}>>", box + b"2 w 3 3 m 11 11 l 3 11 m 11 3 l S")
+    states = f"/AP<</N<</Off {off} 0 R/%s {on} 0 R>>>>"
+    fields, notes = [], {0: [], 1: []}
+
+    def widget(rect, rest, n=0, top=True) -> int:
+        x0, y0, x1, y1 = rect
+        x = new(
+            f"<</Type/Annot/Subtype/Widget/F 4/P {doc.page_xref(n)} 0 R"
+            f"/Rect[{x0} {842 - y1} {x1} {842 - y0}]{rest}>>"
+        )
+        notes[n].append(x)
+        if top:
+            fields.append(x)
+        return x
+
+    def text(rect, name, rest="", n=0, top=True):
+        edge = "/MK<</BC[0.6 0.6 0.6]>>/DA(/Helv 11 Tf 0 0 0.5 rg)"
+        return widget(rect, f"{edge}/FT/Tx/T({name}){rest}", n, top)
+
+    # One field shown on two pages
+    shared = new("<</FT/Tx/T(name)/TU(Vorname und Name)/V()/DA(/Helv 0 Tf 0 g)>>")
+    kids = [
+        widget((170, 100, 400, 120), f"/Parent {shared} 0 R/MK<</BC[0.6 0.6 0.6]>>", 0, False),
+        widget((200, 100, 400, 120), f"/Parent {shared} 0 R/MK<</BC[0.6 0.6 0.6]>>", 1, False),
+    ]
+    doc.xref_set_key(shared, "Kids", f"[{kids[0]} 0 R {kids[1]} 0 R]")
+    fields.append(shared)
+    text((170, 130, 400, 220), "bemerkung", f"/Ff {1 << 12}")
+    text((170, 230, 250, 250), "plz", f"/Ff {1 << 24}/MaxLen 4")
+    choice = "/FT/Ch/DA(/Helv 11 Tf 0 g)/MK<</BC[0.6 0.6 0.6]>>"
+    widget((170, 260, 300, 280), f"{choice}/T(land)/Ff {1 << 17}"
+           "/Opt[[(CH)(Schweiz)][(DE)(Deutschland)][(LI)(Liechtenstein)]]")  # fmt: skip
+    widget((170, 290, 300, 350), f"{choice}/T(farbe)/Opt[(Rot)(Gelb)(Blau)]")
+    radio = new(f"<</FT/Btn/T(anrede)/Ff {(1 << 15) | (1 << 14)}/V/Off>>")
+    kids = [
+        widget((x, 362, x + 14, 376), f"/Parent {radio} 0 R/AS/Off{states % name}", 0, False)
+        for x, name in ((170, "Frau"), (200, "Herr"), (230, "Divers"))
+    ]
+    doc.xref_set_key(radio, "Kids", "[" + " ".join(f"{k} 0 R" for k in kids) + "]")
+    fields.append(radio)
+    widget((170, 392, 184, 406), f"/FT/Btn/T(news)/V/Off/AS/Off{states % 'Ja'}")
+    text((170, 420, 300, 440), "nummer", "/Ff 1/V(A-4711)")
+    text((170, 450, 300, 470), "geheim", f"/Ff {1 << 13}")
+    total = new("<</S/JavaScript/JS(event.value = 42;)>>")
+    text((170, 480, 300, 500), "total", f"/AA<</C {total} 0 R>>")
+    for n, xrefs in notes.items():
+        doc.xref_set_key(
+            doc.page_xref(n), "Annots", "[" + " ".join(f"{x} 0 R" for x in xrefs) + "]"
+        )
+    every = " ".join(f"{x} 0 R" for x in fields)
+    doc.xref_set_key(
+        doc.pdf_catalog(), "AcroForm",
+        f"<</Fields[{every}]/DR<</Font<</Helv {helv} 0 R/ZaDb {zadb} 0 R>>>>/DA(/Helv 0 Tf 0 g)"
+        f"/CO[{fields[-1]} 0 R]>>",
+    )  # fmt: skip
+    return pymupdf.open("pdf", doc.tobytes())
+
+
+@fixture
 def existing_redaction():
     doc, page = _a4()
     page.insert_text((72, 100), "Dieser Satz ist zum Schwaerzen markiert", fontsize=12)

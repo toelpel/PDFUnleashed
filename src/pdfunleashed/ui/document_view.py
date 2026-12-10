@@ -142,7 +142,8 @@ class DocumentView(QWidget):
         self.path, self.folder = path, folder
         self.session = f"s{next(_session_ids)}"
         self.password: str | None = None  # kept in memory only, to reopen after a worker crash
-        self.state: dict = {"dirty": False, "undo": None, "redo": None, "blocked": None,
+        self._waiting: list[Callable[[], None]] = []
+        self.state: dict = {"dirty": False, "undo": None, "redo": None, "blocked": None, "unfillable": None, "form": False,
                             "signed": False, "printable": True}  # fmt: skip
         self.signature_confirmed = False
         self.scanned = False  # only pictures so far
@@ -370,9 +371,11 @@ class DocumentView(QWidget):
         if self.busy:
             return
         if kind not in ("undo", "redo"):
-            if self.state["blocked"]:
+            filling = kind == "edit" and args["action"] == "field"
+            reason = self.state["unfillable" if filling else "blocked"]
+            if reason:
                 self._drop_edits()
-                self.failed.emit("protected", self.state["blocked"])
+                self.failed.emit("protected", reason)
                 return
             if self.state["signed"] and not self.signature_confirmed:
                 if not dialogs.confirm_signed(self):
@@ -388,6 +391,10 @@ class DocumentView(QWidget):
                 then(result)
             if self._edits and not self.busy:
                 self.edit(*self._edits.pop(0))
+            elif not self.busy:
+                waiting, self._waiting = self._waiting, []
+                for fn in waiting:
+                    fn()
 
         self._worker.request(
             "change",
@@ -430,7 +437,24 @@ class DocumentView(QWidget):
         self.busy = text
         self.changed.emit()
 
+    @property
+    def typing(self) -> bool:
+        """Whether an editor is open on the page."""
+        return self.layer.editor is not None
+
+    def settle(self, then: Callable[[], None]) -> None:
+        """Continue once what is being typed belongs to the document."""
+        if not self.layer.close_editor(apply=True):
+            self.failed.emit(
+                "typing", self.tr("Bitte zuerst die Textänderung übernehmen oder verwerfen.")
+            )
+        elif self.busy:
+            self._waiting.append(then)
+        else:
+            then()
+
     def _drop_edits(self) -> None:
+        self._waiting.clear()
         self._edits.clear()
         self.layer.drop_ghosts()
 

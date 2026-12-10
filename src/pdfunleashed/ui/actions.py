@@ -107,6 +107,9 @@ SPECS: dict[str, Spec] = {
     "protect": Spec("Mit Passwort schützen …", "lock", short="Passwort"),
     "unprotect": Spec("Passwort entfernen …", "lock-open", short="Ohne Passwort"),
     "properties": Spec("Dokumenteigenschaften …", "info", short="Eigenschaften"),
+    "fill": Spec("Formular ausfüllen", "text-cursor-input", ("F4",), short="Ausfüllen"),
+    "flatten": Spec("Formular abschliessen", "check", short="Abschliessen"),
+    "shrink": Spec("Datei verkleinern …", "shrink", short="Verkleinern"),
     "theme": Spec("Hell/Dunkel umschalten", "sun-moon", ("Ctrl+Shift+D",), needs_document=False,
                   short="Hell/Dunkel"),
 }  # fmt: skip

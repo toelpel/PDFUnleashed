@@ -33,7 +33,7 @@ TABS: dict[str, tuple[str, tuple[tuple[str, ...], ...]]] = {
     )),
     "edit": ("&Bearbeiten", (
         ("edit_tool", "replace"), ("add_text", "add_image", "sign"),
-        ("rect", "ellipse", "line", "arrow", "ink"),
+        ("rect", "ellipse", "line", "arrow", "ink"), ("fill", "flatten"),
     )),
     "comment": ("&Kommentieren", (
         ("select",), ("highlight", "underline", "strikeout"), ("note", "stamp", "ink"),
@@ -48,6 +48,7 @@ TABS: dict[str, tuple[str, tuple[tuple[str, ...], ...]]] = {
         ("select",), ("redact", "redact_find", "redact_apply"), ("protect", "unprotect"),
         ("properties",),
     )),
+    "extras": ("E&xtras", (("shrink",),)),
     "view": ("&Ansicht", (
         ("zoom_in", "zoom_out", "zoom_100"), ("fit_page", "fit_width"),
         ("continuous", "sidebar"), ("fullscreen", "theme"),
