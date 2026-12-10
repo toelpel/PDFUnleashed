@@ -62,6 +62,7 @@ class HomePage(QWidget):
     file_chosen = Signal(Path)
     forget = Signal(Path)
     pin = Signal(Path, bool)
+    resume = Signal()
 
     def __init__(self, tools: list[tuple[str, str, str]]):
         """``tools``: command, text and icon of the tiles."""
@@ -96,6 +97,12 @@ class HomePage(QWidget):
         new.clicked.connect(lambda: self.command.emit("new"))
         row.addWidget(open_)
         row.addWidget(new)
+        self._resume = QPushButton(icon("clock"), "")
+        self._resume.setMinimumHeight(40)
+        self._resume.setIconSize(QSize(theme.ICON_M, theme.ICON_M))
+        self._resume.clicked.connect(self.resume)
+        self._resume.hide()
+        row.addWidget(self._resume)
         row.addStretch()
         box.addLayout(row)
         self.setFocusProxy(open_)
@@ -181,6 +188,16 @@ class HomePage(QWidget):
             self._recent.addTopLevelItem(item)
         self._recent_area.setVisible(bool(files))
         self._spring.setVisible(not files)
+
+    def set_session(self, files: list[Path]) -> None:
+        """Documents that were open when the program was closed."""
+        n = len(files)
+        self._resume.setVisible(n > 0)
+        text = self.tr("Weiterarbeiten: {0}").format(files[0].stem[:40] if files else "")
+        if n > 1:
+            text = self.tr("Weiterarbeiten: {0} Dokumente").format(n)
+        self._resume.setText("  " + text.replace("&", "&&"))
+        self._resume.setToolTip(chr(10).join(p.name for p in files))
 
     def _choose(self, item: QTreeWidgetItem) -> None:
         # Clicking with the mouse activates too on some systems: open once.

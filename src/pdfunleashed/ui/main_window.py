@@ -8,7 +8,14 @@ from collections.abc import Callable
 from pathlib import Path
 
 from PySide6.QtCore import QMimeData, QStandardPaths, Qt, QTimer, QUrl
-from PySide6.QtGui import QAction, QActionGroup, QDesktopServices, QGuiApplication, QImage
+from PySide6.QtGui import (
+    QAction,
+    QActionGroup,
+    QCursor,
+    QDesktopServices,
+    QGuiApplication,
+    QImage,
+)
 from PySide6.QtWidgets import (
     QDialog,
     QFileDialog,
@@ -92,6 +99,8 @@ class MainWindow(QMainWindow):
         a["select"].setChecked(True)
         a["sidebar"].setChecked(settings["sidebar"])
         a["continuous"].setChecked(settings["continuous"])
+        self._left: list[str] = []
+        self._refresh_session()
         self._refresh_recent()
         self._sync()
         self.empty.setFocus()
@@ -198,7 +207,32 @@ class MainWindow(QMainWindow):
         signing = QMenu(self)
         signing.addAction(self.tr("Neue Unterschrift …")).triggered.connect(self._new_signature)
         self.ribbon.add_menu("sign", signing)
+        self._choice("spread", (
+            ("", self.tr("Eine Seite")), ("pair", self.tr("Zwei Seiten")),
+            ("book", self.tr("Zwei Seiten, Titelseite allein")),
+        ), lambda c, v: c.set_spread(v))  # fmt: skip
+        self._choice("colours", (
+            ("normal", self.tr("Weiss")), ("sepia", self.tr("Sepia")), ("night", self.tr("Nacht")),
+        ), lambda c, v: c.set_colours(v))  # fmt: skip
         self.addActions([a[n] for n in a.names()])  # so that all shortcuts work
+
+    def _choice(self, name: str, choices, use: Callable) -> None:
+        """A button on the ribbon with a few ways to see pages, kept in the settings."""
+        menu, group = QMenu(self), QActionGroup(self)
+
+        def choose(value: str) -> None:
+            self._settings[name] = value
+            for view in self.views():
+                use(view.canvas, value)
+
+        for value, text in choices:
+            action = menu.addAction(text)
+            action.setCheckable(True)
+            action.setChecked(self._settings[name] == value)
+            action.triggered.connect(lambda _on=False, value=value: choose(value))
+            group.addAction(action)
+        self.ribbon.add_menu(name, menu, only=True)
+        self.actions_[name].triggered.connect(lambda: menu.popup(QCursor.pos()))
 
     def _connect(self) -> None:
         a = self.actions_
@@ -281,27 +315,36 @@ class MainWindow(QMainWindow):
         on_canvas("fit_width", lambda c: c.set_fit("width"))
         for name, target in (
             ("first", lambda n, _count: 0),
-            ("prev", lambda n, _count: n - 1),
-            ("next", lambda n, _count: n + 1),
+            ("prev", None),
+            ("next", None),
             ("last", lambda _n, count: count - 1),
         ):
-            a[name].triggered.connect(lambda *_, target=target: self._go(target))
+            if target:
+                a[name].triggered.connect(lambda *_, target=target: self._go(target, far=True))
+        a["prev"].triggered.connect(lambda: self._step(-1))
+        a["next"].triggered.connect(lambda: self._step(1))
         on_view("rotate_left", lambda v: self._rotate(v, -90))
         on_view("rotate_right", lambda v: self._rotate(v, 90))
         on_view("duplicate", lambda v: self._on_pages(v, "duplicate"))
         on_view("delete_pages", lambda v: self._on_pages(v, "delete"))
+        on_view("back", lambda v: v.travel(-1))
+        on_view("forward", lambda v: v.travel(1))
+        a["present"].toggled.connect(self._present)
         on_view("copy_pages", self._copy_pages)
         on_view("paste_pages", self._paste_pages)
         on_view("insert_blank", self._insert_blank)
         on_view("insert_pdf", self._insert_pdf)
         on_view("insert_images", self._insert_images)
-        self.status.page_entered.connect(lambda n: self._with_view(lambda v: self._show_page(v, n)))
+        self.status.page_entered.connect(
+            lambda n: self._with_view(lambda v: self._show_page(v, n, far=True))
+        )
         self.status.zoom_entered.connect(lambda z: self._with_canvas(lambda c: c.set_zoom(z)))
         a["new"].triggered.connect(self.new_document)
         a["images_to_pdf"].triggered.connect(lambda: self.images_to_pdf())
         self.empty.command.connect(lambda name: a[name].trigger())
         self.empty.forget.connect(self._forget)
         self.empty.pin.connect(self._pin)
+        self.empty.resume.connect(self._resume)
         self.empty.file_chosen.connect(self.open_path)
         self.tabs.currentChanged.connect(self._tab_changed)
         self._worker.restarted.connect(self._worker_restarted)
@@ -367,6 +410,7 @@ class MainWindow(QMainWindow):
                 self._refresh_recent()
             view.apply(result)
             if not reload:
+                QTimer.singleShot(0, lambda: self._restore_place(view))
                 self._offer_ocr(view)
                 QTimer.singleShot(0, self._opened)
             if result["repaired"]:
@@ -444,6 +488,8 @@ class MainWindow(QMainWindow):
         view.style_bar.set_tab(self.ribbon.tab)
         c.set_tool(self._tool)
         c.set_continuous(self.actions_["continuous"].isChecked())
+        c.set_spread(self._settings["spread"])
+        c.set_colours(self._settings["colours"])
         view.set_sidebar(self.actions_["sidebar"].isChecked())
         i = self.tabs.addTab(icon("file-text", "text_secondary"), "")
         self.tabs.setTabData(i, view)
@@ -480,6 +526,7 @@ class MainWindow(QMainWindow):
     def _remove(self, view: DocumentView, *, keep_folder: bool = False) -> None:
         if view not in self.views():
             return
+        self._keep_place(view)
         view.release()
         self._worker.request(
             "close",
@@ -500,6 +547,10 @@ class MainWindow(QMainWindow):
                     self._settle(view, lambda view=view: self._settled(view))
                     return
         self._quitting = True
+        for view in self.views():
+            self._keep_place(view)
+        open_ = [str(v.path) for v in self.views()]
+        self._settings["session"] = [*open_, *(p for p in self._left if p not in open_)]
         self._worker.shutdown()
         if self._ocr:
             self._ocr.shutdown()
@@ -507,6 +558,7 @@ class MainWindow(QMainWindow):
         super().closeEvent(event)
 
     def _settled(self, view: DocumentView) -> None:
+        self._left.append(str(view.path))
         self._remove(view)
         QTimer.singleShot(0, self.close)
 
@@ -547,18 +599,29 @@ class MainWindow(QMainWindow):
         self.message.show_message("error", f"{view.path.name}: {message}")
 
     # ------------------------------------------------------------ pages
-    def _go(self, target: Callable[[int, int], int]) -> None:
+    def _step(self, step: int) -> None:
+        def go(view: DocumentView) -> None:
+            if view.organizing or view.reviewing:
+                self._go(lambda n, _count: n + step)
+            else:
+                view.show_page(view.canvas.neighbour(view.page, step))
+
+        self._with_view(go)
+
+    def _go(self, target: Callable[[int, int], int], far: bool = False) -> None:
         def go(view: DocumentView) -> None:
             chosen = view.grid.selected_pages() if view.organizing else []
             here = chosen[0] if chosen else view.page
-            self._show_page(view, target(here, view.canvas.page_count))
+            self._show_page(view, target(here, view.canvas.page_count), far)
 
         self._with_view(go)
 
     @staticmethod
-    def _show_page(view: DocumentView, page: int) -> None:
+    def _show_page(view: DocumentView, page: int, far: bool = False) -> None:
         if view.organizing:
             view.grid.select_pages([max(0, min(page, view.canvas.page_count - 1))])
+        elif far:
+            view.jump(page)
         else:
             view.show_page(page)
 
@@ -1188,7 +1251,7 @@ class MainWindow(QMainWindow):
 
     def _follow(self, view: DocumentView, link: dict) -> None:
         if "page" in link:
-            view.canvas.go_to_page(link["page"], link["y"])
+            view.jump(link["page"], link["y"])
             return
         url = QUrl(link.get("uri", ""))
         if url.scheme().lower() not in ("http", "https", "mailto"):
@@ -1197,6 +1260,35 @@ class MainWindow(QMainWindow):
             )
         elif dialogs.confirm_link(self, url.toString()):
             QDesktopServices.openUrl(url)
+
+    def _keep_place(self, view: DocumentView) -> None:
+        if view.canvas.page_count:
+            page, y = view.canvas.place()
+            number = [p["id"] for p in view.model.pages].index(page)
+            self._settings.set_place(view.path, number, y)
+
+    def _restore_place(self, view: DocumentView) -> None:
+        place = self._settings.place(view.path)
+        if view not in self.views() or not place or place[0] >= view.canvas.page_count:
+            return
+        view.canvas.go_to_page(*place)
+        if place[0] >= 3 and view is self.current_view() and not self.message.isVisible():
+            self.message.show_message(
+                "info", self.tr("Weiter auf Seite {0}.").format(place[0] + 1),
+                (self.tr("Zum Anfang"), lambda: view.canvas.go_to_page(0)),
+            )  # fmt: skip
+
+    def _session(self) -> list[Path]:
+        """What was open last time. Network drives may be slow, so they are not asked."""
+        paths = [Path(p) for p in self._settings["session"] if isinstance(p, str)]
+        return [p for p in paths if p.drive[1:] == ":" and p.is_file()]
+
+    def _refresh_session(self) -> None:
+        self.empty.set_session(self._session())
+
+    def _resume(self) -> None:
+        for path in self._session():
+            self.open_path(path)
 
     def _cycle(self, step: int) -> None:
         if n := self.tabs.count():
@@ -1319,12 +1411,46 @@ class MainWindow(QMainWindow):
     def _set_fullscreen(self, on: bool) -> None:
         self.ribbon.setVisible(not on)
         if on:
+            self._was_maximised = self.isMaximized()
             self.showFullScreen()
+        elif self._was_maximised:
+            self.showMaximized()
         else:
             self.showNormal()
+        if not on:
+            self.actions_["present"].setChecked(False)
         for view in self.views():
             view.set_sidebar(not on and self.actions_["sidebar"].isChecked())
         self._sync()
+
+    _was_maximised = False
+
+    def _present(self, on: bool) -> None:
+        """Full screen, one page at a time, nothing else."""
+        view = self.current_view()
+        if view is None:
+            return
+        if on:
+            self._organize(False)
+            view.set_reviewing(False)
+            self._pick_tool("select")
+            self.message.hide()
+            view.search.close_search()
+            self.actions_["fullscreen"].setChecked(True)
+        bars = Qt.ScrollBarPolicy
+        for v in self.views():
+            mine = on and v is view
+            was, v.canvas.presenting = v.canvas.presenting, mine
+            if mine or was:
+                v.canvas.setVerticalScrollBarPolicy(
+                    bars.ScrollBarAlwaysOff if mine else bars.ScrollBarAsNeeded
+                )
+                v.canvas.set_spread("" if mine else self._settings["spread"])
+                v.canvas.set_continuous(not mine and self.actions_["continuous"].isChecked())
+                v.canvas.set_fit("page" if mine else "width")
+        if not on:
+            self.actions_["fullscreen"].setChecked(False)
+        view.canvas.setFocus()
 
     def keyPressEvent(self, event) -> None:
         if event.key() == Qt.Key.Key_Escape and self.isFullScreen():
@@ -1374,6 +1500,9 @@ class MainWindow(QMainWindow):
 
     def _clear_recent(self) -> None:
         self._settings["recent"] = []
+        self._settings["places"] = {}
+        self._settings["session"] = []
+        self._refresh_session()
         self._refresh_recent()
 
     def _sync(self, *_args) -> None:
@@ -1417,6 +1546,10 @@ class MainWindow(QMainWindow):
             self.status.set_size(*c.page_size(here))
         ready = not view.busy
         a["organize"].setChecked(organizing)
+        back, forward = view.ways
+        a["back"].setEnabled(back and not organizing)
+        a["forward"].setEnabled(forward and not organizing)
+        self.status.set_history(back, forward)
         a["save"].setEnabled(ready and (state["dirty"] or view.typing))
         a["save_as"].setEnabled(ready)
         for name, label in (("undo", state["undo"]), ("redo", state["redo"])):

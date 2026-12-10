@@ -194,12 +194,15 @@ class DocumentView(QWidget):
         self.setFocusProxy(self.canvas)
 
         self._sidebar = True
+        self._back: list[tuple[str, float]] = []
+        self._forward: list[tuple[str, float]] = []
+        self.canvas.travel.connect(self.travel)
         self.canvas.page_changed.connect(self._page_changed)
-        self.thumbs.activated_page.connect(self.show_page)
+        self.thumbs.activated_page.connect(self.jump)
         self.review.page_changed.connect(self._page_changed)
         self.review.page_changed.connect(self.changed)
         self.grid.doubleClicked.connect(lambda i: self._open_from_grid(i.row()))
-        self.side.outline.target.connect(self.canvas.go_to_page)
+        self.side.outline.target.connect(self.jump)
         self.search.closed.connect(self.canvas.setFocus)
         self.search.change_wanted.connect(self._replace_hit)
         for pages in (self.thumbs, self.grid):
@@ -231,6 +234,37 @@ class DocumentView(QWidget):
             self.review.show_page(page)
         else:
             self.canvas.go_to_page(page)
+
+    # Jumping somewhere can be taken back.
+    def remember(self) -> None:
+        place = self.canvas.place()
+        if not self._back or self._back[-1] != place:
+            self._back = [*self._back[-49:], place]
+        self._forward.clear()
+        self.changed.emit()
+
+    def jump(self, page: int, y: float = 0.0) -> None:
+        if self.reviewing:
+            self.review.show_page(page)
+        elif self.canvas.page_count:
+            self.remember()
+            self.canvas.go_to_page(page, y)
+
+    def travel(self, step: int) -> None:
+        source, other = (self._back, self._forward) if step < 0 else (self._forward, self._back)
+        if self.organizing or self.reviewing:
+            return
+        here = self.canvas.place()
+        while source:
+            place = source.pop()
+            if place != here and self.canvas.go_to_place(place):  # else its page is gone
+                other.append(here)
+                break
+        self.changed.emit()
+
+    @property
+    def ways(self) -> tuple[bool, bool]:
+        return bool(self._back), bool(self._forward)
 
     def set_reviewing(self, on: bool) -> None:
         if on == self.reviewing:

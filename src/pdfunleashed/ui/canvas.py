@@ -21,9 +21,11 @@ from pdfunleashed.infrastructure.worker.client import WorkerClient
 
 from . import theme
 from .edit_layer import EditLayer
+from .link_peek import LinkPeek
 
 TILE = 1024  # device pixels
 GAP = theme.SPACE_L
+FOLD = 2  # between two pages side by side
 MIN_ZOOM, MAX_ZOOM = 0.1, 4.0
 ZOOM_STEPS = (0.1, 0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4)
 CACHE_BYTES = 256 * 2**20
@@ -93,6 +95,7 @@ class PageCanvas(QAbstractScrollArea):
     first_rendered = Signal()
     render_failed = Signal(str)
     link_clicked = Signal(dict)
+    travel = Signal(int)  # mouse buttons for back (-1) and forward (1)
     text_selected = Signal(bool)  # the user has finished selecting text
 
     def __init__(self, worker: WorkerClient, session: str, parent=None):
@@ -113,11 +116,15 @@ class PageCanvas(QAbstractScrollArea):
         self._rendered_once = False
         self._wheel_rest = 0
         self._continuous = True
+        self._spread = ""  # "pair": two pages side by side; "book": the first one alone
+        self._colours = "normal"
+        self.presenting = False
         self._hits: dict[int, list[list]] = {}
         self._hit: tuple[int, int] | None = None
         self._pressed: QPointF | None = None
         self._lifted: tuple[tuple, QPixmap] | None = None
         self.layer = EditLayer(self, worker, session)
+        self.peek = LinkPeek(self, worker, session)
         self.setFrameShape(QAbstractScrollArea.Shape.NoFrame)
         self.viewport().setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -183,6 +190,7 @@ class PageCanvas(QAbstractScrollArea):
     def release(self) -> None:
         """The document is being closed: ask the worker for nothing any more."""
         self.layer.release()
+        self.peek.forget()
         self._worker.cancel(self._group)
         self._request_timer.stop()
         self._pages = []
@@ -288,22 +296,30 @@ class PageCanvas(QAbstractScrollArea):
     def _apply_fit(self) -> None:
         if not self._fit or not self._pages:
             return
-        p, base = self._pages[self._current], zoom_to_scale(1)
+        base = zoom_to_scale(1)
         full = self.maximumViewportSize()
         bar = self.verticalScrollBar().sizeHint().width()
-        zoom = (full.width() - bar - 2 * GAP) / (p.width * base)
+        wide, high = self._row_size(self._current)
+        edge, fold = (0 if self.presenting else 2 * GAP), (FOLD if self._spread else 0)
+        bar = 0 if self.presenting else bar
+        zoom = (full.width() - bar - edge - fold) / (wide * base)
         if self._fit == "page":
-            zoom = min(zoom, (full.height() - 2 * GAP) / (p.height * base))
+            zoom = min(zoom, (full.height() - edge) / (high * base))
         self.set_zoom(zoom, QPointF(0, 0), keep_fit=True)
 
     # ------------------------------------------------------------ layout
     def _relayout(self, refit: bool = True) -> None:
         s = zoom_to_scale(self._zoom)
-        y = float(GAP)
-        for n, p in enumerate(self._pages):
-            p.top = y if self._continuous or n == self._current else math.inf
-            if p.top == y:
-                y += p.height * s + GAP
+        y = edge = 0.0 if self.presenting else float(GAP)
+        n = 0
+        while n < len(self._pages):
+            row = self.row(n)
+            shown = self._continuous or self._current in row
+            for i in row:
+                self._pages[i].top = y if shown else math.inf
+            if shown:
+                y += max(self._pages[i].height for i in row) * s + edge
+            n = row.stop
         vp = self.viewport().size()
         v, h = self.verticalScrollBar(), self.horizontalScrollBar()
         v.setRange(0, max(0, math.ceil(y - vp.height())))
@@ -321,24 +337,67 @@ class PageCanvas(QAbstractScrollArea):
         self.viewport().update()
 
     def _content_width(self) -> float:
-        widest = max((p.width for p in self._pages), default=0)
-        return widest * zoom_to_scale(self._zoom) + 2 * GAP
+        widest = max((self._row_size(n)[0] for n in range(len(self._pages))), default=0)
+        edge = 0 if self.presenting else 2 * GAP
+        return widest * zoom_to_scale(self._zoom) + edge + (FOLD if self._spread else 0)
+
+    # Two pages side by side make a row.
+    def _side(self, n: int) -> int:
+        """0: left or alone, 1: right."""
+        return (n + (self._spread == "book")) % 2 if self._spread else 0
+
+    def row(self, n: int) -> range:
+        """The pages shown beside each other."""
+        if not self._spread:
+            return range(n, n + 1)
+        first = n - self._side(n)
+        return range(max(0, first), min(first + 2, len(self._pages)))
+
+    def _row_size(self, n: int) -> tuple[float, float]:
+        """In points; a page without a neighbour leaves its place empty."""
+        pages = [self._pages[i] for i in self.row(n)]
+        width = sum(p.width for p in pages)
+        if self._spread and len(pages) == 1:
+            width *= 2
+        return width, max(p.height for p in pages)
+
+    def neighbour(self, n: int, step: int) -> int:
+        """The page to show next."""
+        row = self.row(n)
+        return row.stop if step > 0 else max(0, row.start - 1)
+
+    def set_spread(self, spread: str) -> None:
+        if spread != self._spread:
+            n, self._spread = self._current, spread
+            self._relayout()
+            self.go_to_page(n)
+
+    def set_colours(self, colours: str) -> None:
+        """How pages look on the screen; the document stays as it is."""
+        self._colours = colours
+        self.viewport().update()
 
     def _page_rect(self, n: int) -> QRectF:
         """Page rectangle in viewport coordinates, origin snapped to whole device pixels."""
         p, s, dpr = self._pages[n], zoom_to_scale(self._zoom), self.devicePixelRatioF()
         w, h = p.width * s, p.height * s
         area = max(self.viewport().width(), self._content_width())
-        x = (area - w) / 2 - self.horizontalScrollBar().value()
+        x = (area - w) / 2
+        if self._spread:
+            x = (area - self._row_size(n)[0] * s - FOLD) / 2
+            if self._side(n):
+                x += self._pages[max(0, n - 1)].width * s + FOLD
+        x -= self.horizontalScrollBar().value()
         y = p.top - self.verticalScrollBar().value()
         return QRectF(round(x * dpr) / dpr, round(y * dpr) / dpr, w, h)
 
     def _visible(self) -> range:
         if not self._continuous:
-            return range(self._current, min(self._current + 1, len(self._pages)))
+            return self.row(self._current) if self._pages else range(0)
         top = self.verticalScrollBar().value()
         tops = [p.top for p in self._pages]
         first = max(0, bisect.bisect_right(tops, top) - 1)
+        first = self.row(first).start if self._pages else 0
         return range(first, bisect.bisect_left(tops, top + self.viewport().height()))
 
     def _viewport_to_display(self, pos: QPointF) -> tuple[int, float, float]:
@@ -348,6 +407,11 @@ class PageCanvas(QAbstractScrollArea):
         if self._continuous:
             tops = [p.top for p in self._pages]
             n = max(0, bisect.bisect_right(tops, y + GAP / 2) - 1)
+        if self._spread:
+            row = self.row(n)
+            n = row.start
+            if len(row) > 1 and pos.x() >= self._page_rect(n + 1).x():
+                n += 1
         r, s = self._page_rect(n), zoom_to_scale(self._zoom)
         return n, (pos.x() - r.x()) / s, (pos.y() - r.y()) / s
 
@@ -358,9 +422,23 @@ class PageCanvas(QAbstractScrollArea):
             if not self._continuous:
                 self._set_current(n)
                 self._relayout()
-            top = self._pages[n].top - GAP + y * zoom_to_scale(self._zoom)
+            top = (
+                self._pages[n].top - (0 if self.presenting else GAP) + y * zoom_to_scale(self._zoom)
+            )
             self.verticalScrollBar().setValue(round(top))
             self._set_current(n)
+
+    def place(self) -> tuple[str, float]:
+        """What is at the top right now, for ``go_to_place``."""
+        n, _, y = self._viewport_to_display(QPointF(self.viewport().width() / 4, GAP))
+        return self._pages[n].id, max(0.0, y)
+
+    def go_to_place(self, place: tuple[str, float]) -> bool:
+        for n, p in enumerate(self._pages):
+            if p.id == place[0]:
+                self.go_to_page(n, place[1])
+                return True
+        return False
 
     def show_area(self, n: int, rect) -> None:
         """Scroll until a rectangle in page space is visible."""
@@ -497,7 +575,8 @@ class PageCanvas(QAbstractScrollArea):
     def paintEvent(self, _event) -> None:
         t = theme.tokens()
         painter = QPainter(self.viewport())
-        painter.fillRect(self.viewport().rect(), QColor(t.canvas))
+        desk = "black" if self.presenting else t.canvas
+        painter.fillRect(self.viewport().rect(), QColor(desk))
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         for n in self._visible():
             rect = self._page_rect(n)
@@ -505,9 +584,25 @@ class PageCanvas(QAbstractScrollArea):
             self._paint_page(painter, n, rect)
             self._paint_hits(painter, n, rect)
             self._paint_selection(painter, n, rect)
+            self._tint(painter, rect)
             painter.setPen(QPen(QColor(t.border), 1))
             painter.drawRect(rect.adjusted(-0.5, -0.5, 0.5, 0.5))
             self.layer.paint(painter, n, rect)
+
+    def _tint(self, painter: QPainter, rect: QRectF) -> None:
+        if self.layer.active or self._colours == "normal":
+            return  # true colours while editing
+        mode = QPainter.CompositionMode
+        painter.save()
+        if self._colours == "sepia":
+            painter.setCompositionMode(mode.CompositionMode_Multiply)
+            painter.fillRect(rect, QColor(theme.SEPIA))
+        else:
+            painter.setCompositionMode(mode.CompositionMode_Difference)
+            painter.fillRect(rect, Qt.GlobalColor.white)
+            painter.setCompositionMode(mode.CompositionMode_Screen)
+            painter.fillRect(rect, QColor(theme.NIGHT))
+        painter.restore()
 
     def _paint_page(self, painter: QPainter, n: int, rect: QRectF) -> None:
         p, dpr = self._pages[n], self.devicePixelRatioF()
@@ -647,7 +742,15 @@ class PageCanvas(QAbstractScrollArea):
 
     # ------------------------------------------------------------ input
     def mousePressEvent(self, event) -> None:
+        self.peek.forget()
+        back = {Qt.MouseButton.BackButton: -1, Qt.MouseButton.ForwardButton: 1}
+        if event.button() in back:
+            self.travel.emit(back[event.button()])
+            return
         if not self._pages:
+            return
+        if self.presenting:
+            self._turn_page(-1 if event.button() == Qt.MouseButton.LeftButton else 1)
             return
         middle = event.button() == Qt.MouseButton.MiddleButton
         left = event.button() == Qt.MouseButton.LeftButton
@@ -678,11 +781,13 @@ class PageCanvas(QAbstractScrollArea):
             self._select(self._anchor, self._caret(event.position()))
         elif self.layer.active:
             self.layer.move(event)
-        else:
+        elif not self.presenting:
+            self.peek.point_at(self._link_at(event.position()))
             self._update_cursor(event.position())
 
     def leaveEvent(self, event) -> None:
         self.layer.leave()
+        self.peek.forget()
         super().leaveEvent(event)
 
     def mouseReleaseEvent(self, event) -> None:
@@ -744,6 +849,7 @@ class PageCanvas(QAbstractScrollArea):
         self.viewport().setCursor(shape)
 
     def wheelEvent(self, event) -> None:
+        self.peek.forget()
         if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
             self._wheel_rest += event.angleDelta().y()  # touchpads send small deltas
             steps = int(self._wheel_rest / 120)
@@ -759,11 +865,15 @@ class PageCanvas(QAbstractScrollArea):
     def _turn_page(self, delta: int) -> bool:
         """In single-page view, scrolling past the edge shows the neighbouring page."""
         v = self.verticalScrollBar()
-        if delta < 0 and v.value() >= v.maximum() - 1 and self._current < len(self._pages) - 1:
-            self.go_to_page(self._current + 1)
+        if (
+            delta < 0
+            and v.value() >= v.maximum() - 1
+            and self.row(self._current).stop < len(self._pages)
+        ):
+            self.go_to_page(self.neighbour(self._current, 1))
             return True
-        if delta > 0 and v.value() == 0 and self._current > 0:
-            self.go_to_page(self._current - 1)
+        if delta > 0 and v.value() == 0 and self.row(self._current).start > 0:
+            self.go_to_page(self.neighbour(self._current, -1))
             v.setValue(v.maximum())
             return True
         return False
@@ -775,6 +885,10 @@ class PageCanvas(QAbstractScrollArea):
         match event.key():
             case Qt.Key.Key_Escape if self.has_selection():
                 self._select(None, None)
+            case Qt.Key.Key_Right | Qt.Key.Key_Down if self.presenting:
+                self._turn_page(-1)
+            case Qt.Key.Key_Left | Qt.Key.Key_Up if self.presenting:
+                self._turn_page(1)
             case Qt.Key.Key_PageDown | Qt.Key.Key_Space if self._turn_page(-1):
                 pass
             case Qt.Key.Key_PageUp if self._turn_page(1):

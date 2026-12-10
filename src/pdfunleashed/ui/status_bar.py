@@ -49,6 +49,10 @@ class StatusBar(QWidget):
         left.addSpacing(theme.SPACE_M)
         left.addWidget(self.state_label)
         left.addStretch()
+        self.history = [IconButton(actions[n]) for n in ("back", "forward")]
+        for button in self.history:
+            centre.addWidget(button)
+            button.hide()
         for name in ("first", "prev"):
             centre.addWidget(IconButton(actions[name]))
         centre.addWidget(self.page)
@@ -79,6 +83,10 @@ class StatusBar(QWidget):
         self.set_zoom(1.0)
         self.size_label.clear()
         self.state_label.clear()
+
+    def set_history(self, back: bool, forward: bool) -> None:
+        for button in self.history:  # only once there is somewhere to go
+            button.setVisible(back or forward)
 
     def set_page(self, index: int, count: int) -> None:
         self.page.blockSignals(True)

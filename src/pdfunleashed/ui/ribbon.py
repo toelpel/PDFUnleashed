@@ -51,14 +51,14 @@ TABS: dict[str, tuple[str, tuple[tuple[str, ...], ...]]] = {
     "extras": ("E&xtras", (("select", "area"), ("table", "compare"), ("shrink", "rebuild"), ("batch", "merge"))),
     "view": ("&Ansicht", (
         ("zoom_in", "zoom_out", "zoom_100"), ("fit_page", "fit_width"),
-        ("continuous", "sidebar"), ("fullscreen", "theme"),
+        ("continuous", "spread", "sidebar"), ("colours", "present", "fullscreen"),
     )),
 }  # fmt: skip
 
 
 # Buttons that only open a menu.
 NARROW = 780  # logical pixels
-MENUS = {"insert_pages", "page_text"}
+MENUS = {"insert_pages", "page_text", "spread", "colours"}
 
 
 class CommandSearch(QLineEdit):

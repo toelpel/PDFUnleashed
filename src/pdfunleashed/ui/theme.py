@@ -68,6 +68,7 @@ GUIDE = "#E5198A"  # alignment guides while moving things
 # Recognised words: background and underline, on white paper in both themes.
 OCR = {"good": ("#E3F5E9", "#167A42"), "unsure": ("#FFEBC2", "#9B5800"),
        "doubtful": ("#FFD6D1", "#B42318")}  # fmt: skip
+SEPIA, NIGHT = "#F8EED8", "#1D222B"  # page colours for reading
 HIT, HIT_CURRENT = "#FFEFA8", "#FFC466"
 
 SPACE_XS, SPACE_S, SPACE_M, SPACE_L, SPACE_XL, SPACE_XXL = 4, 8, 12, 16, 24, 32

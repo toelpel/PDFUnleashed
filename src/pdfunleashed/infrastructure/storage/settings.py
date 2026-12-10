@@ -9,8 +9,10 @@ from datetime import datetime
 from pathlib import Path
 
 MAX_RECENT = 10
+MAX_PLACES = 40
 _DEFAULTS = {"theme": "system", "recent": [], "sidebar": True, "continuous": True, "signature": [],
-             "pinned": [], "asked": False, "opened": {}}  # fmt: skip
+             "pinned": [], "asked": False, "opened": {},
+             "places": {}, "session": [], "spread": "", "colours": "normal"}  # fmt: skip
 
 
 class Settings:
@@ -47,6 +49,19 @@ class Settings:
         self["recent"] = [str(p) for p in [path, *pinned, *rest]]
         times = {**self["opened"], str(path): datetime.now().isoformat(timespec="seconds")}
         self["opened"] = {k: v for k, v in times.items() if k in self["recent"]}
+
+    def place(self, path: Path) -> list | None:
+        """Where a document was left: page, position on it."""
+        place = self["places"].get(str(path))
+        ok = isinstance(place, list) and len(place) == 2
+        return place if ok and all(isinstance(v, int) and v >= 0 for v in place) else None
+
+    def set_place(self, path: Path, page: int, y: float) -> None:
+        places = {k: v for k, v in self["places"].items() if k != str(path)}
+        if page:
+            places[str(path)] = [page, round(y)]
+        if places != self["places"]:
+            self["places"] = dict(list(places.items())[-MAX_PLACES:])
 
     def opened(self, path: Path) -> datetime | None:
         try:
