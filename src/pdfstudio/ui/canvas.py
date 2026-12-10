@@ -20,6 +20,7 @@ from pdfstudio.domain.text_selection import PageText
 from pdfstudio.infrastructure.worker.client import WorkerClient
 
 from . import theme
+from .edit_layer import EditLayer
 
 TILE = 1024  # device pixels
 GAP = theme.SPACE_L
@@ -39,6 +40,13 @@ class PageItem:
     rotation: int = 0
     text: PageText | None = None
     links: list[dict] | None = None
+    annots: list[dict] | None = None
+    rev: int = 0  # changes whenever the page looks different
+    stale: tuple | None = None  # key of the previous look, shown until the new one is rendered
+
+    @property
+    def key(self) -> tuple[str, int, int]:
+        return self.id, self.rotation, self.rev
 
 
 class TileCache:
@@ -84,6 +92,7 @@ class PageCanvas(QAbstractScrollArea):
     first_rendered = Signal()
     render_failed = Signal(str)
     link_clicked = Signal(dict)
+    text_selected = Signal(bool)  # the user has finished selecting text
 
     def __init__(self, worker: WorkerClient, session: str, parent=None):
         super().__init__(parent)
@@ -106,6 +115,8 @@ class PageCanvas(QAbstractScrollArea):
         self._hits: dict[int, list[list]] = {}
         self._hit: tuple[int, int] | None = None
         self._pressed: QPointF | None = None
+        self._lifted: tuple[tuple, QPixmap] | None = None
+        self.layer = EditLayer(self, worker, session)
         self.setFrameShape(QAbstractScrollArea.Shape.NoFrame)
         self.viewport().setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -123,23 +134,28 @@ class PageCanvas(QAbstractScrollArea):
         offset = self.verticalScrollBar().value() - (
             self._pages[self._current].top if self._pages else 0
         )
-        before = [(p.id, p.rotation) for p in self._pages]
+        before = [p.key for p in self._pages]
         self._pages = []
         for info in infos:
             w, h, rot = info["w"], info["h"], info["rotation"]
             uw, uh = (h, w) if rot % 180 else (w, h)
             page = PageItem(info["id"], w, h, Matrix.rotation(rot, uw, uh), rotation=rot)
-            if page.id in old:
-                page.text = old[page.id].text  # page space, so rotation does not matter
+            page.rev = info.get("rev", 0)
+            if was := old.get(page.id):
+                if was.rev == page.rev:
+                    page.text = was.text  # page space, so rotation does not matter
+                elif was.rotation == rot and (was.width, was.height) == (w, h):
+                    shown = self._cache.get((was.key, "preview")) is not None
+                    page.stale = was.key if shown else was.stale
             self._pages.append(page)
-        after = [(p.id, p.rotation) for p in self._pages]
+        after = [p.key for p in self._pages]
         if after == before:
             return
         ids = [p.id for p in self._pages]
         self._worker.cancel(self._group)
         self._pending.clear()
         self._failed.clear()
-        self._cache.keep(set(after))
+        self._cache.keep({*after, *(p.stale for p in self._pages)})
         n = ids.index(here) if here in ids else min(self._current, max(0, len(ids) - 1))
         self._current = n
         self._relayout()
@@ -149,6 +165,7 @@ class PageCanvas(QAbstractScrollArea):
             self.verticalScrollBar().setValue(round(self._pages[n].top + offset))
             self._current = -1  # announce it even if the number stayed the same
             self._set_current(n)
+        self.layer.pages_changed()
 
     def reset_render(self) -> None:
         """Forget everything rendered and cancel what is queued."""
@@ -157,11 +174,13 @@ class PageCanvas(QAbstractScrollArea):
         self._failed.clear()
         self._cache.clear()
         for p in self._pages:
-            p.text = p.links = None
+            p.text = p.links = p.annots = p.stale = None
+        self.layer.reset()
         self._request_timer.start()
 
     def release(self) -> None:
         """The document is being closed: ask the worker for nothing any more."""
+        self.layer.release()
         self._worker.cancel(self._group)
         self._request_timer.stop()
         self._pages = []
@@ -181,6 +200,28 @@ class PageCanvas(QAbstractScrollArea):
 
     def page_size(self, n: int) -> tuple[float, float]:
         return self._pages[n].width, self._pages[n].height
+
+    def annots(self, n: int) -> list[dict]:
+        return self._pages[n].annots or []
+
+    def page_key(self, n: int) -> tuple[str, int, int]:
+        return self._pages[n].key
+
+    def visible_pages(self) -> range:
+        return self._visible()
+
+    def page_rect(self, n: int) -> QRectF:
+        return self._page_rect(n)
+
+    def page_matrix(self, n: int) -> Matrix:
+        """Page space -> viewport."""
+        r = self._page_rect(n)
+        place = Matrix.scale(zoom_to_scale(self._zoom)).then(Matrix(e=r.x(), f=r.y()))
+        return self._pages[n].to_display.then(place)
+
+    def page_at(self, pos: QPointF) -> int | None:
+        """The page under a point, None beside the pages."""
+        return next((n for n in self._visible() if self._page_rect(n).contains(pos)), None)
 
     # ------------------------------------------------------------ zoom
     @property
@@ -207,6 +248,8 @@ class PageCanvas(QAbstractScrollArea):
         h, v = self.horizontalScrollBar(), self.verticalScrollBar()
         h.setValue(round(h.value() + r.x() + px * s - anchor.x()))
         v.setValue(0 if at_top else round(v.value() + r.y() + py * s - anchor.y()))
+        self.layer.place_editor()
+        self.layer.drop_ghosts()
         self.zoom_changed.emit(self._zoom)
 
     def step_zoom(self, direction: int, anchor: QPointF | None = None) -> None:
@@ -334,6 +377,9 @@ class PageCanvas(QAbstractScrollArea):
 
     def _scrolled(self) -> None:
         self._update_current()
+        self.layer.place_editor()
+        self.layer.drop_ghosts()
+        self.layer.clear_preview()
         self._request_timer.start()
         self.viewport().update()
 
@@ -359,22 +405,24 @@ class PageCanvas(QAbstractScrollArea):
                 x, y = tx * TILE, ty * TILE
                 d = QRect(x, y, min(TILE, pw - x), min(TILE, ph - y))
                 yield (
-                    (self._page_key(n), round(scale, 4), tx, ty),
+                    (self._pages[n].key, round(scale, 4), tx, ty),
                     d,
                     QPointF(page.x() + x / dpr, page.y() + y / dpr),
                 )
 
     def _request_visible(self) -> None:
+        if self.layer.active:
+            self.layer.refresh()
         for n in self._visible():
             p = self._pages[n]
-            key = (self._page_key(n), "preview")
+            key = (self._pages[n].key, "preview")
             if self._cache.get(key) is None:
                 self._request_render(n, key, PREVIEW_WIDTH / p.width, None, 3)
             for key, d, _ in self._tiles(n, margin=200):
                 if self._cache.get(key) is None:
                     clip = [d.x(), d.y(), d.x() + d.width(), d.y() + d.height()]
                     self._request_render(n, key, self._device_scale(), clip, 4)
-            if (p.text is None or p.links is None) and (n, "text") not in self._pending:
+            if None in (p.text, p.links, p.annots) and (n, "text") not in self._pending:
                 self._pending.add((n, "text"))
                 self._worker.request(
                     "text",
@@ -401,6 +449,8 @@ class PageCanvas(QAbstractScrollArea):
         self._pending.discard(key)
         img = QImage(data, info["w"], info["h"], info["stride"], QImage.Format.Format_RGB888)
         self._cache.put(key, QPixmap.fromImage(img))
+        if key[1] != "preview":
+            self.layer.page_rendered(key[0])
         self.viewport().update()
         if not self._rendered_once and key[1] != "preview":
             self._rendered_once = True
@@ -416,29 +466,57 @@ class PageCanvas(QAbstractScrollArea):
         if n < len(self._pages):
             self._pages[n].text = PageText(found["lines"])
             self._pages[n].links = found["links"]
-
-    def _page_key(self, n: int) -> tuple[str, int]:
-        return self._pages[n].id, self._pages[n].rotation
+            self._pages[n].annots = found["annots"]
 
     def paintEvent(self, _event) -> None:
         t = theme.tokens()
         painter = QPainter(self.viewport())
         painter.fillRect(self.viewport().rect(), QColor(t.canvas))
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-        dpr = self.devicePixelRatioF()
         for n in self._visible():
             rect = self._page_rect(n)
             painter.fillRect(rect, Qt.GlobalColor.white)  # page colour is never themed
-            if (preview := self._cache.get((self._page_key(n), "preview"))) is not None:
-                painter.drawPixmap(rect, preview, QRectF(preview.rect()))
-            for key, d, origin in self._tiles(n):
-                if (tile := self._cache.get(key)) is not None:
-                    size = QSize(d.width(), d.height()).toSizeF() / dpr
-                    painter.drawPixmap(QRectF(origin, size), tile, QRectF(tile.rect()))
+            self._paint_page(painter, n, rect)
             self._paint_hits(painter, n, rect)
             self._paint_selection(painter, n, rect)
             painter.setPen(QPen(QColor(t.border), 1))
             painter.drawRect(rect.adjusted(-0.5, -0.5, 0.5, 0.5))
+            self.layer.paint(painter, n, rect)
+
+    def _paint_page(self, painter: QPainter, n: int, rect: QRectF) -> None:
+        p, dpr = self._pages[n], self.devicePixelRatioF()
+        for key in (p.key, p.stale):
+            if key and (preview := self._cache.get((key, "preview"))) is not None:
+                painter.drawPixmap(rect, preview, QRectF(preview.rect()))
+                break
+        for key, d, origin in self._tiles(n):
+            tile = self._cache.get(key)
+            if tile is None and p.stale:
+                tile = self._cache.get((p.stale, *key[1:]))
+            if tile is not None:
+                size = QSize(d.width(), d.height()).toSizeF() / dpr
+                painter.drawPixmap(QRectF(origin, size), tile, QRectF(tile.rect()))
+
+    def snapshot(self, area: QRectF) -> QPixmap | None:
+        """What is rendered in a part of the viewport, without anything drawn on top."""
+        box = area.toAlignedRect().intersected(self.viewport().rect())
+        if box.isEmpty():
+            return None
+        n, dpr = self.page_at(QPointF(box.center())), self.devicePixelRatioF()
+        if n is None:
+            return None
+        key = (box.getRect(), self.page_key(n), self.verticalScrollBar().value())
+        if not self._lifted or self._lifted[0] != key:
+            pixmap = QPixmap(box.size() * dpr)
+            pixmap.setDevicePixelRatio(dpr)
+            pixmap.fill(Qt.GlobalColor.white)
+            painter = QPainter(pixmap)
+            painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            painter.translate(-box.topLeft())
+            self._paint_page(painter, n, self._page_rect(n))
+            painter.end()
+            self._lifted = (key, pixmap)
+        return self._lifted[1]
 
     def _paint_hits(self, painter: QPainter, n: int, rect: QRectF) -> None:
         m = self._pages[n].to_display.then(Matrix.scale(zoom_to_scale(self._zoom)))
@@ -479,6 +557,9 @@ class PageCanvas(QAbstractScrollArea):
     # ------------------------------------------------------------ selection
     def set_tool(self, tool: str) -> None:
         self._tool = tool
+        self.layer.set_tool(tool)
+        if self.layer.active and self.has_selection():
+            self._select(None, None)
         self._update_cursor(None)
 
     def _caret(self, pos: QPointF) -> tuple[int, int]:
@@ -500,6 +581,14 @@ class PageCanvas(QAbstractScrollArea):
 
     def has_selection(self) -> bool:
         return bool(self._anchor and self._focus and self._anchor != self._focus)
+
+    def selected_areas(self) -> list[tuple[int, list]]:
+        """Pages with selected text, and one rectangle per line in page space."""
+        if not self.has_selection():
+            return []
+        first, last = sorted((self._anchor[0], self._focus[0]))
+        spans = ((n, self._span_on(n)) for n in range(first, last + 1))
+        return [(n, self._pages[n].text.rects(*span)) for n, span in spans if span]
 
     def selected_text(self) -> str:
         if not self.has_selection():
@@ -527,7 +616,11 @@ class PageCanvas(QAbstractScrollArea):
             bars = QPoint(self.horizontalScrollBar().value(), self.verticalScrollBar().value())
             self._pan_from = (event.position().toPoint(), bars)
             self.viewport().setCursor(Qt.CursorShape.ClosedHandCursor)
+        elif left and self.layer.active:
+            self.setFocus()
+            self.layer.press(event)
         elif left:
+            self.layer.close_editor(apply=True, force=True)
             caret = self._caret(event.position())
             extend = self._anchor and event.modifiers() & Qt.KeyboardModifier.ShiftModifier
             self._dragging = True
@@ -544,20 +637,36 @@ class PageCanvas(QAbstractScrollArea):
             self.verticalScrollBar().setValue(bars.y() - delta.y())
         elif self._dragging:
             self._select(self._anchor, self._caret(event.position()))
+        elif self.layer.active:
+            self.layer.move(event)
         else:
             self._update_cursor(event.position())
 
+    def leaveEvent(self, event) -> None:
+        self.layer.leave()
+        super().leaveEvent(event)
+
     def mouseReleaseEvent(self, event) -> None:
         start, self._pressed = self._pressed, None
-        self._dragging = False
-        self._pan_from = None
+        selecting, self._dragging = self._dragging, False
+        panned, self._pan_from = self._pan_from, None
+        if self.layer.active and not panned:
+            if event.button() == Qt.MouseButton.LeftButton:
+                self.layer.release_mouse()
+            return
         still = start and (start - event.position()).manhattanLength() < 4
         if still and (link := self._link_at(event.position())):
             self.link_clicked.emit(link)
+        elif still and selecting and (found := self.layer.annot_at(event.position())):
+            self.layer.edit_note(*found)
+        elif selecting:
+            self.text_selected.emit(self.has_selection())
         if self._pages:
             self._update_cursor(event.position())
 
     def mouseDoubleClickEvent(self, event) -> None:
+        if self._pages and self.layer.active:
+            self.layer.double_click(event)
         if not self._pages or self._tool != "select":
             return
         n, x, y = self._viewport_to_display(event.position())
@@ -565,6 +674,7 @@ class PageCanvas(QAbstractScrollArea):
         word = p.text.word_at(*p.to_display.inverted().apply(x, y)) if p.text else None
         if word:
             self._select((n, word[0]), (n, word[1]))
+            self.text_selected.emit(True)
 
     def _link_at(self, pos: QPointF) -> dict | None:
         n, x, y = self._viewport_to_display(pos)
@@ -583,7 +693,7 @@ class PageCanvas(QAbstractScrollArea):
         elif pos is not None and self._pages:
             n, x, y = self._viewport_to_display(pos)
             p = self._pages[n]
-            if self._link_at(pos):
+            if self._link_at(pos) or self.layer.annot_at(pos):
                 shape = Qt.CursorShape.PointingHandCursor
             elif p.text and p.text.hits_text(*p.to_display.inverted().apply(x, y)):
                 shape = Qt.CursorShape.IBeamCursor
@@ -615,6 +725,8 @@ class PageCanvas(QAbstractScrollArea):
         return False
 
     def keyPressEvent(self, event) -> None:
+        if self.layer.active and self._pages and self.layer.key(event):
+            return
         v, h = self.verticalScrollBar(), self.horizontalScrollBar()
         match event.key():
             case Qt.Key.Key_Escape if self.has_selection():
@@ -645,6 +757,7 @@ class PageCanvas(QAbstractScrollArea):
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         self._relayout()
+        self.layer.place_editor()
 
     def scrollContentsBy(self, _dx: int, _dy: int) -> None:
         pass  # painted from the scroll positions; see _scrolled

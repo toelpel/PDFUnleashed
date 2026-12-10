@@ -20,6 +20,9 @@ LABELS = {
     "text": "Text ersetzen",
     "add": "Objekt hinzufügen",
     "update": "Objekt ändern",
+    "style": "Aussehen ändern",
+    "resize_picture": "Bild ändern",
+    "crop_picture": "Bild zuschneiden",
     "remove": "Objekte löschen",
     "move": "Objekte verschieben",
     "order": "Objekt anordnen",
@@ -249,6 +252,20 @@ def _update(doc, pno, id: str, values: dict):
     return {"made": [id]}
 
 
+def _style(doc, pno, ids: list[str], values: dict):
+    content = PageContent.load(doc, pno)
+
+    def change():
+        areas = []
+        for oid in ids:
+            old = content.find(oid)
+            areas += [content.bounds(old), content.bounds(content.put({**old, **values}))]
+        return areas
+
+    _guarded(doc, pno, content, change)
+    return {"made": ids}
+
+
 def _adopt(doc, pno, index: int) -> str:
     """Make a picture of the page movable, if that does not change how it looks."""
     content = PageContent.load(doc, pno)
@@ -402,6 +419,7 @@ _ACTIONS = {
     "text": _replace_text,
     "add": _add,
     "update": _update,
+    "style": _style,
     "move": _move,
     "resize_picture": _resize_picture,
     "crop_picture": _crop_picture,

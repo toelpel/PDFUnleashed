@@ -373,11 +373,11 @@ def test_full_screen(qtbot, win, open_copy):
     view = open_copy("base14_text")
     win.actions_["fullscreen"].trigger()
     assert win.isFullScreen()
-    assert not win.command_bar.isVisible()
+    assert not win.ribbon.isVisible()
     assert not view.side.isVisible()
     qtbot.keyClick(view.canvas, Qt.Key.Key_Escape)
     assert not win.isFullScreen()
-    assert win.command_bar.isVisible()
+    assert win.ribbon.isVisible()
     assert view.side.isVisible()
 
 

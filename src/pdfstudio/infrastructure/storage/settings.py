@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 
 MAX_RECENT = 10
-_DEFAULTS = {"theme": "system", "recent": [], "sidebar": True, "continuous": True}
+_DEFAULTS = {"theme": "system", "recent": [], "sidebar": True, "continuous": True, "signature": []}
 
 
 class Settings:

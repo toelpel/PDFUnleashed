@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import json
+import uuid
 from collections.abc import Callable
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer, QUrl
+from PySide6.QtCore import QMimeData, Qt, QTimer, QUrl
 from PySide6.QtGui import QAction, QActionGroup, QDesktopServices, QGuiApplication
 from PySide6.QtWidgets import (
     QDialog,
     QFileDialog,
     QHBoxLayout,
+    QInputDialog,
     QMainWindow,
     QMenu,
     QStackedWidget,
@@ -25,14 +28,24 @@ from pdfstudio.infrastructure.worker.client import WorkerClient
 
 from . import dialogs, theme
 from .actions import ActionRegistry
-from .components import CommandBar, EmptyState, IconButton, MessageBar
+from .components import EmptyState, IconButton, MessageBar
 from .document_view import DocumentView
+from .edit_layer import SHAPES, STAMPS
 from .icons import icon
 from .pages import IMAGE_SUFFIXES, PageList, decode_pages, encode_pages
+from .pages import MIME as PAGE_MIME
+from .ribbon import Ribbon
 from .status_bar import StatusBar
 from .theme import ThemeManager, ThemeMode
 
 APP_NAME = "PDF Studio"
+OBJECT_MIME = "application/x-pdfstudio-objects"
+EDIT_TOOLS = ("edit", "add_text", "add_image", "sign", *SHAPES, "ink")
+_READ_TOOLS = ("select", "hand")
+TAB_TOOLS = {
+    "start": _READ_TOOLS, "view": _READ_TOOLS, "pages": _READ_TOOLS,
+    "edit": (*EDIT_TOOLS, "hand"), "comment": (*_READ_TOOLS, "note", "stamp", "ink"),
+}  # fmt: skip
 _PDF_FILTER = "PDF-Dateien (*.pdf)"
 _PAGE_ACTIONS = (
     "rotate_left", "rotate_right", "duplicate", "delete_pages", "paste_pages",
@@ -69,21 +82,8 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------ layout
     def _build(self) -> None:
         a = self.actions_
-        self.command_bar = CommandBar(self.tr("Befehle"), self)
-        groups = (
-            ("open", "save"),
-            ("undo", "redo"),
-            ("select", "hand"),
-            ("fit_page", "fit_width"),
-            ("find",),
-            ("sidebar", "organize"),
-        )
-        for group in groups:
-            for name in group:
-                self.command_bar.add_command(a[name])
-            if group is not groups[-1]:
-                self.command_bar.addSeparator()
-        self.addToolBar(self.command_bar)
+        self._file_menu = QMenu(self)
+        self.ribbon = Ribbon(a, self._file_menu)
 
         self.tabs = QTabBar()
         self.tabs.setMovable(True)
@@ -113,6 +113,7 @@ class MainWindow(QMainWindow):
         box.setContentsMargins(0, 0, 0, 0)
         box.setSpacing(0)
         for w, stretch in (
+            (self.ribbon, 0),
             (self._tab_row, 0),
             (self.message, 0),
             (self.stack, 1),
@@ -122,7 +123,7 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(shell)
 
     def _build_menus(self) -> None:
-        a, bar = self.actions_, self.menuBar()
+        a = self.actions_
 
         def fill(menu: QMenu, *names: str | None) -> None:
             for name in names:
@@ -131,18 +132,11 @@ class MainWindow(QMainWindow):
                 else:
                     menu.addSeparator()
 
-        file = bar.addMenu(self.tr("&Datei"))
+        file = self._file_menu
         fill(file, "open")
         self._recent_menu = file.addMenu(self.tr("Zuletzt verwendet"))
-        fill(file, None, "save", "save_as", None, "close_tab", "quit")
-        fill(
-            bar.addMenu(self.tr("&Bearbeiten")),
-            "undo", "redo", None, "copy", None, "find", "find_next", "find_prev",
-        )  # fmt: skip
-        view = bar.addMenu(self.tr("&Ansicht"))
-        fill(view, "select", "hand", None, "zoom_in", "zoom_out", "zoom_100", "fit_page",
-             "fit_width", None, "continuous", "sidebar", "organize", "fullscreen", None)  # fmt: skip
-        modes = view.addMenu(self.tr("Design"))
+        fill(file, None, "save", "save_as", None)
+        modes = file.addMenu(icon("palette"), self.tr("Design"))
         group = QActionGroup(self)
         self._mode_actions: dict[ThemeMode, QAction] = {}
         for mode, text in (
@@ -155,18 +149,23 @@ class MainWindow(QMainWindow):
             group.addAction(action)
             modes.addAction(action)
             self._mode_actions[mode] = action
-        modes.addSeparator()
-        fill(modes, "theme")
-        self._pages_menu = bar.addMenu(self.tr("&Seiten"))
+        fill(file, None, "close_tab", "quit")
+
+        self._pages_menu = QMenu(self)
         fill(self._pages_menu, "organize", None, "rotate_left", "rotate_right", "duplicate",
              "delete_pages", None, "copy_pages", "paste_pages", None, "insert_blank",
              "insert_pdf", "insert_images")  # fmt: skip
-        fill(
-            bar.addMenu(self.tr("&Gehe zu")),
-            "first", "prev", "next", "last", None, "next_tab", "prev_tab",
-        )  # fmt: skip
-        # Shortcuts must keep working while the menu bar is hidden in full screen.
-        self.addActions([a[n] for n in a.names()])
+
+        stamps = QMenu(self)
+        for name in STAMPS:
+            stamps.addAction(name).triggered.connect(lambda _=False, n=name: self._use_stamp(n))
+        stamps.addSeparator()
+        stamps.addAction(self.tr("Eigener Text …")).triggered.connect(self._own_stamp)
+        self.ribbon.add_menu("stamp", stamps)
+        signing = QMenu(self)
+        signing.addAction(self.tr("Neue Unterschrift …")).triggered.connect(self._new_signature)
+        self.ribbon.add_menu("sign", signing)
+        self.addActions([a[n] for n in a.names()])  # so that all shortcuts work
 
     def _connect(self) -> None:
         a = self.actions_
@@ -184,19 +183,30 @@ class MainWindow(QMainWindow):
         a["quit"].triggered.connect(self.close)
         a["next_tab"].triggered.connect(lambda: self._cycle(1))
         a["prev_tab"].triggered.connect(lambda: self._cycle(-1))
-        a["select"].triggered.connect(lambda: self._set_tool("select"))
-        a["hand"].triggered.connect(lambda: self._set_tool("hand"))
+        for name in ("select", "hand", "add_text", "add_image", *SHAPES, "ink", "note", "stamp"):
+            a[name].triggered.connect(lambda _=False, name=name: self._pick_tool(name))
+        a["edit_tool"].triggered.connect(lambda: self._pick_tool("edit"))
+        a["sign"].triggered.connect(self._sign)
+        for name in ("highlight", "underline", "strikeout"):
+            on_view(name, lambda v, name=name: self._mark(v, name))
+        on_view("delete_object", lambda v: v.layer.delete())
+        on_view("to_front", lambda v: v.layer.order(True))
+        on_view("to_back", lambda v: v.layer.order(False))
+        on_view("image_replace", self._replace_image)
+        on_view("paste", self._paste)
+        a["search_command"].triggered.connect(self.ribbon.search.setFocus)
+        self.ribbon.tab_changed.connect(self._ribbon_changed)
         a["theme"].triggered.connect(self._toggle_theme)
         a["fullscreen"].toggled.connect(self._set_fullscreen)
         a["sidebar"].toggled.connect(self._set_sidebar)
         a["continuous"].toggled.connect(self._set_continuous)
-        a["organize"].triggered.connect(lambda on: self._with_view(lambda v: v.set_organizing(on)))
+        a["organize"].triggered.connect(lambda on: self._organize(on))
         on_view("undo", lambda v: v.change("undo"))
         on_view("redo", lambda v: v.change("redo"))
         on_view("find", self._find)
         on_view("find_next", lambda v: v.search.step(1))
         on_view("find_prev", lambda v: v.search.step(-1))
-        on_canvas("copy", lambda c: c.copy_selection())
+        on_view("copy", self._copy)
         on_canvas("zoom_in", lambda c: c.step_zoom(1))
         on_canvas("zoom_out", lambda c: c.step_zoom(-1))
         on_canvas("zoom_100", lambda c: c.set_zoom(1.0))
@@ -337,7 +347,13 @@ class MainWindow(QMainWindow):
             pages.customContextMenuRequested.connect(
                 lambda pos, pages=pages: self._page_menu(view, pages, pos)
             )
-        c.set_tool("hand" if self.actions_["hand"].isChecked() else "select")
+        view.layer.tool_finished.connect(self._base_tool)
+        view.layer.selection_changed.connect(self._sync)
+        view.layer.image_wanted.connect(lambda place: self._choose_image(view, place))
+        view.layer.signature = self._signature()
+        view.grid.doubleClicked.connect(lambda _i: self.ribbon.set_tab("start"))
+        view.style_bar.set_tab(self.ribbon.tab)
+        c.set_tool(self._tool)
         c.set_continuous(self.actions_["continuous"].isChecked())
         view.set_sidebar(self.actions_["sidebar"].isChecked())
         i = self.tabs.addTab(icon("file-text", "text_secondary"), "")
@@ -540,9 +556,95 @@ class MainWindow(QMainWindow):
         menu.exec(pages.viewport().mapToGlobal(pos))
         menu.deleteLater()
 
+    # ------------------------------------------------------------ editing
+    def _mark(self, view: DocumentView, kind: str) -> None:
+        if not view.layer.mark(kind):
+            if self._tool != "select":
+                self._set_tool("select")
+            self.message.show_message(
+                "info", self.tr("Bitte zuerst den Text auswählen, der markiert werden soll.")
+            )
+
+    def _choose_image(self, view: DocumentView, use: Callable[[str], None]) -> None:
+        name, _ = QFileDialog.getOpenFileName(
+            self, self.tr("Bild wählen"), str(view.path.parent),
+            self.tr("Bilder (*.png *.jpg *.jpeg)"),
+        )  # fmt: skip
+        if name:
+            use(name)
+
+    def _replace_image(self, view: DocumentView) -> None:
+        self._choose_image(view, view.layer.replace_image)
+
+    def _copy(self, view: DocumentView) -> None:
+        if objects := view.layer.copy():
+            mime = QMimeData()
+            mime.setData(OBJECT_MIME, json.dumps([view.session, objects]).encode())
+            QGuiApplication.clipboard().setMimeData(mime)
+        else:
+            view.canvas.copy_selection()
+
+    def _paste(self, view: DocumentView) -> None:
+        mime = QGuiApplication.clipboard().mimeData()
+        if mime is None:
+            return
+        if mime.hasFormat(OBJECT_MIME):
+            session, objects = json.loads(mime.data(OBJECT_MIME).data())
+            if session != view.session:
+                self.message.show_message(
+                    "info", self.tr("Objekte lassen sich nur im selben Dokument einfügen.")
+                )
+                return
+            self._to_edit(view)
+            view.layer.paste(objects)
+        elif mime.hasFormat(PAGE_MIME):
+            self._paste_pages(view)
+        elif mime.hasImage():
+            self._to_edit(view)
+            path = view.folder / f"clipboard-{uuid.uuid4().hex[:8]}.png"
+            if QGuiApplication.clipboard().image().save(str(path)):
+                view.layer.paste_image(str(path))
+        elif text := mime.text().strip():
+            self._to_edit(view)
+            view.layer.paste_text(text)
+
+    def _to_edit(self, view: DocumentView) -> None:
+        if view.layer.tool != "edit":
+            self._set_tool("edit")
+
+    def _use_stamp(self, text: str) -> None:
+        for view in self.views():
+            view.layer.style["stamp"] = text
+        self._set_tool("stamp")
+
+    def _own_stamp(self) -> None:
+        text, ok = QInputDialog.getText(self, self.tr("Stempel"), self.tr("Text des Stempels:"))
+        if ok and text.strip():
+            self._use_stamp(text.strip()[:60])
+
+    def _signature(self) -> list | None:
+        stored = self._settings["signature"]
+        return stored if len(stored) == 2 else None
+
+    def _sign(self) -> None:
+        if self._signature() or self._new_signature():
+            self._set_tool("sign")
+        else:
+            self._base_tool()
+
+    def _new_signature(self) -> bool:
+        dialog = dialogs.SignatureDialog(self)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return False
+        self._settings["signature"] = dialog.value()
+        for view in self.views():
+            view.layer.signature = self._signature()
+        self._set_tool("sign")
+        return True
+
     # ------------------------------------------------------------ navigation
     def _find(self, view: DocumentView) -> None:
-        view.set_organizing(False)
+        self._organize(False)
         view.search.open_search()
 
     def _follow(self, view: DocumentView, link: dict) -> None:
@@ -564,6 +666,8 @@ class MainWindow(QMainWindow):
     def _tab_changed(self, index: int) -> None:
         view = self.tabs.tabData(index) if index >= 0 else None
         self.stack.setCurrentWidget(view or self.empty)
+        if view:
+            view.set_organizing(self.ribbon.tab == "pages")
         self._sync()
 
     # ------------------------------------------------------------ worker
@@ -588,9 +692,41 @@ class MainWindow(QMainWindow):
         )
 
     # ------------------------------------------------------------ state
+    _tool = "select"
+
     def _set_tool(self, tool: str) -> None:
+        self._tool = tool
+        self.actions_["edit_tool" if tool == "edit" else tool].setChecked(True)
+        if tool not in TAB_TOOLS[self.ribbon.tab]:
+            tabs = ("start", "edit", "comment")
+            self.ribbon.set_tab(next(t for t in tabs if tool in TAB_TOOLS[t]))
         for view in self.views():
             view.canvas.set_tool(tool)
+            view.style_bar.refresh()
+        self._sync()
+
+    def _pick_tool(self, tool: str) -> None:
+        self._organize(False)
+        self._set_tool(tool)
+
+    def _base_tool(self) -> None:
+        """A placing tool has done its work: back to what the tab is about."""
+        self._set_tool("edit" if self.ribbon.tab == "edit" else "select")
+
+    def _ribbon_changed(self, tab: str) -> None:
+        for view in self.views():
+            view.style_bar.set_tab(tab)
+        if self._tool not in TAB_TOOLS[tab]:
+            self._set_tool("edit" if tab == "edit" else "select")
+        if view := self.current_view():
+            view.set_organizing(tab == "pages")
+            (view.grid if tab == "pages" else view.canvas).setFocus()
+        self._sync()
+
+    def _organize(self, on: bool) -> None:
+        if on != (self.ribbon.tab == "pages"):
+            self.ribbon.set_tab("pages" if on else "start")
+        self._sync()
 
     def _set_sidebar(self, on: bool) -> None:
         self._settings["sidebar"] = on
@@ -603,8 +739,7 @@ class MainWindow(QMainWindow):
             view.canvas.set_continuous(on)
 
     def _set_fullscreen(self, on: bool) -> None:
-        for w in (self.menuBar(), self.command_bar):
-            w.setVisible(not on)
+        self.ribbon.setVisible(not on)
         if on:
             self.showFullScreen()
         else:
@@ -666,6 +801,7 @@ class MainWindow(QMainWindow):
         a = self.actions_
         full = self.isFullScreen()
         a.set_document_open(view is not None)
+        self.ribbon.set_document_open(view is not None)
         self._tab_row.setVisible(view is not None and not full)
         self.status.setVisible(view is not None and not full)
         if view is None or not view.canvas.page_count:
@@ -704,9 +840,22 @@ class MainWindow(QMainWindow):
         a["delete_pages"].setEnabled(editable and 0 < len(pages) < count)
         a["copy_pages"].setEnabled(bool(pages))
         a["paste_pages"].setEnabled(editable and self._clipboard_pages() is not None)
-        a["copy"].setEnabled(c.has_selection() and not organizing)
-        for name in ("zoom_in", "zoom_out", "zoom_100", "fit_page", "fit_width", "select", "hand",
-                     "sidebar"):  # fmt: skip
+        layer = view.layer
+        kinds = layer.selected_kinds()
+        objects = bool(kinds - {"annot"})
+        a["copy"].setEnabled((c.has_selection() or objects) and not organizing)
+        a["paste"].setEnabled(editable)
+        for name in ("edit_tool", "add_text", "add_image", "sign", *SHAPES, "ink", "note", "stamp"):
+            a[name].setEnabled(editable or (view.busy != "" and not state["blocked"]))
+        for name in ("highlight", "underline", "strikeout"):
+            a[name].setEnabled(editable and not organizing)
+        a["delete_object"].setEnabled(bool(kinds) and editable)
+        for name in ("to_front", "to_back"):
+            a[name].setEnabled(objects and "picture" not in kinds and editable)
+        a["image_replace"].setEnabled(
+            editable and len(layer.selection) == 1 and bool(kinds & {"image", "picture"})
+        )
+        for name in ("zoom_in", "zoom_out", "zoom_100", "fit_page", "fit_width", "sidebar"):  # fmt: skip
             a[name].setEnabled(not organizing)
         for name in ("first", "prev"):
             a[name].setEnabled(here > 0)

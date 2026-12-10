@@ -15,6 +15,7 @@ from dataclasses import dataclass, field, replace
 
 import pymupdf
 
+from . import fonts
 from .content_stream import ContentStreamError, operations, splice
 from .font_codec import FontCodec, FontUnsupported
 from .objects import PageContent
@@ -213,6 +214,8 @@ def _segments(slots, run, needle: str, replacement: str) -> list[tuple[list[int]
     """Split into (slots, new text) pairs, so that gaps that are no characters stay untouched."""
     old = "".join(slots[i].char for i in run)
     words, new_words = needle.split(), replacement.split()
+    if not new_words:
+        return [(run, "")]
     if any(c.isspace() for c in old) or not any(c.isspace() for c in needle + replacement):
         return [(run, replacement)]
     # The gaps between words are positions, not characters: work word by word.
@@ -512,7 +515,8 @@ def _check_spaces(before: str, after: str, needle: str, replacement: str) -> Non
     old, new = " ".join(needle.split()), " ".join(replacement.split())
     at = before.find(old)
     while at >= 0:
-        if f"{before[:at]}{new}{before[at + len(old) :]}" == after:
+        expected = f"{before[:at]}{new}{before[at + len(old) :]}"
+        if " ".join(expected.split()) == after:
             return
         at = before.find(old, at + 1)
     raise EditRefused("Wortabstände würden sich verändern.")
@@ -537,7 +541,8 @@ def _check_line(
     ]
     old_styles = {g.style[:-1] for g in target.line[target.start : target.start + count]}
     if font:  # the font the user agreed to, in the original size and colour
-        old_styles |= {(font, *style[1:]) for style in old_styles}
+        used = {g.style[0] for g in after[len(prefix) : cut] if g.style[0].startswith(font)}
+        old_styles |= {(name, *style[1:]) for style in old_styles for name in used}
     if not same_glyphs or any(g.style[:-1] not in old_styles for g in after[len(prefix) : cut]):
         raise EditRefused("Schrift oder Farbe würde sich ändern.")
 
@@ -609,8 +614,8 @@ def edit_text(
     Raises :class:`EditRefused` or :class:`FontUnsupported`; the caller must then drop the
     document's unsaved state.
     """
-    if not _squash(replacement) or "\n" in replacement:
-        raise EditRefused("Leerer oder mehrzeiliger Ersatztext wird nicht unterstützt.")
+    if "\n" in replacement:
+        raise EditRefused("Mehrzeiliger Ersatztext wird nicht unterstützt.")
     if any(unicodedata.bidirectional(c) in _BLOCKED_BIDI for c in needle + replacement):
         raise EditRefused("Rechts-nach-links-Text wird nicht unterstützt.")
     page = doc[pno]
@@ -665,7 +670,7 @@ def edit_text(
                     raise EditRefused("Der geänderte Seiteninhalt wäre fehlerhaft.")
                 return _pixmap(doc[pno])
 
-            font = substitute.font.name if substitute else None
+            font = fonts.PREFIX if substitute else None
             rects = _verify_page(page, before, after, target, replacement, background, font)
         except (EditRefused, FontUnsupported) as exc:
             reason = exc

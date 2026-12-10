@@ -33,6 +33,10 @@ _LABEL = 24
 _PAD = theme.SPACE_S
 
 
+def _look(page: dict) -> tuple:
+    return page["id"], page["rotation"], page.get("rev", 0)
+
+
 def encode_pages(session: str, pages: list[int]) -> QMimeData:
     mime = QMimeData()
     mime.setData(MIME, json.dumps({"session": session, "pages": pages}).encode())
@@ -59,6 +63,11 @@ class PageModel(QAbstractListModel):
         self.pages: list[dict] = []
 
     def set_pages(self, pages: list[dict]) -> None:
+        same = [p["id"] for p in pages] == [p["id"] for p in self.pages]
+        if same and pages:  # only looks changed: selection and scroll position stay
+            self.pages = pages
+            self.dataChanged.emit(self.index(0), self.index(len(pages) - 1))
+            return
         self.beginResetModel()
         self.pages = pages
         self.endResetModel()
@@ -170,7 +179,7 @@ class PageList(QListView):
         """The model was reset: stale requests and pixmaps go, thumbnails that still fit stay."""
         self.cancel()
         model: PageModel = self.model()
-        self._cache.keep({(p["id"], p["rotation"]) for p in model.pages})
+        self._cache.keep({_look(p) for p in model.pages})
         self._failed.clear()
         self._timer.start()
 
@@ -222,7 +231,7 @@ class PageList(QListView):
     def _key(self, row: int) -> tuple:
         page = self.model().pages[row]
         dpr = round(self.devicePixelRatioF() * 100)
-        return (page["id"], page["rotation"]), self.thumb_size, dpr
+        return _look(page), self.thumb_size, dpr
 
     def thumbnail(self, row: int) -> QPixmap | None:
         pixmap = self._cache.get(self._key(row))

@@ -63,6 +63,7 @@ DARK = Tokens(
 )  # fmt: skip
 
 # Search hits sit on the white page in both themes.
+GUIDE = "#E5198A"  # alignment guides while moving things
 HIT, HIT_CURRENT = "#FFEFA8", "#FFC466"
 
 SPACE_XS, SPACE_S, SPACE_M, SPACE_L, SPACE_XL, SPACE_XXL = 4, 8, 12, 16, 24, 32
@@ -119,6 +120,34 @@ QPushButton[role="primary"]:hover, QPushButton:default:hover { background: $acce
 QPushButton[role="primary"]:pressed, QPushButton:default:pressed { background: $accent_pressed; }
 QPushButton[role="primary"]:focus { border: 2px solid $text; }
 
+QWidget#ribbon { background: $panel; }
+QToolButton#fileButton {
+    background: $accent; color: $on_accent; border: 2px solid $accent; border-radius: ${radius}px;
+    padding: 4px 14px; font-weight: 600;
+}
+QToolButton#fileButton:hover { background: $accent_hover; border-color: $accent_hover; }
+QToolButton#fileButton:focus { border-color: $text; }
+QToolButton#fileButton::menu-indicator { image: none; }
+QTabBar#ribbonTabs::tab {
+    background: transparent; color: $text; border: none; border-bottom: 3px solid transparent;
+    border-radius: 0px; padding: 8px 14px 6px 14px; min-width: 0px;
+}
+QTabBar#ribbonTabs::tab:hover:!selected { background: $hover; }
+QTabBar#ribbonTabs::tab:selected {
+    background: transparent; color: $accent_hover; border-bottom: 3px solid $accent;
+    font-weight: 600;
+}
+QTabBar#ribbonTabs::tab:selected:focus { background: $selection; }
+QPushButton[role="swatch"] { padding: 0px; min-height: 28px; border: 1px solid transparent; }
+QPushButton[role="swatch"]:hover, QPushButton[role="swatch"]:focus { border-color: $accent; }
+QComboBox {
+    background: $panel; color: $text; border: 1px solid $border_control; border-radius: 4px;
+    padding: 0px 8px; min-height: 24px; min-width: 64px;
+}
+QComboBox::drop-down { border: none; width: 18px; }
+QComboBox:focus { border: 2px solid $accent; }
+QComboBox QAbstractItemView { background: $panel; border: 1px solid $border; }
+QToolButton[role="icon"]:checked { background: $selection; }
 QWidget#tabRow { background: $app_bg; border-bottom: 1px solid $border; }
 QTabBar { background: transparent; qproperty-drawBase: 0; }
 QTabBar::tab {
@@ -181,6 +210,11 @@ QMenuBar::item:selected { background: $hover; }
 QMenuBar::item:pressed { background: $selection; }
 QMenu::separator { height: 1px; background: $border; margin: 4px 8px; }
 
+QFrame#bubble {
+    background: $panel; border: 1px solid $border_control; border-radius: 8px;
+}
+QFrame#inkPad { background: #FFFFFF; border: 1px solid $border_control; border-radius: 8px; }
+QFrame#boxEditor { background: #FFFFFF; border: 1px dashed $accent; }
 QWidget#sidePanel { background: $panel; }
 QWidget#toolRow { background: $panel; border-bottom: 1px solid $border; }
 QSplitter::handle { background: $border; }

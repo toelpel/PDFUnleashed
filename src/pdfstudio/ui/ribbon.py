@@ -1,0 +1,184 @@
+"""The head of the window: file menu, quick access, one tab per task, command search.
+
+The place of a command never changes: a tab shows the tools for one kind of work, and saving,
+undoing and searching stay in reach on every tab (reference: mockups 02 to 05).
+"""
+
+from __future__ import annotations
+
+from PySide6.QtCore import QStringListModel, Qt, QTimer, Signal
+from PySide6.QtGui import QAction, QIcon
+from PySide6.QtWidgets import (
+    QCompleter,
+    QHBoxLayout,
+    QLineEdit,
+    QMenu,
+    QSizePolicy,
+    QStackedWidget,
+    QTabBar,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from . import theme
+from .actions import ActionRegistry
+from .components import CommandBar, IconButton
+from .icons import icon
+
+TABS: dict[str, tuple[str, tuple[tuple[str, ...], ...]]] = {
+    "start": ("&Start", (
+        ("open", "save", "print"), ("select", "hand"), ("fit_page", "fit_width"),
+        ("find",), ("sidebar",),
+    )),
+    "edit": ("&Bearbeiten", (
+        ("edit_tool",), ("add_text", "add_image", "sign"),
+        ("rect", "ellipse", "line", "arrow", "ink"),
+    )),
+    "comment": ("&Kommentieren", (
+        ("select",), ("highlight", "underline", "strikeout"), ("note", "stamp", "ink"),
+    )),
+    "pages": ("S&eiten", (
+        ("rotate_left", "rotate_right"), ("duplicate", "delete_pages"),
+        ("insert_blank", "insert_pdf", "insert_images"), ("crop", "page_text"),
+        ("export_pages", "split"),
+    )),
+    "view": ("&Ansicht", (
+        ("zoom_in", "zoom_out", "zoom_100"), ("fit_page", "fit_width"),
+        ("continuous", "sidebar"), ("fullscreen", "theme"),
+    )),
+}  # fmt: skip
+
+
+class CommandSearch(QLineEdit):
+    """Finds a command by its name and runs it."""
+
+    def __init__(self, actions: ActionRegistry):
+        super().__init__()
+        self._actions = actions
+        self._found: dict[str, QAction] = {}
+        self.setPlaceholderText(self.tr("Funktion suchen (Ctrl+Q)"))
+        self.setAccessibleName(self.tr("Funktion suchen"))
+        self.setClearButtonEnabled(True)
+        self._model = QStringListModel(self)
+        completer = QCompleter(self._model, self)
+        completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        completer.setFilterMode(Qt.MatchFlag.MatchContains)
+        completer.setMaxVisibleItems(10)
+        completer.activated.connect(self._run)
+        self.setCompleter(completer)
+        self.returnPressed.connect(self._run_first)
+
+    def focusInEvent(self, event) -> None:
+        super().focusInEvent(event)
+        self._found = {}
+        for name in self._actions.names():
+            action = self._actions[name]
+            if action.isEnabled():
+                keys = action.shortcut().toString(action.shortcut().SequenceFormat.NativeText)
+                text = action.text().removesuffix(" …")
+                self._found[f"{text}   {keys}" if keys else text] = action
+        self._model.setStringList(sorted(self._found, key=str.casefold))
+
+    def _run_first(self) -> None:
+        completer = self.completer()
+        if self.text() and completer.setCurrentRow(0):
+            self._run(completer.currentCompletion())
+
+    def _run(self, text: str) -> None:
+        action = self._found.get(text)
+        # The completer writes into the field after this signal.
+        QTimer.singleShot(0, self.clear)
+        if action and action.isEnabled():
+            self.clearFocus()
+            QTimer.singleShot(0, action.trigger)
+
+    def keyPressEvent(self, event) -> None:
+        if event.key() == Qt.Key.Key_Escape:
+            self.clear()
+            self.clearFocus()
+        else:
+            super().keyPressEvent(event)
+
+
+class Ribbon(QWidget):
+    tab_changed = Signal(str)
+
+    def __init__(self, actions: ActionRegistry, file_menu: QMenu):
+        super().__init__()
+        self.setObjectName("ribbon")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        self.file = QToolButton(text=self.tr("&Datei"))
+        self.file.setObjectName("fileButton")
+        self.file.setMenu(file_menu)
+        self.file.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.file.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.tabs = QTabBar(objectName="ribbonTabs")
+        self.tabs.setDrawBase(False)
+        self.tabs.setExpanding(False)
+        self.tabs.setUsesScrollButtons(False)
+        self.tabs.setAccessibleName(self.tr("Aufgaben"))
+        self.stack = QStackedWidget()
+        self.stack.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
+        self.bars: dict[str, CommandBar] = {}
+        for name, (text, groups) in TABS.items():
+            self.tabs.addTab(QIcon(), self.tr(text))
+            bar = CommandBar(text.replace("&", ""))
+            known = set(actions.names())
+            used = [[c for c in group if c in known] for group in groups]
+            for i, group in enumerate(g for g in used if g):
+                if i:
+                    bar.addSeparator()
+                for command in group:
+                    bar.add_command(actions[command])
+            self.bars[name] = bar
+            self.stack.addWidget(bar)
+        self.search = CommandSearch(actions)
+        self.search.setMaximumWidth(240)
+        self.search.setMinimumWidth(120)
+        quick = [IconButton(actions[n]) for n in ("save", "undo", "redo")]
+        theme_button = IconButton(icon_=icon("sun-moon"), label=self.tr("Hell/Dunkel umschalten"))
+        theme_button.clicked.connect(actions["theme"].trigger)
+
+        self._head = QWidget(objectName="ribbonHead")
+        row = QHBoxLayout(self._head)
+        row.setContentsMargins(theme.SPACE_S, theme.SPACE_XS, theme.SPACE_S, 0)
+        row.setSpacing(theme.SPACE_XS)
+        row.addWidget(self.file)
+        for button in quick:
+            row.addWidget(button)
+        row.addSpacing(theme.SPACE_S)
+        row.addWidget(self.tabs)
+        row.addStretch(1)
+        row.addWidget(self.search, 2)
+        row.addWidget(theme_button)
+        box = QVBoxLayout(self)
+        box.setContentsMargins(0, 0, 0, 0)
+        box.setSpacing(0)
+        box.addWidget(self._head)
+        box.addWidget(self.stack)
+        self.tabs.currentChanged.connect(self._changed)
+
+    @property
+    def tab(self) -> str:
+        return list(TABS)[self.tabs.currentIndex()]
+
+    def set_tab(self, name: str) -> None:
+        self.tabs.setCurrentIndex(list(TABS).index(name))
+
+    def _changed(self, index: int) -> None:
+        self.stack.setCurrentIndex(index)
+        self.tab_changed.emit(self.tab)
+
+    def set_document_open(self, is_open: bool) -> None:
+        self.tabs.setVisible(is_open)
+        self.stack.setVisible(is_open)
+
+    def add_menu(self, command: str, menu: QMenu) -> None:
+        """Give a command on the ribbon an arrow with choices."""
+        for bar in self.bars.values():
+            for action in bar.actions():
+                if action.objectName() == command:
+                    button = bar.widgetForAction(action)
+                    button.setMenu(menu)
+                    button.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)

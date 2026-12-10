@@ -37,22 +37,42 @@ SPECS: dict[str, Spec] = {
     "find_prev": Spec("Vorheriger Treffer", "chevron-up", ("Shift+F3",)),
     "select": Spec("Auswählen", "mouse-pointer-2", ("V",), group="tool"),
     "hand": Spec("Hand", "hand", ("H",), group="tool"),
+    "paste": Spec("Einfügen", "clipboard", ("Ctrl+V",)),
+    "edit_tool": Spec("Bearbeiten", "pencil", ("E",), group="tool"),
+    "add_text": Spec("Text hinzufügen", "type", ("T",), group="tool", short="Text"),
+    "add_image": Spec("Bild hinzufügen", "image", ("I",), group="tool", short="Bild"),
+    "sign": Spec("Unterschrift einfügen", "signature", (), group="tool", short="Unterschrift"),
+    "rect": Spec("Rechteck", "square", ("R",), group="tool"),
+    "ellipse": Spec("Ellipse", "circle", ("O",), group="tool"),
+    "line": Spec("Linie", "slash", ("L",), group="tool"),
+    "arrow": Spec("Pfeil", "move-up-right", ("P",), group="tool"),
+    "ink": Spec("Zeichnen", "pen-line", ("D",), group="tool"),
+    "note": Spec("Kommentar", "message-square", ("N",), group="tool"),
+    "stamp": Spec("Stempel", "stamp", ("S",), group="tool"),
+    "highlight": Spec("Text markieren", "highlighter", ("M",), short="Markieren"),
+    "underline": Spec("Text unterstreichen", "underline", ("U",), short="Unterstreichen"),
+    "strikeout": Spec("Text durchstreichen", "strikethrough", (), short="Durchstreichen"),
+    "delete_object": Spec("Auswahl löschen", "trash-2"),
+    "to_front": Spec("Nach vorne", "bring-to-front"),
+    "to_back": Spec("Nach hinten", "send-to-back"),
+    "image_replace": Spec("Bild ersetzen …", "replace", short="Bild ersetzen"),
+    "search_command": Spec("Funktion suchen", "", ("Ctrl+Q",), needs_document=False),
     "zoom_in": Spec("Vergrössern", "zoom-in", ("Ctrl++", "Ctrl+=")),
     "zoom_out": Spec("Verkleinern", "zoom-out", ("Ctrl+-",)),
     "zoom_100": Spec("Originalgrösse", "expand", ("Ctrl+0",)),
     "fit_page": Spec("Ganze Seite", "fullscreen", ("Ctrl+1",)),
     "fit_width": Spec("Seitenbreite", "move-horizontal", ("Ctrl+2",)),
-    "continuous": Spec("Fortlaufend", "", checkable=True, needs_document=False),
+    "continuous": Spec("Fortlaufend", "scan-text", checkable=True, needs_document=False),
     "sidebar": Spec("Seitenleiste", "panel-left", ("Ctrl+B",), checkable=True),
-    "fullscreen": Spec("Vollbild", "", ("F11",), checkable=True, needs_document=False),
+    "fullscreen": Spec("Vollbild", "fullscreen", ("F11",), checkable=True, needs_document=False),
     "first": Spec("Erste Seite", "chevron-first", ("Ctrl+Home",)),
     "prev": Spec("Vorherige Seite", "chevron-left", ("Ctrl+PgUp",)),
     "next": Spec("Nächste Seite", "chevron-right", ("Ctrl+PgDown",)),
     "last": Spec("Letzte Seite", "chevron-last", ("Ctrl+End",)),
     "organize": Spec("Seiten organisieren", "layout-grid", ("Ctrl+Shift+O",), checkable=True,
                      short="Seiten"),
-    "rotate_left": Spec("Nach links drehen", "rotate-ccw", ("Ctrl+Shift+L",)),
-    "rotate_right": Spec("Nach rechts drehen", "rotate-cw", ("Ctrl+Shift+R",)),
+    "rotate_left": Spec("Nach links drehen", "rotate-ccw", ("Ctrl+Shift+L",), short="Links drehen"),
+    "rotate_right": Spec("Nach rechts drehen", "rotate-cw", ("Ctrl+Shift+R",), short="Rechts drehen"),
     "duplicate": Spec("Seiten duplizieren", "copy-plus", ("Ctrl+D",), short="Duplizieren"),
     "delete_pages": Spec("Seiten löschen", "trash-2", short="Löschen"),
     "copy_pages": Spec("Seiten kopieren", "copy"),
@@ -60,7 +80,8 @@ SPECS: dict[str, Spec] = {
     "insert_blank": Spec("Leere Seite einfügen …", "file-plus", short="Leere Seite"),
     "insert_pdf": Spec("Seiten aus PDF einfügen …", "file-input", short="Aus PDF"),
     "insert_images": Spec("Bilder als Seiten einfügen …", "image-plus", short="Bilder"),
-    "theme": Spec("Hell/Dunkel umschalten", "sun-moon", ("Ctrl+Shift+D",), needs_document=False),
+    "theme": Spec("Hell/Dunkel umschalten", "sun-moon", ("Ctrl+Shift+D",), needs_document=False,
+                  short="Hell/Dunkel"),
 }  # fmt: skip
 
 
@@ -71,6 +92,7 @@ class ActionRegistry(QObject):
         groups: dict[str, QActionGroup] = {}
         for name, spec in SPECS.items():
             action = QAction(QCoreApplication.translate("Actions", spec.text), parent)
+            action.setObjectName(name)
             if spec.icon:
                 action.setIcon(icon(spec.icon))
             if spec.short:

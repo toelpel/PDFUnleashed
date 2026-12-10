@@ -15,6 +15,7 @@ _CODES = {
     "serif": ("tiro", "tibo", "tiit", "tibi"),
     "mono": ("cour", "cobo", "coit", "cobi"),
 }
+PREFIX = "Nimbus"  # what the names inside these font files start with
 _KEY = "PDFStudioFonts"
 
 

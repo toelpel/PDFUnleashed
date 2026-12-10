@@ -260,8 +260,8 @@ def test_shortcuts_are_unique():
 def test_toolbar_labels_are_never_elided(win, qapp):
     win.resize(640, 480)
     qapp.processEvents()
-    for action in win.command_bar.actions():
-        b = win.command_bar.widgetForAction(action)
+    for action in win.ribbon.bars["start"].actions():
+        b = win.ribbon.bars["start"].widgetForAction(action)
         if b.isVisible() and action.text():
             assert b.width() >= b.sizeHint().width()
 

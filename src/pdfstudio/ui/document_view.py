@@ -7,7 +7,6 @@ from collections.abc import Callable
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QSplitter,
@@ -27,6 +26,7 @@ from .canvas import PageCanvas
 from .components import label
 from .pages import PageList, PageModel
 from .search_bar import SearchBar
+from .style_bar import SelectionBubble, StyleBar
 
 _session_ids = itertools.count(1)
 CHANGE_TIMEOUT_MS = 120_000
@@ -110,57 +110,13 @@ class SidePanel(QWidget):
 
 
 class Organizer(QWidget):
-    """The page grid with its own small command row (reference: mockup 05)."""
+    """The page grid (reference: mockup 05); its commands are on the ribbon."""
 
-    def __init__(self, pages: PageList, actions: ActionRegistry):
+    def __init__(self, pages: PageList):
         super().__init__()
-        row = QHBoxLayout()
-        row.setContentsMargins(theme.SPACE_S, theme.SPACE_XS, theme.SPACE_S, theme.SPACE_XS)
-        row.setSpacing(theme.SPACE_XS)
-        groups = (
-            ("rotate_left", "rotate_right"),
-            ("duplicate", "delete_pages"),
-            ("insert_blank", "insert_pdf", "insert_images"),
-        )
-        for names in groups:
-            for name in names:
-                row.addWidget(self._button(actions[name]))
-            row.addSpacing(theme.SPACE_S)
-        row.addStretch()
-        head = QWidget(objectName="toolRow")
-        head.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
-        head.setLayout(row)
         box = QVBoxLayout(self)
         box.setContentsMargins(0, 0, 0, 0)
-        box.setSpacing(0)
-        box.addWidget(head)
         box.addWidget(pages, 1)
-        self._buttons = head.findChildren(QToolButton)
-
-    @staticmethod
-    def _button(action: QAction) -> QToolButton:
-        button = QToolButton()
-        button.setDefaultAction(action)
-        button.setProperty("role", "text")
-        button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-        button.setAccessibleName(action.iconText())
-        rotate = action.iconText().startswith("Nach")
-        style = Qt.ToolButtonStyle
-        button.setToolButtonStyle(
-            style.ToolButtonIconOnly if rotate else style.ToolButtonTextBesideIcon
-        )
-        return button
-
-    def resizeEvent(self, event) -> None:
-        super().resizeEvent(event)
-        # Narrow windows show icons only; names stay available as tooltips.
-        wide = event.size().width() > 760
-        style = Qt.ToolButtonStyle
-        for b in self._buttons:
-            if not b.accessibleName().startswith("Nach"):
-                b.setToolButtonStyle(
-                    style.ToolButtonTextBesideIcon if wide else style.ToolButtonIconOnly
-                )
 
 
 class DocumentView(QWidget):
@@ -193,7 +149,7 @@ class DocumentView(QWidget):
         self.grid = PageList(worker, self.session, self.model, grid=True)
         self.search = SearchBar(worker, self.session, self.canvas, actions)
         self.side = SidePanel(self.thumbs, actions)
-        self.organizer = Organizer(self.grid, actions)
+        self.organizer = Organizer(self.grid)
 
         reader = QWidget()
         box = QVBoxLayout(reader)
@@ -201,6 +157,14 @@ class DocumentView(QWidget):
         box.setSpacing(0)
         box.addWidget(self.search)
         box.addWidget(self.canvas, 1)
+        self.layer = self.canvas.layer
+        self.style_bar = StyleBar(self.layer, actions)
+        box.insertWidget(0, self.style_bar)
+        self.bubble = SelectionBubble(self.canvas, actions)
+        self.layer.edit_requested.connect(
+            lambda page, action, args, then: self.edit(page, action, args, then)
+        )
+        self._edits: list[tuple] = []  # asked for while another change was running
         self._stack = QStackedWidget()
         self._stack.addWidget(reader)
         self._stack.addWidget(self.organizer)
@@ -285,7 +249,16 @@ class DocumentView(QWidget):
         """Show the state the worker reported."""
         self.state = {k: v for k, v in result.items() if k not in ("pages", "select")}
         pages = result["pages"]
-        if pages != self.model.pages:
+        if self._looks_only(pages):
+            for widget in (self.thumbs, self.grid):
+                widget.cancel()
+            self.model.set_pages(pages)
+            self.canvas.set_pages(pages)
+            for widget in (self.thumbs, self.grid):
+                widget.pages_changed()
+            if self.search.isVisible():
+                self.search.restart()
+        elif pages != self.model.pages:
             for widget in (self.thumbs, self.grid):
                 widget.cancel()
             self.model.set_pages(pages)
@@ -307,6 +280,14 @@ class DocumentView(QWidget):
             )
         self.changed.emit()
 
+    def _looks_only(self, pages: list[dict]) -> bool:
+        """Only what pages show has changed, not which pages there are or how they lie."""
+        old = self.model.pages
+        shape = ("id", "w", "h", "rotation")
+        return pages != old and [[p[k] for k in shape] for p in pages] == [
+            [p[k] for k in shape] for p in old
+        ]
+
     def release(self) -> None:
         """Cancel everything this view still wants from the worker."""
         self.search.close_search()
@@ -316,16 +297,31 @@ class DocumentView(QWidget):
         self._worker.cancel(f"outline:{self.session}")
 
     # ------------------------------------------------------------ changes
-    def change(self, kind: str, *, then: Callable[[], None] | None = None, **args) -> None:
+    def edit(self, page: int, action: str, args: dict, then=None) -> None:
+        """Change what a page shows. Quick edits wait for each other instead of getting lost."""
+        if self.busy:
+            if len(self._edits) < 50:
+                self._edits.append((page, action, args, then))
+            return
+
+        def done(result: dict) -> None:
+            if then:
+                then(result.get("made") or {})
+
+        self.change("edit", page=page, action=action, args=args, then=done)
+
+    def change(self, kind: str, *, then: Callable[[dict], None] | None = None, **args) -> None:
         """Ask the worker for one change. Ignored while another one is running."""
         if self.busy:
             return
         if kind not in ("undo", "redo"):
             if self.state["blocked"]:
+                self._drop_edits()
                 self.failed.emit("protected", self.state["blocked"])
                 return
             if self.state["signed"] and not self.signature_confirmed:
                 if not dialogs.confirm_signed(self):
+                    self._drop_edits()
                     return
                 self.signature_confirmed = True
         self._start(self.tr("Wird geändert …"))
@@ -334,7 +330,9 @@ class DocumentView(QWidget):
             self.busy = ""
             self.apply(result)
             if then:
-                then()
+                then(result)
+            if self._edits and not self.busy:
+                self.edit(*self._edits.pop(0))
 
         self._worker.request(
             "change",
@@ -370,7 +368,12 @@ class DocumentView(QWidget):
         self.busy = text
         self.changed.emit()
 
+    def _drop_edits(self) -> None:
+        self._edits.clear()
+        self.layer.drop_ghosts()
+
     def _failed(self, code: str, message: str) -> None:
         self.busy = ""
+        self._drop_edits()
         self.changed.emit()
         self.failed.emit(code, message)

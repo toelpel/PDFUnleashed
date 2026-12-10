@@ -9,7 +9,7 @@ import pymupdf
 from pdfstudio.domain.search import find
 from pdfstudio.domain.text_selection import PageText
 
-from . import page_edit
+from . import annotations, page_edit
 from .document import PdfDocument, open_pdf
 from .errors import PdfError
 
@@ -113,6 +113,14 @@ class PdfEngine:
             if spans:
                 out.append([n, [text.rects(*span) for span in spans]])
         return out
+
+    def reading(self, session: str, page: int) -> dict:
+        """What reading a page needs: its text, links and comments."""
+        return {
+            "lines": self.text(session, page),
+            "links": self.links(session, page),
+            "annots": annotations.listing(self._page(session, page)),
+        }
 
     def contents(self, session: str, page: int) -> dict:
         """What can be selected and edited on a page."""

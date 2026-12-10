@@ -1,0 +1,1089 @@
+"""Everything the user does *to* a page: select, move, resize, draw, type, comment.
+
+The layer sits on the canvas, which hands it mouse and keyboard while one of its tools is active.
+It never changes a document itself: it asks the view, and shows what will happen until the new
+page is rendered.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from itertools import pairwise
+from typing import TYPE_CHECKING, NamedTuple
+
+from PySide6.QtCore import QObject, QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QCursor, QImage, QPainter, QPainterPath, QPen, QPixmap
+
+from pdfstudio.domain.geometry import Matrix, zoom_to_scale
+from pdfstudio.infrastructure.worker.client import WorkerClient
+
+from . import theme
+from .page_editors import BoxEditor, NoteEditor, RunEditor
+from .strokes import distance, line_box, relative, simplify
+
+if TYPE_CHECKING:
+    from .canvas import PageCanvas
+
+SHAPES = ("rect", "ellipse", "line", "arrow")
+PLACING = ("add_text", "add_image", "sign", "note", "stamp")
+TOOLS = ("edit", *PLACING, *SHAPES, "ink")
+HANDLE, GRAB, SNAP = 8, 7, 6  # logical pixels
+MIN_BOX = 4.0  # points
+
+DEFAULT_STYLE = {
+    "stroke": "#0866d9", "fill": None, "width": 2.0, "opacity": 1.0,
+    "color": "#000000", "size": 12.0, "family": "sans", "bold": False, "italic": False,
+    "align": "left", "mark": "#ffe066", "stamp": "Genehmigt",
+}  # fmt: skip
+STAMPS = {"Genehmigt": "#167a42", "Entwurf": "#526174", "Vertraulich": "#b42318",
+          "Bezahlt": "#0866d9", "Kopie": "#526174", "Dringend": "#b42318"}  # fmt: skip
+SHAPE_STYLE = ("stroke", "fill", "width", "opacity")
+TEXT_STYLE = ("color", "size", "family", "bold", "italic", "align", "opacity")
+_LISTS = {"object": ("objects", "id"), "image": ("images", "index"), "annot": ("annots", "xref")}
+
+
+class Ref(NamedTuple):
+    page: int
+    kind: str  # "object" | "image" (part of the original page) | "annot"
+    key: str | int
+
+
+@dataclass
+class _Drag:
+    kind: str  # "move" | "resize" | "marquee" | "draw" | "ink"
+    page: int
+    start: QPointF
+    pos: QPointF
+    handle: str = ""
+    stroke: list[QPointF] = field(default_factory=list)
+    moved: bool = False
+    keep_ratio: bool = True
+
+
+@dataclass
+class _Ghost:
+    """What was just done, shown until the changed page arrives."""
+
+    page: int
+    key: tuple
+    paint: Callable[[QPainter], None]
+
+
+class EditLayer(QObject):
+    edit_requested = Signal(int, str, dict, object)  # page, action, args, what to do then
+    selection_changed = Signal()
+    tool_finished = Signal()  # a placing tool has done its work
+    image_wanted = Signal(object)  # callback that takes a path
+
+    def __init__(self, canvas: PageCanvas, worker: WorkerClient, session: str):
+        super().__init__(canvas)
+        self.canvas, self._worker, self._session = canvas, worker, session
+        self.tool = "select"
+        self.style = dict(DEFAULT_STYLE)
+        self.signature: list | None = None  # strokes and height/width of the stored signature
+        self.selection: list[Ref] = []
+        self.editor: BoxEditor | RunEditor | NoteEditor | None = None
+        self._contents: dict[tuple, dict] = {}
+        self._wanted: set[tuple] = set()
+        self._hover: tuple[int, str, object] | None = None
+        self._drag: _Drag | None = None
+        self._ghosts: list[_Ghost] = []
+        self._guides: list[tuple[QPointF, QPointF]] = []
+        self._preview: tuple[tuple, QRectF, QPixmap] | None = None
+        self._nudge = QPointF()
+        self._nudge_timer = QTimer(self, singleShot=True, interval=350)
+        self._nudge_timer.timeout.connect(self._apply_nudge)
+
+    # ------------------------------------------------------------ state
+    @property
+    def active(self) -> bool:
+        return self.tool in TOOLS
+
+    @property
+    def _group(self) -> str:
+        return f"edit:{self._session}"
+
+    def set_tool(self, tool: str) -> None:
+        if tool == self.tool:
+            return
+        if self.tool not in PLACING:  # what a placing tool has just opened stays open
+            self.close_editor(apply=True, force=True)
+        self.tool = tool
+        self._drag = self._hover = None
+        self._guides = []
+        if tool != "edit":
+            self.select([])
+        if self.active:
+            self.refresh()
+        self._repaint()
+
+    def release(self) -> None:
+        self._worker.cancel(self._group)
+        self._worker.cancel(f"{self._group}:preview")
+        self._nudge_timer.stop()
+        self._drop_editor()
+        self.selection, self._ghosts, self._contents = [], [], {}
+
+    def reset(self) -> None:
+        """The worker was restarted."""
+        self._drop_editor()
+        self._contents.clear()
+        self._wanted.clear()
+        self._ghosts.clear()
+        self._preview = None
+        self.select([])
+
+    def pages_changed(self) -> None:
+        """The document was changed: forget what no longer fits."""
+        keys = {self.canvas.page_key(n) for n in range(self.canvas.page_count)}
+        self._contents = {k: v for k, v in self._contents.items() if k in keys}
+        self._worker.cancel(self._group)
+        self._wanted.clear()
+        self._hover = self._drag = None
+        if self.editor and (
+            self.editor.page >= self.canvas.page_count
+            or self.canvas.page_key(self.editor.page) != self.editor.key
+        ):
+            self._drop_editor()
+        self.selection = [r for r in self.selection if r.page < self.canvas.page_count]
+        if self.active:
+            self.refresh()
+
+    def page_rendered(self, key: tuple) -> None:
+        """The first up-to-date picture of a page arrived: it replaces its ghosts."""
+        self._ghosts = [g for g in self._ghosts if g.key[0] != key[0] or g.key == key]
+
+    def drop_ghosts(self) -> None:
+        self._ghosts.clear()
+        self._repaint()
+
+    def refresh(self) -> None:
+        """Ask what is on the visible pages."""
+        for n in self.canvas.visible_pages():
+            key = self.canvas.page_key(n)
+            if key in self._contents or key in self._wanted:
+                continue
+            self._wanted.add(key)
+            self._worker.request(
+                "contents",
+                {"session": self._session, "page": n},
+                lambda found, _, key=key, n=n: self._found(n, key, found),
+                lambda _code, _msg, key=key: self._wanted.discard(key),
+                priority=4,
+                group=self._group,
+            )
+
+    def _found(self, n: int, key: tuple, found: dict) -> None:
+        self._wanted.discard(key)
+        self._contents[key] = found
+        self.selection = [r for r in self.selection if r.page != n or self._data(r) is not None]
+        self.selection_changed.emit()
+        self._repaint()
+
+    def contents(self, n: int) -> dict | None:
+        return self._contents.get(self.canvas.page_key(n))
+
+    def _repaint(self) -> None:
+        self.canvas.viewport().update()
+
+    # ------------------------------------------------------------ selection
+    def select(self, refs: list[Ref]) -> None:
+        if refs != self.selection:
+            self.selection = refs
+            self.selection_changed.emit()
+            self._repaint()
+
+    def _data(self, ref: Ref) -> dict | None:
+        found = self.contents(ref.page) if ref.page < self.canvas.page_count else None
+        if found is None:
+            return None
+        name, key = _LISTS[ref.kind]
+        return next((d for d in found[name] if d[key] == ref.key), None)
+
+    def selected(self) -> list[tuple[Ref, dict]]:
+        return [(r, d) for r in self.selection if (d := self._data(r)) is not None]
+
+    def selected_kinds(self) -> set[str]:
+        """What is selected: object types, "picture" for images of the page, "annot"."""
+        names = {"image": "picture", "annot": "annot"}
+        return {names.get(r.kind) or d["type"] for r, d in self.selected()}
+
+    # ------------------------------------------------------------ geometry
+    def _m(self, n: int) -> Matrix:
+        return self.canvas.page_matrix(n)
+
+    def _quad(self, ref: Ref, data: dict) -> QRectF:
+        """Bounding rectangle in viewport coordinates."""
+        x0, y0, x1, y1 = self._m(ref.page).apply_rect(tuple(data["rect"]))
+        return QRectF(x0, y0, x1 - x0, y1 - y0)
+
+    def _to_page(self, n: int, p: QPointF) -> QPointF:
+        return QPointF(*self._m(n).inverted().apply(p.x(), p.y()))
+
+    def _to_display(self, n: int, p: QPointF) -> QPointF:
+        """Points on the page as it is seen, i.e. the frame of new objects."""
+        r, s = self.canvas.page_rect(n), zoom_to_scale(self.canvas.zoom)
+        return QPointF((p.x() - r.x()) / s, (p.y() - r.y()) / s)
+
+    def _frame(self, n: int, obj: dict) -> Matrix:
+        """Frame of an object -> viewport."""
+        return Matrix(*obj["frame"]).then(self._m(n))
+
+    def _points(self, n: int, obj: dict) -> list[list[QPointF]]:
+        """The strokes of an object in viewport coordinates."""
+        m, (x0, y0, x1, y1) = self._frame(n, obj), obj["box"]
+        return [
+            [QPointF(*m.apply(x0 + px * (x1 - x0), y0 + py * (y1 - y0))) for px, py in stroke]
+            for stroke in obj["points"]
+        ]
+
+    def _handles(self, ref: Ref, data: dict) -> dict[str, QPointF]:
+        if ref.kind == "annot" or len(self.selection) != 1:
+            return {}
+        if data.get("type") in ("line", "arrow"):
+            stroke = self._points(ref.page, data)[0]
+            return {"p0": stroke[0], "p1": stroke[-1]}
+        r = self._quad(ref, data)
+        c = r.center()
+        corners = {"nw": r.topLeft(), "ne": r.topRight(), "sw": r.bottomLeft(),
+                   "se": r.bottomRight()}  # fmt: skip
+        sides = {"n": QPointF(c.x(), r.top()), "s": QPointF(c.x(), r.bottom()),
+                 "w": QPointF(r.left(), c.y()), "e": QPointF(r.right(), c.y())}  # fmt: skip
+        if data.get("type") == "text":
+            return {k: sides[k] for k in ("w", "e")}
+        if data.get("type", "image") == "image":
+            return corners
+        return corners | sides
+
+    def _handle_at(self, pos: QPointF) -> str:
+        for ref, data in self.selected():
+            for name, p in self._handles(ref, data).items():
+                if abs(p.x() - pos.x()) <= GRAB and abs(p.y() - pos.y()) <= GRAB:
+                    return name
+        return ""
+
+    def _hits_object(self, n: int, obj: dict, pos: QPointF) -> bool:
+        r = self._quad(Ref(n, "object", obj["id"]), obj)
+        if not r.adjusted(-GRAB, -GRAB, GRAB, GRAB).contains(pos):
+            return False
+        if obj["type"] in ("line", "arrow", "ink"):
+            reach = GRAB + obj["width"] * zoom_to_scale(self.canvas.zoom) / 2
+            return any(
+                distance(pos, a, b) <= reach
+                for pts in self._points(n, obj)
+                for a, b in (list(pairwise(pts)) or [(pts[0], pts[0])])
+            )
+        if obj["type"] in ("rect", "ellipse") and not obj["fill"]:
+            # An empty frame is grabbed at its border, so that what it surrounds stays in reach.
+            if obj["type"] == "ellipse":
+                c, rx, ry = r.center(), max(1, r.width() / 2), max(1, r.height() / 2)
+                off = abs(math.hypot((pos.x() - c.x()) / rx, (pos.y() - c.y()) / ry) - 1)
+                return off * min(rx, ry) <= GRAB
+            return not r.adjusted(GRAB, GRAB, -GRAB, -GRAB).contains(pos)
+        return True
+
+    def hit(self, pos: QPointF) -> tuple[int, str, object] | None:
+        """What is under the mouse: (page, kind, reference or text run)."""
+        n = self.canvas.page_at(pos)
+        found = self.contents(n) if n is not None else None
+        if not found:
+            return None
+        for obj in reversed(found["objects"]):
+            if self._hits_object(n, obj, pos):
+                return n, "object", Ref(n, "object", obj["id"])
+        p = self._to_page(n, pos)
+
+        def inside(rect) -> bool:
+            return rect[0] <= p.x() <= rect[2] and rect[1] <= p.y() <= rect[3]
+
+        # A marker lies on its text: the text stays editable, the marker is reachable around it.
+        for markup in (False, True):
+            if markup:
+                for run in reversed(found["runs"]):
+                    if inside(run["rect"]):
+                        return n, "run", run
+            for annot in reversed(found["annots"]):
+                if annot["markup"] is markup and inside(annot["rect"]):
+                    return n, "annot", Ref(n, "annot", annot["xref"])
+        for image in reversed(found["images"]):
+            if inside(image["rect"]):
+                return n, "image", Ref(n, "image", image["index"])
+        return None
+
+    def annot_at(self, pos: QPointF) -> tuple[Ref, dict] | None:
+        """The comment or marker under the mouse while reading."""
+        n = self.canvas.page_at(pos)
+        if n is None:
+            return None
+        p = self._to_page(n, pos)
+        for a in reversed(self.canvas.annots(n)):
+            x0, y0, x1, y1 = a["rect"]
+            if x0 <= p.x() <= x1 and y0 <= p.y() <= y1:
+                return Ref(n, "annot", a["xref"]), a
+        return None
+
+    # ------------------------------------------------------------ mouse
+    def press(self, event) -> None:
+        pos = event.position()
+        if self.editor:
+            typing = isinstance(self.editor, BoxEditor | NoteEditor)
+            if not self.close_editor(apply=True) or typing:
+                return  # it explains why it stays, or the click only finished the typing
+        n = self.canvas.page_at(pos)
+        if n is None:
+            self.select([])
+        elif self.tool == "edit":
+            self._press_edit(event, n, pos)
+        elif self.tool == "ink":
+            self._drag = _Drag("ink", n, pos, pos, stroke=[pos])
+        elif self.tool in ("note", "stamp"):
+            self._place_annot(n, pos)
+        else:
+            self._drag = _Drag("draw", n, pos, pos)
+
+    def _press_edit(self, event, n: int, pos: QPointF) -> None:
+        if handle := self._handle_at(pos):
+            self._drag = _Drag("resize", self.selection[0].page, pos, pos, handle)
+            return
+        hit = self.hit(pos)
+        mods = Qt.KeyboardModifier
+        extend = bool(event.modifiers() & (mods.ShiftModifier | mods.ControlModifier))
+        if hit and hit[1] in _LISTS:
+            ref = hit[2]
+            if extend:
+                rest = [r for r in self.selection if r.page == ref.page and r != ref]
+                self.select(rest if ref in self.selection else [*rest, ref])
+                return
+            if ref not in self.selection:
+                self.select([ref])
+            self._drag = _Drag("move", n, pos, pos)
+        elif hit and not extend:
+            self.select([])
+            self.edit_run(hit[0], hit[2])
+        else:
+            if not extend:
+                self.select([])
+            self._drag = _Drag("marquee", n, pos, pos)
+
+    def move(self, event) -> None:
+        pos, drag, mods = event.position(), self._drag, event.modifiers()
+        if drag is None:
+            self._update_hover(pos)
+            return
+        if not drag.moved and (pos - drag.start).manhattanLength() < 4:
+            return
+        drag.moved = True
+        page = self.canvas.page_rect(drag.page)
+        pos = QPointF(min(max(pos.x(), page.left()), page.right()),
+                      min(max(pos.y(), page.top()), page.bottom()))  # fmt: skip
+        shift = bool(mods & Qt.KeyboardModifier.ShiftModifier)
+        if drag.kind == "ink":
+            if (pos - drag.stroke[-1]).manhattanLength() >= 2:
+                drag.stroke.append(pos)
+        elif drag.kind == "move":
+            pos = self._snap(drag, pos, off=bool(mods & Qt.KeyboardModifier.AltModifier))
+        elif drag.kind == "draw" and self.tool in SHAPES and shift:
+            pos = self._regular(drag.start, pos)
+        drag.keep_ratio = not shift
+        drag.pos = pos
+        self._repaint()
+
+    def _regular(self, a: QPointF, b: QPointF) -> QPointF:
+        """Shift: squares, circles, and lines in steps of 45 degrees."""
+        d = b - a
+        if self.tool in ("line", "arrow"):
+            angle = round(math.atan2(d.y(), d.x()) / (math.pi / 4)) * math.pi / 4
+            length = math.hypot(d.x(), d.y())
+            return a + QPointF(math.cos(angle) * length, math.sin(angle) * length)
+        side = max(abs(d.x()), abs(d.y()))
+        return a + QPointF(math.copysign(side, d.x()), math.copysign(side, d.y()))
+
+    def _snap(self, drag: _Drag, pos: QPointF, off: bool) -> QPointF:
+        """Pull what is moved to the middle of the page and the edges of other things."""
+        self._guides = []
+        box = QRectF()
+        for ref, data in self.selected():
+            box = box.united(self._quad(ref, data))
+        box.translate(pos - drag.start)
+        found = self.contents(drag.page)
+        if off or box.isEmpty() or not found:
+            return pos
+        page = self.canvas.page_rect(drag.page)
+        xs, ys = [page.center().x()], [page.center().y()]
+        for kind in ("object", "image"):
+            name, key = _LISTS[kind]
+            for d in found[name]:
+                ref = Ref(drag.page, kind, d[key])
+                if ref not in self.selection:
+                    r = self._quad(ref, d)
+                    xs += [r.left(), r.center().x(), r.right()]
+                    ys += [r.top(), r.center().y(), r.bottom()]
+
+        def nearest(targets, mine) -> tuple[float, float] | None:
+            off_by, target = min(((t - v, t) for t in targets for v in mine),
+                                 key=lambda c: abs(c[0]))  # fmt: skip
+            return (off_by, target) if abs(off_by) <= SNAP else None
+
+        shift = QPointF()
+        if x := nearest(xs, (box.left(), box.center().x(), box.right())):
+            shift.setX(x[0])
+            self._guides.append((QPointF(x[1], page.top()), QPointF(x[1], page.bottom())))
+        if y := nearest(ys, (box.top(), box.center().y(), box.bottom())):
+            shift.setY(y[0])
+            self._guides.append((QPointF(page.left(), y[1]), QPointF(page.right(), y[1])))
+        return pos + shift
+
+    def release_mouse(self) -> None:
+        drag, self._drag = self._drag, None
+        self._guides = []
+        if drag is None:
+            return
+        match drag.kind:
+            case "move" if drag.moved:
+                self._commit_move(drag.page, drag.pos - drag.start)
+            case "resize" if drag.moved:
+                self._commit_resize(drag)
+            case "marquee" if drag.moved:
+                self.select(self._inside(drag.page, QRectF(drag.start, drag.pos).normalized()))
+            case "draw":
+                self._commit_draw(drag)
+            case "ink":
+                self._commit_ink(drag)
+        self._repaint()
+
+    def _inside(self, n: int, area: QRectF) -> list[Ref]:
+        found, out = self.contents(n) or {}, []
+        for kind, (name, key) in _LISTS.items():
+            for d in found.get(name, ()):
+                ref = Ref(n, kind, d[key])
+                if area.contains(self._quad(ref, d)):
+                    out.append(ref)
+        return out
+
+    def double_click(self, event) -> None:
+        if self.tool != "edit":
+            self.press(event)
+            return
+        hit = self.hit(event.position())
+        if hit and hit[1] in ("object", "annot"):
+            self._drag = None
+            self.open(hit[2])
+
+    def open(self, ref: Ref) -> None:
+        """Edit the contents of an object: its text or comment."""
+        data = self._data(ref)
+        if data is None:
+            return
+        if ref.kind == "annot":
+            self.edit_note(ref, data)
+        elif data.get("type") == "text":
+            self.edit_text_object(ref, data)
+
+    def _update_hover(self, pos: QPointF) -> None:
+        shape, hover = Qt.CursorShape.CrossCursor, None
+        if self.tool == "edit":
+            handle = self._handle_at(pos)
+            hover = None if handle else self.hit(pos)
+            if handle:
+                shape = {
+                    "nw": Qt.CursorShape.SizeFDiagCursor, "se": Qt.CursorShape.SizeFDiagCursor,
+                    "ne": Qt.CursorShape.SizeBDiagCursor, "sw": Qt.CursorShape.SizeBDiagCursor,
+                    "n": Qt.CursorShape.SizeVerCursor, "s": Qt.CursorShape.SizeVerCursor,
+                    "e": Qt.CursorShape.SizeHorCursor, "w": Qt.CursorShape.SizeHorCursor,
+                }.get(handle, Qt.CursorShape.CrossCursor)  # fmt: skip
+            elif hover:
+                text = hover[1] == "run"
+                shape = Qt.CursorShape.IBeamCursor if text else Qt.CursorShape.SizeAllCursor
+            else:
+                shape = Qt.CursorShape.ArrowCursor
+        elif self.tool == "add_text":
+            shape = Qt.CursorShape.IBeamCursor
+        self.canvas.viewport().setCursor(QCursor(shape))
+        if hover != self._hover:
+            self._hover = hover
+            self._repaint()
+
+    def leave(self) -> None:
+        if self._hover:
+            self._hover = None
+            self._repaint()
+
+    # ------------------------------------------------------------ keyboard
+    def key(self, event) -> bool:
+        """True if the key was used."""
+        key, mods = event.key(), event.modifiers()
+        if key == Qt.Key.Key_Escape:
+            if self._drag:
+                self._drag = None
+                self._guides = []
+                self._repaint()
+            elif self.tool != "edit":
+                self.tool_finished.emit()
+            elif self.selection:
+                self.select([])
+            else:
+                return False
+            return True
+        if not self.selection:
+            return False
+        if key in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace):
+            self.delete()
+            return True
+        if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_F2):
+            self.open(self.selection[0])
+            return True
+        step = 10.0 if mods & Qt.KeyboardModifier.ShiftModifier else 1.0
+        delta = {
+            Qt.Key.Key_Left: QPointF(-step, 0), Qt.Key.Key_Right: QPointF(step, 0),
+            Qt.Key.Key_Up: QPointF(0, -step), Qt.Key.Key_Down: QPointF(0, step),
+        }.get(key)  # fmt: skip
+        if delta is None:
+            return False
+        self._nudge += delta  # points; several presses become one step to undo
+        self._nudge_timer.start()
+        self._repaint()
+        return True
+
+    def _apply_nudge(self) -> None:
+        delta, self._nudge = self._nudge, QPointF()
+        if self.selection and not delta.isNull():
+            self._commit_move(self.selection[0].page, delta * zoom_to_scale(self.canvas.zoom))
+
+    # ------------------------------------------------------------ asking for changes
+    def ask(self, page: int, action: str, args: dict, then=None) -> None:
+        self.edit_requested.emit(page, action, args, then)
+
+    def _select_made(self, page: int) -> Callable[[dict], None]:
+        def then(made: dict) -> None:
+            if self.tool != "edit":
+                return
+            if "annot" in made:
+                self.select([Ref(page, "annot", made["annot"])])
+            else:
+                self.select([Ref(page, "object", i) for i in made.get("made", ())])
+
+        return then
+
+    def _refs(self, kind: str) -> list:
+        return [r.key for r in self.selection if r.kind == kind]
+
+    def _commit_move(self, page: int, delta: QPointF) -> None:
+        m = self._m(page).inverted()
+        dx = m.a * delta.x() + m.c * delta.y()
+        dy = m.b * delta.x() + m.d * delta.y()
+        chosen = [(r, d) for r, d in self.selected() if r.kind != "annot" or d["movable"]]
+        if not chosen:
+            return
+        boxes = [self._quad(r, d).translated(delta) for r, d in chosen]
+        self._ghost(page, lambda p: self._paint_boxes(p, boxes))
+        annots = [r for r, _ in chosen if r.kind == "annot"]
+
+        def then(made: dict) -> None:
+            self.select([*(Ref(page, "object", i) for i in made.get("made", ())), *annots])
+
+        self.ask(page, "move", {
+            "ids": self._refs("object"), "pictures": self._refs("image"),
+            "annots": [r.key for r in annots], "dx": dx, "dy": dy,
+        }, then)  # fmt: skip
+
+    def _resized(self, drag: _Drag, ref: Ref, data: dict) -> QRectF:
+        """New bounding rectangle in viewport coordinates."""
+        r, d, h = self._quad(ref, data), drag.pos - drag.start, drag.handle
+        left, top, right, bottom = r.left(), r.top(), r.right(), r.bottom()
+        low = MIN_BOX * zoom_to_scale(self.canvas.zoom)
+        if "w" in h:
+            left = min(left + d.x(), right - low)
+        if "e" in h:
+            right = max(right + d.x(), left + low)
+        if "n" in h:
+            top = min(top + d.y(), bottom - low)
+        if "s" in h:
+            bottom = max(bottom + d.y(), top + low)
+        if data.get("type", "image") in ("image", "ink") and len(h) == 2 and drag.keep_ratio:
+            ratio = r.width() / max(1e-6, r.height())
+            w, ht = right - left, bottom - top
+            if w > ht * ratio:
+                w = ht * ratio
+            else:
+                ht = w / ratio
+            left, right = (right - w, right) if "w" in h else (left, left + w)
+            top, bottom = (bottom - ht, bottom) if "n" in h else (top, top + ht)
+        return QRectF(QPointF(left, top), QPointF(right, bottom))
+
+    def _commit_resize(self, drag: _Drag) -> None:
+        chosen = self.selected()
+        if not chosen:
+            return
+        ref, data = chosen[0]
+        if drag.handle in ("p0", "p1"):
+            ends = self._line_ends(drag, ref, data)
+            m = self._frame(ref.page, data).inverted()
+            box, points = line_box(*(m.apply(p.x(), p.y()) for p in ends))
+            path = self._shape_path(data["type"], *ends)
+            self._ghost(ref.page, lambda p: self._paint_outline_path(p, path))
+            values = {"box": box, "points": points}
+            self.ask(ref.page, "update", {"id": ref.key, "values": values})
+            return
+        r = self._resized(drag, ref, data)
+        corners = (r.left(), r.top(), r.right(), r.bottom())
+        self._ghost(ref.page, lambda p: self._paint_boxes(p, [r]))
+        if ref.kind == "image":
+            rect = self._m(ref.page).inverted().apply_rect(corners)
+            self.ask(ref.page, "resize_picture", {"index": ref.key, "rect": list(rect)},
+                     self._select_made(ref.page))  # fmt: skip
+            return
+        values = {"box": list(self._frame(ref.page, data).inverted().apply_rect(corners))}
+        if data["type"] == "text":
+            values["fit"] = False
+        self.ask(ref.page, "update", {"id": ref.key, "values": values})
+
+    def _line_ends(self, drag: _Drag, ref: Ref, data: dict) -> tuple[QPointF, QPointF]:
+        stroke = self._points(ref.page, data)[0]
+        if drag.handle == "p0":
+            return drag.pos, stroke[-1]
+        return stroke[0], drag.pos
+
+    def _commit_draw(self, drag: _Drag) -> None:
+        n, tool = drag.page, self.tool
+        a, b = self._to_display(n, drag.start), self._to_display(n, drag.pos)
+        box = [min(a.x(), b.x()), min(a.y(), b.y()), max(a.x(), b.x()), max(a.y(), b.y())]
+        if tool == "add_text":
+            self._new_text(n, box, drag.moved and box[2] - box[0] > 20)
+        elif tool == "add_image":
+            self._place_image(n, box)
+        elif tool == "sign":
+            self._place_signature(n, box, drag.moved and box[2] - box[0] > 20)
+        elif drag.moved and max(box[2] - box[0], box[3] - box[1]) >= MIN_BOX:
+            obj = {"type": tool, "box": box, **{k: self.style[k] for k in SHAPE_STYLE}}
+            if tool in ("line", "arrow"):
+                obj["fill"] = None
+                obj["box"], obj["points"] = line_box((a.x(), a.y()), (b.x(), b.y()))
+            path, style = self._shape_path(tool, drag.start, drag.pos), dict(self.style)
+            self._ghost(n, lambda p: self._paint_path(p, path, tool, style))
+            self.ask(n, "add", {"objects": [obj], "label": "Form hinzufügen"},
+                     self._select_made(n))  # fmt: skip
+            self.tool_finished.emit()
+
+    def _commit_ink(self, drag: _Drag) -> None:
+        n, style = drag.page, dict(self.style)
+        pts = [self._to_display(n, p) for p in drag.stroke]
+        box, points = relative([simplify([(p.x(), p.y()) for p in pts], 0.3)])
+        path = _polyline(drag.stroke)
+        self._ghost(n, lambda p: self._paint_path(p, path, "ink", style))
+        obj = {"type": "ink", "box": box, "points": points,
+               **{k: style[k] for k in ("stroke", "width", "opacity")}}  # fmt: skip
+        self.ask(n, "add", {"objects": [obj], "label": "Freihand zeichnen"})
+
+    def _place_image(self, n: int, box: list[float]) -> None:
+        def chosen(path: str) -> None:
+            self.ask(n, "add", {"objects": [{"type": "image", "path": path, "box": box}],
+                                "label": "Bild hinzufügen"}, self._select_made(n))  # fmt: skip
+
+        self.tool_finished.emit()
+        self.image_wanted.emit(chosen)
+
+    def _place_signature(self, n: int, box: list[float], dragged: bool) -> None:
+        if not self.signature:
+            return
+        strokes, ratio = self.signature
+        w = box[2] - box[0] if dragged else 150.0
+        h = w * ratio
+        page_w, page_h = self.canvas.page_size(n)
+        x, y = (box[0], box[1]) if dragged else (box[0] - w / 2, box[1] - h / 2)
+        x, y = min(max(0, x), max(0, page_w - w)), min(max(0, y), max(0, page_h - h))
+        obj = {"type": "ink", "box": [x, y, x + w, y + h], "points": strokes,
+               "stroke": "#10306e", "width": max(0.8, w / 90)}  # fmt: skip
+        self.ask(n, "add", {"objects": [obj], "label": "Unterschrift einfügen"},
+                 self._select_made(n))  # fmt: skip
+        self.tool_finished.emit()
+
+    def _place_annot(self, n: int, pos: QPointF) -> None:
+        if self.tool == "note":
+            self.new_note(n, pos)
+            return
+        p, text = self._to_page(n, pos), self.style["stamp"]
+        self.ask(n, "stamp", {"x": p.x(), "y": p.y(), "text": text,
+                              "colour": STAMPS.get(text, "#b42318")},
+                 self._select_made(n))  # fmt: skip
+        self.tool_finished.emit()
+
+    # ------------------------------------------------------------ commands
+    def delete(self) -> None:
+        if not self.selection:
+            return
+        page = self.selection[0].page
+        args = {"ids": self._refs("object"), "pictures": self._refs("image"),
+                "annots": self._refs("annot")}  # fmt: skip
+        self.select([])
+        self.ask(page, "remove", args)
+
+    def order(self, front: bool) -> None:
+        if ids := self._refs("object"):
+            self.ask(self.selection[0].page, "order", {"ids": ids, "front": front})
+
+    def replace_image(self, path: str) -> None:
+        if len(self.selection) == 1:
+            ref = self.selection[0]
+            key = "id" if ref.kind == "object" else "index"
+            self.ask(ref.page, "image_replace", {key: ref.key, "path": path})
+
+    def set_style(self, **values) -> None:
+        """Style for what is selected or being typed, otherwise for what comes next."""
+        self.style.update(values)
+        if isinstance(self.editor, BoxEditor):
+            self.editor.set_style(**values)
+            return
+        ids = []
+        for ref, data in self.selected():
+            if ref.kind == "annot" and data["markup"] and "mark" in values:
+                self.ask(ref.page, "annot_colour", {"xref": ref.key, "colour": values["mark"]})
+            elif ref.kind == "object":
+                names = {"text": TEXT_STYLE, "image": ("opacity",)}.get(data["type"], SHAPE_STYLE)
+                if any(k in names for k in values):
+                    ids.append(ref.key)
+        if ids:
+            self.ask(self.selection[0].page, "style", {"ids": ids, "values": values})
+
+    def copy(self) -> list[dict]:
+        """The selected things, to be pasted with :meth:`paste`."""
+        out = []
+        for ref, data in self.selected():
+            if ref.kind == "object":
+                out.append({"clone": {"page": ref.page, "id": ref.key}, "box": data["box"]})
+            elif ref.kind == "image":
+                out.append({"clone": {"page": ref.page, "picture": ref.key}})
+        return out
+
+    def paste(self, objects: list[dict]) -> None:
+        n = self.canvas.current_page
+        shifted = [
+            {**o, "box": [v + 12 for v in o["box"]]}
+            if "box" in o and o["clone"]["page"] == n
+            else o
+            for o in objects
+        ]
+        self.ask(n, "add", {"objects": shifted, "label": "Objekte einfügen"}, self._select_made(n))
+
+    def paste_image(self, path: str) -> None:
+        n = self.canvas.current_page
+        w, h = self.canvas.page_size(n)
+        obj = {"type": "image", "path": path, "box": [w / 2, h / 2, w / 2, h / 2]}
+        self.ask(n, "add", {"objects": [obj], "label": "Bild einfügen"}, self._select_made(n))
+
+    def paste_text(self, text: str) -> None:
+        n = self.canvas.current_page
+        w, h = self.canvas.page_size(n)
+        obj = {"type": "text", "text": text[:5000], "box": [w * 0.15, h * 0.4, w * 0.85, h * 0.5],
+               **{k: self.style[k] for k in TEXT_STYLE}}  # fmt: skip
+        self.ask(n, "add", {"objects": [obj], "label": "Text einfügen"}, self._select_made(n))
+
+    def mark(self, kind: str) -> bool:
+        """Mark the selected text. False if there is none."""
+        areas = self.canvas.selected_areas()
+        colour = self.style["mark"] if kind == "highlight" else "#d0312d"
+        for n, rects in areas:
+            self.ask(n, "markup", {"kind": kind, "rects": [list(r) for r in rects],
+                                   "colour": colour})  # fmt: skip
+        return bool(areas)
+
+    # ------------------------------------------------------------ editors on the page
+    def _drop_editor(self) -> None:
+        editor, self.editor = self.editor, None
+        if editor:
+            editor.hide()
+            editor.deleteLater()
+
+    def close_editor(self, *, apply: bool, force: bool = False) -> bool:
+        """Finish typing. False if the editor has to stay open."""
+        editor = self.editor
+        if editor is None:
+            return True
+        if apply and not editor.can_finish():
+            if not force:
+                return False
+            apply = False
+        self._drop_editor()
+        if apply:
+            editor.apply()
+        else:
+            self._preview = None
+        self.canvas.setFocus()
+        self.selection_changed.emit()
+        self._repaint()
+        return True
+
+    def place_editor(self) -> None:
+        """The page moved or was zoomed."""
+        if self.editor and self.editor.page < self.canvas.page_count:
+            self.editor.place()
+
+    def _open_editor(self, editor) -> None:
+        self._drop_editor()
+        self.editor = editor
+        editor.done.connect(lambda apply: self.close_editor(apply=apply))
+        editor.place()
+        editor.show()
+        editor.focus()
+        self.selection_changed.emit()
+
+    def _new_text(self, n: int, box: list[float], sized: bool) -> None:
+        style = {k: self.style[k] for k in TEXT_STYLE}
+        if sized:
+            obj = {"type": "text", "box": box}
+        else:  # a click: the line starts there and grows with the text
+            y = box[1] - style["size"] * 0.6
+            right = max(box[0] + 40, self.canvas.page_size(n)[0] - 10)
+            obj = {"type": "text", "box": [box[0], y, right, y + style["size"]], "fit": True}
+
+        def apply(text: str, style: dict) -> None:
+            if text.strip():
+                self.ask(n, "add", {"objects": [{**obj, **style, "text": text}],
+                                    "label": "Text hinzufügen"}, self._select_made(n))  # fmt: skip
+
+        def area() -> QRectF:
+            r, k = self.canvas.page_rect(n), zoom_to_scale(self.canvas.zoom)
+            x0, y0, x1, y1 = obj["box"]
+            return QRectF(r.x() + x0 * k, r.y() + y0 * k, (x1 - x0) * k, (y1 - y0) * k)
+
+        self._open_editor(BoxEditor(self, n, area, "", style, apply, grow=not sized))
+        self.tool_finished.emit()
+
+    def edit_text_object(self, ref: Ref, data: dict) -> None:
+        def apply(text: str, style: dict) -> None:
+            if not text.strip():
+                self.ask(ref.page, "remove", {"ids": [ref.key]})
+            elif text != data["text"] or any(style[k] != data[k] for k in style):
+                values = {"text": text, **style}
+                self.ask(ref.page, "update", {"id": ref.key, "values": values})
+
+        style = {k: data[k] for k in TEXT_STYLE}
+        area = lambda: self._quad(ref, data)  # noqa: E731
+        self._open_editor(BoxEditor(self, ref.page, area, data["text"], style, apply,
+                                    grow=bool(data.get("fit"))))  # fmt: skip
+
+    def edit_run(self, n: int, run: dict) -> None:
+        self._open_editor(RunEditor(self, n, run))
+
+    def new_note(self, n: int, pos: QPointF) -> None:
+        p = self._to_page(n, pos)
+
+        def apply(text: str) -> None:
+            if text.strip():
+                self.ask(n, "note", {"x": p.x(), "y": p.y(), "text": text.strip()},
+                         self._select_made(n))  # fmt: skip
+
+        def area() -> QRectF:
+            x, y = self._m(n).apply(p.x(), p.y())
+            return QRectF(x, y, 20, 20)
+
+        self._open_editor(NoteEditor(self, n, area, "", apply))
+        self.tool_finished.emit()
+
+    def edit_note(self, ref: Ref, data: dict) -> None:
+        def apply(text: str) -> None:
+            if text.strip() != data["text"]:
+                self.ask(ref.page, "annot_text", {"xref": ref.key, "text": text.strip()})
+
+        def remove() -> None:
+            self.close_editor(apply=False)
+            self.select([])
+            self.ask(ref.page, "remove", {"annots": [ref.key]})
+
+        area = lambda: self._quad(ref, data)  # noqa: E731
+        editor = NoteEditor(self, ref.page, area, data["text"], apply)
+        editor.offer_delete(remove)
+        self._open_editor(editor)
+
+    # ------------------------------------------------------------ preview of a text change
+    def preview(
+        self, n: int, args: dict, done: Callable[[], None], failed: Callable[[str, str], None]
+    ) -> None:
+        """Render the page as the change would make it look."""
+        page = self.canvas.page_rect(n)
+        view = page.intersected(QRectF(self.canvas.viewport().rect()))
+        if view.isEmpty():
+            return
+        dpr = self.canvas.devicePixelRatioF()
+        clip = [
+            math.floor((view.left() - page.left()) * dpr),
+            math.floor((view.top() - page.top()) * dpr),
+            math.ceil((view.right() - page.left()) * dpr),
+            math.ceil((view.bottom() - page.top()) * dpr),
+        ]
+        key, editor = (self.canvas.page_key(n), self.canvas.zoom), self.editor
+        group = f"{self._group}:preview"
+        self._worker.cancel(group)
+
+        def ready(info: dict, data) -> None:
+            if self.editor is editor:
+                img = QImage(data, info["w"], info["h"], info["stride"],
+                             QImage.Format.Format_RGB888)  # fmt: skip
+                area = QRectF(clip[0] / dpr, clip[1] / dpr, info["w"] / dpr, info["h"] / dpr)
+                self._preview = (key, area, QPixmap.fromImage(img))
+                self._repaint()
+                done()
+
+        def wrong(code: str, message: str) -> None:
+            if self.editor is editor:
+                self.clear_preview()
+                failed(code, message)
+
+        self._worker.request(
+            "preview",
+            {"session": self._session, "page": n, "action": "text", "args": args,
+             "scale": zoom_to_scale(self.canvas.zoom) * dpr, "clip": clip},
+            ready, wrong, priority=2, group=group, timeout_ms=60_000,
+        )  # fmt: skip
+
+    def clear_preview(self) -> None:
+        self._worker.cancel(f"{self._group}:preview")
+        if self._preview:
+            self._preview = None
+            self._repaint()
+
+    # ------------------------------------------------------------ painting
+    def _ghost(self, page: int, paint: Callable[[QPainter], None]) -> None:
+        self._ghosts.append(_Ghost(page, self.canvas.page_key(page), paint))
+
+    def paint(self, painter: QPainter, n: int, rect: QRectF) -> None:
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        if self._preview and self._preview[0] == (self.canvas.page_key(n), self.canvas.zoom):
+            _, area, pixmap = self._preview
+            painter.drawPixmap(area.translated(rect.topLeft()), pixmap, QRectF(pixmap.rect()))
+        for ghost in self._ghosts:
+            if ghost.page == n:
+                ghost.paint(painter)
+        accent = QColor(theme.LIGHT.accent)  # pages are white in both themes
+        if isinstance(self.editor, RunEditor) and self.editor.page == n:
+            self._outline(painter, self._m(n).apply_rect(tuple(self.editor.run["rect"])), accent)
+        if self._hover and self._hover[0] == n and not self._drag and not self.editor:
+            self._paint_hover(painter, accent)
+        dragging = self._drag and self._drag.moved and self._drag.kind in ("move", "resize")
+        for ref, data in self.selected():
+            if ref.page == n and not dragging and not self.editor:
+                self._paint_selected(painter, ref, data, accent)
+        if self._drag and self._drag.page == n:
+            self._paint_drag(painter, self._drag, accent)
+            for a, b in self._guides:
+                painter.setPen(QPen(QColor(theme.GUIDE), 1, Qt.PenStyle.DashLine))
+                painter.drawLine(a, b)
+        painter.restore()
+
+    @staticmethod
+    def _outline(painter, box, colour, style=Qt.PenStyle.SolidLine) -> None:
+        x0, y0, x1, y1 = box
+        painter.setPen(QPen(colour, 1.5, style))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawRoundedRect(QRectF(x0 - 3, y0 - 2, x1 - x0 + 6, y1 - y0 + 4), 3, 3)
+
+    def _paint_hover(self, painter, accent: QColor) -> None:
+        n, kind, what = self._hover
+        colour = QColor(accent)
+        colour.setAlpha(170)
+        if kind == "run":
+            box = self._m(n).apply_rect(tuple(what["rect"]))
+        elif what not in self.selection and (data := self._data(what)):
+            box = self._quad(what, data).getCoords()
+        else:
+            return
+        self._outline(painter, box, colour, Qt.PenStyle.DashLine)
+
+    def _paint_selected(self, painter, ref: Ref, data: dict, accent: QColor) -> None:
+        nudge = self._nudge * zoom_to_scale(self.canvas.zoom)
+        painter.setPen(QPen(accent, 1.5))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        if data.get("type") not in ("line", "arrow"):
+            painter.drawRect(self._quad(ref, data).translated(nudge))
+        painter.setBrush(Qt.GlobalColor.white)
+        half = QPointF(HANDLE / 2, HANDLE / 2)
+        for p in self._handles(ref, data).values():
+            painter.drawRoundedRect(QRectF(p + nudge - half, p + nudge + half), 2, 2)
+
+    def _paint_boxes(self, painter, boxes: list[QRectF]) -> None:
+        painter.setPen(QPen(QColor(theme.LIGHT.accent), 1.5, Qt.PenStyle.DashLine))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        for box in boxes:
+            painter.drawRect(box)
+
+    def _paint_outline_path(self, painter, path: QPainterPath) -> None:
+        painter.setPen(QPen(QColor(theme.LIGHT.accent), 1.5, Qt.PenStyle.DashLine))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawPath(path)
+
+    def _shape_path(self, tool: str, a: QPointF, b: QPointF) -> QPainterPath:
+        path, r = QPainterPath(), QRectF(a, b).normalized()
+        if tool == "ellipse":
+            path.addEllipse(r)
+        elif tool in ("line", "arrow"):
+            path.moveTo(a)
+            path.lineTo(b)
+            if tool == "arrow":
+                angle = math.atan2(b.y() - a.y(), b.x() - a.x())
+                size = max(6.0, self.style["width"] * 4) * zoom_to_scale(self.canvas.zoom)
+                for turn in (2.72, -2.72):
+                    path.moveTo(b)
+                    path.lineTo(b + QPointF(math.cos(angle + turn), math.sin(angle + turn)) * size)
+        else:
+            path.addRect(r)
+        return path
+
+    def _paint_path(self, painter, path: QPainterPath, tool: str, style: dict) -> None:
+        if tool not in (*SHAPES, "ink"):
+            self._paint_boxes(painter, [path.boundingRect()])
+            return
+        pen = QPen(QColor(style["stroke"] or theme.LIGHT.accent),
+                   max(1.0, style["width"] * zoom_to_scale(self.canvas.zoom)))  # fmt: skip
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        painter.setOpacity(style["opacity"])
+        painter.setPen(pen)
+        fill = style["fill"] if tool in ("rect", "ellipse") else None
+        painter.setBrush(QColor(fill) if fill else Qt.BrushStyle.NoBrush)
+        painter.drawPath(path)
+        painter.setOpacity(1)
+
+    def _paint_drag(self, painter, drag: _Drag, accent: QColor) -> None:
+        if drag.kind == "ink":
+            self._paint_path(painter, _polyline(drag.stroke), "ink", self.style)
+        elif not drag.moved:
+            return
+        elif drag.kind == "draw":
+            path = self._shape_path(self.tool, drag.start, drag.pos)
+            self._paint_path(painter, path, self.tool, self.style)
+        elif drag.kind == "marquee":
+            area = QRectF(drag.start, drag.pos).normalized()
+            tint = QColor(accent)
+            tint.setAlpha(30)
+            painter.fillRect(area, tint)
+            self._paint_boxes(painter, [area])
+        elif drag.kind == "move":
+            for ref, data in self.selected():
+                if ref.kind != "annot" or data["movable"]:
+                    r = self._quad(ref, data)
+                    self._paint_lifted(painter, r, r.translated(drag.pos - drag.start))
+        elif chosen := self.selected():
+            ref, data = chosen[0]
+            if drag.handle in ("p0", "p1"):
+                ends = self._line_ends(drag, ref, data)
+                self._paint_outline_path(painter, self._shape_path(data["type"], *ends))
+            else:
+                new = self._resized(drag, ref, data)
+                self._paint_lifted(painter, self._quad(ref, data), new)
+
+    def _paint_lifted(self, painter, old: QRectF, new: QRectF) -> None:
+        """What is being dragged, taken from what is already rendered."""
+        if picture := self.canvas.snapshot(old):
+            painter.setOpacity(0.75)
+            painter.drawPixmap(new, picture, QRectF(picture.rect()))
+            painter.setOpacity(1)
+        self._paint_boxes(painter, [new])
+
+
+def _polyline(points: list[QPointF]) -> QPainterPath:
+    path = QPainterPath(points[0])
+    for p in points[1:] or [points[0] + QPointF(0.1, 0)]:
+        path.lineTo(p)
+    return path

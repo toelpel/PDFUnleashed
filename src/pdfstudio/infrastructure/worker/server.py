@@ -32,7 +32,7 @@ def run(conn: Connection) -> None:
                 case "preview":
                     reply["result"], payload = engine.preview(**args)
                 case "text":
-                    reply["result"] = {"lines": engine.text(**args), "links": engine.links(**args)}
+                    reply["result"] = engine.reading(**args)
                 case "contents" | "inspect" | "save" | "change" | "outline" | "search":
                     reply["result"] = getattr(engine, op)(**args)
                 case _:

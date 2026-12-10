@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QCoreApplication
+from PySide6.QtCore import QCoreApplication, QPointF, Qt
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
     QAbstractSpinBox,
     QComboBox,
@@ -10,9 +11,11 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QDoubleSpinBox,
     QFormLayout,
+    QFrame,
     QInputDialog,
     QLineEdit,
     QMessageBox,
+    QPushButton,
     QSpinBox,
     QVBoxLayout,
     QWidget,
@@ -22,6 +25,7 @@ from pdfstudio.domain import page_range
 
 from . import theme
 from .components import label
+from .strokes import relative, simplify
 
 MM = 72 / 25.4
 PAPER_MM = {"A4": (210, 297), "A3": (297, 420), "A5": (148, 210), "Letter": (215.9, 279.4)}
@@ -215,3 +219,69 @@ def confirm_overwrite(parent: QWidget, name: str) -> bool:
         tr("Speichern Sie Ihre Fassung am besten unter einem anderen Namen."),
         tr("Speichern unter …"), tr("Abbrechen"),
     )  # fmt: skip
+
+
+class _InkPad(QFrame):
+    """A sheet to sign on with mouse, pen or finger."""
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("inkPad")
+        self.setFixedSize(460, 180)
+        self.setCursor(Qt.CursorShape.CrossCursor)
+        self.setAccessibleName(tr("Unterschriftenfeld"))
+        self.strokes: list[list[QPointF]] = []
+
+    def mousePressEvent(self, event) -> None:
+        self.strokes.append([event.position()])
+        self.update()
+
+    def mouseMoveEvent(self, event) -> None:
+        if self.strokes:
+            self.strokes[-1].append(event.position())
+            self.update()
+
+    def clear(self) -> None:
+        self.strokes.clear()
+        self.update()
+
+    def paintEvent(self, event) -> None:
+        super().paintEvent(event)
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(QPen(QColor(theme.LIGHT.border), 1))
+        p.drawLine(30, 140, self.width() - 30, 140)
+        p.setPen(QPen(QColor("#10306e"), 2.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
+                      Qt.PenJoinStyle.RoundJoin))  # fmt: skip
+        for stroke in self.strokes:
+            path = QPainterPath(stroke[0])
+            for q in stroke[1:] or [stroke[0] + QPointF(0.5, 0)]:
+                path.lineTo(q)
+            p.drawPath(path)
+
+
+class SignatureDialog(_Form):
+    def __init__(self, parent: QWidget):
+        super().__init__(parent, tr("Unterschrift zeichnen"), tr("Übernehmen"))
+        self.pad = _InkPad()
+        hint = label(tr("Sie bleibt nur auf diesem Computer. Es ist ein Bild Ihrer Unterschrift, "
+                        "keine digitale Signatur."), "secondary")  # fmt: skip
+        hint.setWordWrap(True)
+        again = QPushButton(tr("Nochmals"))
+        again.clicked.connect(self.pad.clear)
+        self.form.addRow(self.pad)
+        self.form.addRow(hint)
+        self.form.addRow(again)
+
+    def accept(self) -> None:
+        if sum(len(s) for s in self.pad.strokes) < 5:
+            self.error.setText(tr("Bitte zuerst unterschreiben."))
+            self.error.show()
+            return
+        super().accept()
+
+    def value(self) -> list:
+        """Strokes relative to their bounding box, and height / width of that box."""
+        raw = [simplify([(p.x(), p.y()) for p in s], 0.4) for s in self.pad.strokes]
+        box, points = relative(raw)
+        return [points, (box[3] - box[1]) / (box[2] - box[0])]
