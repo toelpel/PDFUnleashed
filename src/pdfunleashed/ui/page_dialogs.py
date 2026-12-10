@@ -432,7 +432,13 @@ def safe_name(text: str) -> str:
 
 
 def split_parts(
-    stem: str, count: int, mode: str, every: int = 1, ranges: str = "", outline=()
+    stem: str,
+    count: int,
+    mode: str,
+    every: int = 1,
+    ranges: str = "",
+    outline=(),
+    blank=(),
 ) -> list[tuple[str, list[int]]]:
     """File names (without suffix) and their pages. Raises ValueError for the user."""
     if mode == "every":
@@ -442,6 +448,17 @@ def split_parts(
         groups = [page_range.parse(part, count) for part in ranges.split(";") if part.strip()]
         if not groups:
             raise ValueError(tr("Bitte mindestens einen Bereich angeben."))
+        names = [f"{stem} {tr('Teil')} {i + 1}" for i in range(len(groups))]
+    elif mode == "blank":
+        groups, run = [], []
+        for n in range(count):
+            if n not in blank:
+                run.append(n)
+            if run and (n in blank or n == count - 1):
+                groups.append(run)
+                run = []
+        if len(groups) < 2:
+            raise ValueError(tr("Keine leeren Seiten zwischen anderen gefunden."))
         names = [f"{stem} {tr('Teil')} {i + 1}" for i in range(len(groups))]
     else:
         starts: dict[int, str] = {}
@@ -481,6 +498,10 @@ class SplitDialog(_Form):
         self.mode.addItem(tr("In Bereiche"), "ranges")
         if any(e["level"] == 1 and e["page"] >= 0 for e in outline):
             self.mode.addItem(tr("Bei jedem Lesezeichen"), "outline")
+        self.mode.addItem(tr("Bei leeren Seiten"), "blank")
+        self._worker, self._session = view._worker, view.session
+        self._blank: list[int] = []
+        self._looked = 0  # pages checked for being blank
         self.every = self.row(tr("Seiten je Datei:"), QSpinBox(minimum=1, maximum=9999))
         self.ranges = self.row(tr("Bereiche:"), QLineEdit())
         self.ranges.setPlaceholderText(tr("z. B. 1-3; 4-6; 7-"))
@@ -493,17 +514,48 @@ class SplitDialog(_Form):
         self.mode.currentIndexChanged.connect(self._sync)
         self.every.valueChanged.connect(self._sync)
         self.ranges.textChanged.connect(self._sync)
+        self.finished.connect(lambda _r: self._worker.cancel(self))
         self._sync()
+
+    def _look(self) -> None:
+        """One page after the other, so that the window stays quick."""
+
+        def seen(found: dict, _payload) -> None:
+            if found["blank"]:
+                self._blank.append(self._looked)
+            self._looked += 1
+            if self.mode.currentData() == "blank":
+                self._sync()
+
+        self._worker.request(
+            "scan_check", {"session": self._session, "page": self._looked}, seen,
+            lambda _c, message: self.show_error(message), group=self,
+        )  # fmt: skip
 
     def _sync(self) -> None:
         mode = self.mode.currentData()
+        if mode == "blank" and self._looked < self._count:
+            self.list.clear()
+            self.parts = []
+            self.ok.setEnabled(False)
+            self.error.hide()
+            self.form.setRowVisible(self.every, False)
+            self.form.setRowVisible(self.ranges, False)
+            self.list.addItem(
+                tr("Leere Seiten werden gesucht … {0} von {1}").format(
+                    self._looked + 1, self._count
+                )
+            )
+            self._worker.cancel(self)
+            self._look()
+            return
         self.form.setRowVisible(self.every, mode == "every")
         self.form.setRowVisible(self.ranges, mode == "ranges")
         self.list.clear()
         self.error.hide()
         try:
             self.parts = split_parts(self._stem, self._count, mode, self.every.value(),
-                                     self.ranges.text(), self._outline)  # fmt: skip
+                                     self.ranges.text(), self._outline, self._blank)  # fmt: skip
         except ValueError as exc:
             self.parts = []
             if mode != "ranges" or self.ranges.text():

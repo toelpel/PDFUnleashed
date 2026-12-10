@@ -448,3 +448,25 @@ def test_print_dialog_several_pages(qtbot, win, open_copy):  # noqa: F811
     dialog.layout_.setCurrentIndex(0)
     qtbot.waitUntil(lambda: dialog.pane._text.text().startswith("Seite"), timeout=5000)
     dialog.reject()
+
+
+def test_split_at_blank_pages(qtbot, win, tmp_path, answer, saving):  # noqa: F811
+    doc = pymupdf.open()
+    for n in range(6):
+        p = doc.new_page()
+        if n not in (0, 2, 3):
+            p.insert_text((60, 60), f"Brief {n}")
+    doc.save(tmp_path / "Stapel.pdf")
+    win.open_path(tmp_path / "Stapel.pdf")
+    qtbot.waitUntil(lambda: len(win.views()) == 1, timeout=15000)
+
+    def fill(d):
+        d.mode.setCurrentIndex(d.mode.findData("blank"))
+        qtbot.waitUntil(lambda: bool(d.parts), timeout=15000)
+        assert [pages for _, pages in d.parts] == [[1], [4, 5]]
+
+    answer(page_dialogs.SplitDialog, fill)
+    win.actions_["split"].trigger()
+    qtbot.waitUntil(lambda: (saving / "Stapel Teil 2.pdf").exists(), timeout=15000)
+    with pymupdf.open(saving / "Stapel Teil 2.pdf") as part:
+        assert [x.get_text().strip() for x in part] == ["Brief 4", "Brief 5"]
