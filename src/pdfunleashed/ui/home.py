@@ -10,6 +10,7 @@ from PySide6.QtCore import QLocale, QSize, Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QFrame,
+    QGridLayout,
     QHBoxLayout,
     QHeaderView,
     QLabel,
@@ -107,12 +108,12 @@ class HomePage(QWidget):
         box.addLayout(row)
         self.setFocusProxy(open_)
 
-        tiles = QHBoxLayout()
-        tiles.setSpacing(theme.SPACE_S)
-        for name, text, icon_name in tools:
-            tiles.addWidget(self._tile(name, text, icon_name))
-        tiles.addStretch()
-        box.addLayout(tiles)
+        self._grid = QGridLayout()
+        self._grid.setSpacing(theme.SPACE_S)
+        self._tiles = [self._tile(*tool) for tool in tools]
+        self._columns = 0
+        self._place_tiles()
+        box.addLayout(self._grid)
 
         self._zone = QFrame(objectName="dropZone")
         self._zone.setMinimumHeight(84)
@@ -159,6 +160,18 @@ class HomePage(QWidget):
         box.addWidget(self._spring, 1)
         self._files: list[Recent] = []
         self.refresh_icons()
+
+    def _place_tiles(self) -> None:
+        """As many side by side as there is room for."""
+        step = 130
+        columns = min(len(self._tiles), max(3, (min(self.width(), 1120) - 48) // step))
+        if columns == self._columns:
+            return
+        self._grid.setColumnStretch(self._columns, 0)
+        self._columns = columns
+        for i, tile in enumerate(self._tiles):
+            self._grid.addWidget(tile, i // columns, i % columns)
+        self._grid.setColumnStretch(columns, 1)
 
     def _tile(self, name: str, text: str, icon_name: str) -> QToolButton:
         button = QToolButton(text=text)
@@ -230,6 +243,7 @@ class HomePage(QWidget):
     # ------------------------------------------------------------ looks
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
+        self._place_tiles()
         self._zone.setVisible(event.size().height() > 560)  # dropping works everywhere anyway
 
     def set_drop_active(self, active: bool) -> None:

@@ -84,3 +84,32 @@ def test_close_others(qtbot, win, tmp_path):  # noqa: F811
     qtbot.waitUntil(lambda: len(win.views()) == 2, timeout=10000)
     win.actions_["close_others"].trigger()
     qtbot.waitUntil(lambda: [v.path.name for v in win.views()] == ["b.pdf"], timeout=10000)
+
+
+def test_start_with_a_task(qtbot, win, tmp_path, monkeypatch):  # noqa: F811
+    """A tile of the home page asks for the file, then goes on by itself."""
+    from PySide6.QtWidgets import QFileDialog
+
+    path = sample(tmp_path / "a.pdf")
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *_a, **_k: (str(path), ""))
+    win.empty.command.emit("with:codes")
+    qtbot.waitUntil(lambda: "kein lesbarer" in win.message.text(), timeout=30000)
+
+
+def test_keys_are_called_as_on_the_keyboard(qapp):
+    from PySide6.QtCore import QCoreApplication, QLibraryInfo
+    from PySide6.QtGui import QKeySequence
+
+    from pdfunleashed.app import _Translator
+
+    translator = _Translator()
+    place = QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)
+    assert translator.load("qtbase_de", place)
+    qapp.installTranslator(translator)
+    try:
+        keys = QKeySequence("Ctrl+Shift+S")
+        assert keys.toString(QKeySequence.SequenceFormat.NativeText) == "Ctrl+Shift+S"
+        assert QCoreApplication.translate("QPlatformTheme", "Cancel") == "Abbrechen"
+        assert QCoreApplication.translate("Help", "Maus") == "Maus"  # not lost
+    finally:
+        qapp.removeTranslator(translator)

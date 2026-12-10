@@ -143,6 +143,10 @@ class MainWindow(QMainWindow):
         self.empty = HomePage([
             ("merge", self.tr("Zusammenführen"), "combine"),
             ("images_to_pdf", self.tr("Bilder zu PDF"), "images"),
+            ("with:ocr_all", self.tr("Text erkennen"), "scan-search"),
+            ("with:sign", self.tr("Unterschreiben"), "signature"),
+            ("with:shrink", self.tr("Verkleinern"), "shrink"),
+            ("with:codes", self.tr("QR-Rechnung"), "qr-code"),
             ("batch", self.tr("Mehrere Dateien"), "layers"),
         ])  # fmt: skip
         self.stack = QStackedWidget()
@@ -363,7 +367,7 @@ class MainWindow(QMainWindow):
         self.status.zoom_entered.connect(lambda z: self._with_canvas(lambda c: c.set_zoom(z)))
         a["new"].triggered.connect(self.new_document)
         a["images_to_pdf"].triggered.connect(lambda: self.images_to_pdf())
-        self.empty.command.connect(lambda name: a[name].trigger())
+        self.empty.command.connect(self._start)
         self.empty.forget.connect(self._forget)
         self.empty.pin.connect(self._pin)
         self.empty.resume.connect(self._resume)
@@ -1160,6 +1164,27 @@ class MainWindow(QMainWindow):
                 self.message.show_message("info", self.tr("Hier ist kein lesbarer QR-Code."))
 
         self._search = CodeSearch(self, view, done)
+
+    def _start(self, name: str) -> None:
+        """A command of the home page; «with:…» needs a document first."""
+        if not name.startswith("with:"):
+            self.actions_[name].trigger()
+            return
+        action = self.actions_[name.removeprefix("with:")]
+        chosen, _ = QFileDialog.getOpenFileName(
+            self, self.tr("PDF wählen: {0}").format(action.iconText()), "", _PDF_FILTER
+        )
+        if chosen:
+            path = Path(chosen).resolve()
+
+            def go() -> None:
+                self.message.hide()
+                if action.objectName() == "sign":
+                    self.ribbon.set_tab("edit")
+                action.trigger()
+
+            self._waiting_for = ({path}, lambda: QTimer.singleShot(0, go))
+            self.open_path(path)
 
     def _opened(self) -> None:
         """Go on with what needed several documents, once they are all open."""

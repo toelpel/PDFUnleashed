@@ -151,6 +151,77 @@ def extras(win, view, wait, shot, out: Path, tmp: Path) -> None:
     view.state["dirty"] = False
 
 
+def night(win, view, wait, shot, out: Path, tmp: Path) -> None:
+    """What came with the night of 11 December."""
+    sys.path[:0] = [str(ROOT / "tests" / d) for d in ("ui", "unit", "integration")]
+    from test_qr_bill import payload
+    from test_scan_clean import scan
+
+    from pdfunleashed.ui.clean_dialog import CleanDialog
+    from pdfunleashed.ui.codes_dialog import CodesDialog
+    from pdfunleashed.ui.help_dialog import HelpDialog
+    from pdfunleashed.ui.printing import PrintDialog
+    from pdfunleashed.ui.rename_dialog import RenameDialog
+
+    class Silent:
+        def status(self):
+            return False, 45, 11
+
+        def __getattr__(self, _name):
+            return lambda *_a: None
+
+    def show(name, dialog, seconds=2.0, before=lambda d: None):
+        dialog.show()
+        before(dialog)
+        wait(seconds=seconds)
+        dialog.grab().save(str(out / f"dialog-{name}-light.png"))
+        dialog.reject()
+        wait()
+
+    win.ribbon.set_tab("view")
+    win.message.hide()
+    view.show_page(1)
+    wait(seconds=1)
+    win.speech._make = Silent
+    win.actions_["read_aloud"].trigger()
+    wait(seconds=1)
+    shot("read-aloud-light")
+    win.speech.stop()
+    bar = view.canvas.set_colours
+    bar("sepia")
+    shot("sepia-light")
+    bar("night")
+    win._set_theme(ThemeMode.DARK)
+    shot("night-dark")
+    win._set_theme(ThemeMode.LIGHT)
+    bar("normal")
+    view.canvas.set_spread("pair")
+    view.canvas.set_fit("page")
+    shot("spread-light")
+    view.canvas.set_spread("")
+    show("help", HelpDialog(win, win.actions_), 0.5)
+    show("print", PrintDialog(view), 3, lambda d: d.layout_.setCurrentIndex(2))
+    show("booklet", PrintDialog(view), 3, lambda d: d.layout_.setCurrentIndex(5))
+    names = ["2025-03-14 Projektbericht Muster AG", "Projektbericht Muster AG 2025-03-14"]
+    show("rename", RenameDialog(view, names), 0.5)
+    show("qr", CodesDialog(win, [(1, payload(), "")]), 0.5)
+    doc = pymupdf.open()
+    for picture in (scan(2), scan(empty=True), scan(paper=220), scan()):
+        p = doc.new_page()
+        p.insert_image(p.rect, stream=picture, keep_proportion=False)
+    doc.save(tmp / "Scan.pdf")
+    doc.close()
+    win.open_path(tmp / "Scan.pdf")
+    wait(lambda: win.current_view().path.name == "Scan.pdf", 10)
+    wait(seconds=1)
+    found = [
+        {"scan": True, "blank": n == 1, "angle": [2.0, 0, 0, 0][n], "grey": n == 2}
+        for n in range(4)
+    ]
+    show("clean", CleanDialog(win.current_view(), found), 2)
+    win.close_tab(win.tabs.currentIndex())
+
+
 def main() -> int:
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "docs" / "design" / "screenshots"
     out.mkdir(parents=True, exist_ok=True)
@@ -275,6 +346,7 @@ def main() -> int:
         win.open_path(pdf)
         wait(lambda: win.current_view() is not None, 10)
         extras(win, win.current_view(), wait, shot, out, Path(tmp))
+        night(win, win.current_view(), wait, shot, out, Path(tmp))
         win.resize(640, 480)
         wait(seconds=1)
         shot("viewer-minimum-light")

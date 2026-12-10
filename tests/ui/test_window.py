@@ -247,7 +247,7 @@ def test_every_button_is_accessible(win, open_pdf):
         if b.isVisible() and b.objectName() != "qt_toolbar_ext_button":
             assert b.accessibleName() or b.text() or b.parent().accessibleName(), b
     for name in ("open", "zoom_in", "copy"):
-        assert "Ctrl" in win.actions_[name].toolTip() or "Strg" in win.actions_[name].toolTip()
+        assert "Ctrl" in win.actions_[name].toolTip()
 
 
 def test_shortcuts_are_unique():

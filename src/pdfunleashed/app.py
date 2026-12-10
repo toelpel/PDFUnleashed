@@ -20,6 +20,16 @@ from pdfunleashed.ui.main_window import APP_NAME, MainWindow
 from pdfunleashed.ui.theme import ThemeManager, ThemeMode
 
 
+class _Translator(QTranslator):
+    """Keys are called what is printed on Swiss keyboards: «Ctrl», not «Strg»."""
+
+    def translate(self, context, text, disambiguation=None, n=-1):
+        if context == "QShortcut" and text in ("Ctrl", "Shift"):
+            return text
+        # An empty text would count as a translation.
+        return super().translate(context, text, disambiguation, n) or None
+
+
 def data_folder() -> Path:
     base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
     folder, former = Path(base) / "PDFUnleashed", Path(base) / "PDFStudio"
@@ -36,7 +46,7 @@ def create(
     app = QApplication.instance() or QApplication(argv)
     app.setApplicationName(APP_NAME)
     QLocale.setDefault(QLocale("de_CH"))
-    translator = QTranslator(app)  # Qt's own dialogs in German
+    translator = _Translator(app)  # Qt's own dialogs in German
     if translator.load("qtbase_de", QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)):
         app.installTranslator(translator)
     settings = Settings(data / "settings.json")

@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from PySide6.QtCore import QCoreApplication
 from PySide6.QtWidgets import QLineEdit, QPushButton, QVBoxLayout
 
+from . import theme
 from .components import label
 from .dialogs import _Form
 from .icons import icon
@@ -33,6 +34,7 @@ class RenameDialog(_Form):
         if names:
             self.form.addRow(label(tr("Vorschläge aus dem Inhalt"), "secondary"))
             box = QVBoxLayout()
+            box.setSpacing(theme.SPACE_S)
             for name in names:
                 button = QPushButton(icon("wand-sparkles", "accent"), name.replace("&", "&&"))
                 button.setObjectName("suggestion")
