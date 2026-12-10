@@ -62,7 +62,7 @@ def run(conn: Connection) -> None:
                     | "paragraph"
                     | "hits" | "sensitive" | "redaction" | "redact"
                     | "properties" | "protect" | "optimise" | "optimise_save"
-                    | "optimise_drop"
+                    | "optimise_drop" | "compare" | "compare_pair"
                 ):  # fmt: skip
                     reply["result"] = getattr(engine, op)(**args)
                 case _:

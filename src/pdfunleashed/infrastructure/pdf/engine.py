@@ -11,7 +11,17 @@ from pdfunleashed.domain import sensitive
 from pdfunleashed.domain.search import find
 from pdfunleashed.domain.text_selection import PageText
 
-from . import annotations, export, forms, page_edit, page_layout, redaction, text_flow, text_layer
+from . import (
+    annotations,
+    comparing,
+    export,
+    forms,
+    page_edit,
+    page_layout,
+    redaction,
+    text_flow,
+    text_layer,
+)
 from .document import PdfDocument, open_pdf
 from .errors import PdfError
 from .text_edit import EditRefused
@@ -226,6 +236,13 @@ class PdfEngine:
 
     def optimise_drop(self, session: str) -> None:
         self._doc(session).optimise_drop()
+
+    def compare(self, a: str, b: str) -> list:
+        """Which pages of two documents belong together."""
+        return comparing.pages(self._doc(a).doc, self._doc(b).doc, self.progress)
+
+    def compare_pair(self, a: str, b: str, pages: list[int]) -> list[dict]:
+        return comparing.pair(self._page(a, pages[0]), self._page(b, pages[1]))
 
     def redaction(self, session: str) -> dict:
         """What is marked, and what else applying would remove."""

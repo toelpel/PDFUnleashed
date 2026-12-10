@@ -30,6 +30,9 @@ from pdfunleashed.infrastructure.worker.client import WorkerClient
 
 from . import dialogs, page_dialogs, theme
 from .actions import ActionRegistry
+from .batch import Batch
+from .batch_dialog import BatchDialog
+from .compare_dialog import ChooseDialog, CompareDialog
 from .components import IconButton, MessageBar
 from .document_view import DocumentView
 from .edit_layer import SHAPES, STAMPS
@@ -79,6 +82,7 @@ class MainWindow(QMainWindow):
         self.setAcceptDrops(True)
         self.actions_ = ActionRegistry(self)
         self._build()
+        self._waiting_for: tuple[set[Path], Callable[[], None]] | None = None
         self.protection = Protection(self)
         self._build_menus()
         self._connect()
@@ -149,7 +153,7 @@ class MainWindow(QMainWindow):
         file = self._file_menu
         fill(file, "new", "open")
         self._recent_menu = file.addMenu(self.tr("Zuletzt verwendet"))
-        fill(file, None, "save", "save_as", "export", "shrink", None, "print", "properties", None, "merge", "split",
+        fill(file, None, "save", "save_as", "export", "shrink", "compare", None, "print", "properties", None, "merge", "split", "batch",
              "images_to_pdf", None)  # fmt: skip
         modes = file.addMenu(icon("palette"), self.tr("Design"))
         group = QActionGroup(self)
@@ -240,6 +244,7 @@ class MainWindow(QMainWindow):
         on_view("ocr_page", lambda v: self._recognise(v, [v.model.pages[v.page]]))
         on_view("ocr_remove", self._remove_ocr)
         on_document("shrink", self._shrink)
+        on_document("compare", self._compare)
         on_view("fill", self._fill)
         on_document("flatten", self._flatten)
         on_view("redact", self.protection.mark)
@@ -249,6 +254,7 @@ class MainWindow(QMainWindow):
         on_document("unprotect", self.protection.remove_password)
         on_view("properties", self.protection.properties)
         a["merge"].triggered.connect(lambda: self.merge())
+        a["batch"].triggered.connect(lambda: self.batch())
         a["search_command"].triggered.connect(self.ribbon.focus_search)
         self.ribbon.tab_changed.connect(self._ribbon_changed)
         a["theme"].triggered.connect(self._toggle_theme)
@@ -357,6 +363,7 @@ class MainWindow(QMainWindow):
             view.apply(result)
             if not reload:
                 self._offer_ocr(view)
+                QTimer.singleShot(0, self._opened)
             if result["repaired"]:
                 text = self.tr("Die Datei war beschädigt und wird repariert angezeigt.")
                 self.message.show_message("warning", f"{view.path.name}: {text}")
@@ -916,6 +923,33 @@ class MainWindow(QMainWindow):
             lambda _r: self._made(text, path.parent),
         )  # fmt: skip
 
+    # ------------------------------------------------------------ many files
+    def batch(self, paths: list[Path] = ()) -> None:
+        work = Batch(self._worker, self._recogniser, self.store)
+        self._ask(BatchDialog(self, work, list(paths)))
+
+    # ------------------------------------------------------------ comparing
+    def _compare(self, view: DocumentView) -> None:
+        dialog = ChooseDialog(self, self.views(), view)
+        if not self._ask(dialog):
+            return
+        old, new = dialog.paths()
+
+        def show() -> None:
+            by_path = {v.path: v for v in self.views()}
+            self._ask(CompareDialog(self, by_path[old], by_path[new]))
+
+        self._waiting_for = ({old, new}, show)
+        for path in (old, new):
+            self.open_path(path)
+        self._opened()
+
+    def _opened(self) -> None:
+        """Go on with what needed several documents, once they are all open."""
+        if self._waiting_for and self._waiting_for[0] <= {v.path for v in self.views()}:
+            (_, then), self._waiting_for = self._waiting_for, None
+            then()
+
     # ------------------------------------------------------------ forms
     def _fill(self, view: DocumentView) -> None:
         if self.ribbon.tab != "start":
@@ -1380,7 +1414,7 @@ class MainWindow(QMainWindow):
         a["flatten"].setEnabled(editable and state["form"])
         for name in ("redact", "redact_find", "redact_apply"):
             a[name].setEnabled(editable)
-        for name in ("protect", "properties", "shrink"):
+        for name in ("protect", "properties", "shrink", "compare"):
             a[name].setEnabled(ready)
         a["unprotect"].setEnabled(ready and state["encrypted"])
         a["delete_object"].setEnabled(bool(kinds) and editable)

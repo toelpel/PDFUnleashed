@@ -110,6 +110,9 @@ SPECS: dict[str, Spec] = {
     "fill": Spec("Formular ausfüllen", "text-cursor-input", ("F4",), short="Ausfüllen"),
     "flatten": Spec("Formular abschliessen", "check", short="Abschliessen"),
     "shrink": Spec("Datei verkleinern …", "shrink", short="Verkleinern"),
+    "batch": Spec("Mehrere Dateien bearbeiten …", "layers", short="Stapel",
+                  needs_document=False),
+    "compare": Spec("Dokumente vergleichen …", "files", short="Vergleichen"),
     "theme": Spec("Hell/Dunkel umschalten", "sun-moon", ("Ctrl+Shift+D",), needs_document=False,
                   short="Hell/Dunkel"),
 }  # fmt: skip
