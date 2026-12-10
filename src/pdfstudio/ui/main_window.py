@@ -7,7 +7,7 @@ import uuid
 from collections.abc import Callable
 from pathlib import Path
 
-from PySide6.QtCore import QMimeData, Qt, QTimer, QUrl
+from PySide6.QtCore import QMimeData, QStandardPaths, Qt, QTimer, QUrl
 from PySide6.QtGui import QAction, QActionGroup, QDesktopServices, QGuiApplication, QImage
 from PySide6.QtWidgets import (
     QDialog,
@@ -28,9 +28,10 @@ from pdfstudio.infrastructure.worker.client import WorkerClient
 
 from . import dialogs, page_dialogs, theme
 from .actions import ActionRegistry
-from .components import EmptyState, IconButton, MessageBar
+from .components import IconButton, MessageBar
 from .document_view import DocumentView
 from .edit_layer import SHAPES, STAMPS
+from .home import HomePage, Recent
 from .icons import icon
 from .jobs import JobRun
 from .pages import IMAGE_SUFFIXES, PageList, decode_pages, encode_pages
@@ -105,7 +106,10 @@ class MainWindow(QMainWindow):
         row.addStretch()
 
         self.message = MessageBar()
-        self.empty = EmptyState()
+        self.empty = HomePage([
+            ("merge", self.tr("Zusammenführen"), "combine"),
+            ("images_to_pdf", self.tr("Bilder zu PDF"), "images"),
+        ])  # fmt: skip
         self.stack = QStackedWidget()
         self.stack.addWidget(self.empty)
         self.status = StatusBar(a)
@@ -135,9 +139,10 @@ class MainWindow(QMainWindow):
                     menu.addSeparator()
 
         file = self._file_menu
-        fill(file, "open")
+        fill(file, "new", "open")
         self._recent_menu = file.addMenu(self.tr("Zuletzt verwendet"))
-        fill(file, None, "save", "save_as", "export", None, "print", None, "merge", "split", None)
+        fill(file, None, "save", "save_as", "export", None, "print", None, "merge", "split",
+             "images_to_pdf", None)  # fmt: skip
         modes = file.addMenu(icon("palette"), self.tr("Design"))
         group = QActionGroup(self)
         self._mode_actions: dict[ThemeMode, QAction] = {}
@@ -252,7 +257,11 @@ class MainWindow(QMainWindow):
         on_view("insert_images", self._insert_images)
         self.status.page_entered.connect(lambda n: self._with_view(lambda v: self._show_page(v, n)))
         self.status.zoom_entered.connect(lambda z: self._with_canvas(lambda c: c.set_zoom(z)))
-        self.empty.open_requested.connect(self.open_dialog)
+        a["new"].triggered.connect(self.new_document)
+        a["images_to_pdf"].triggered.connect(lambda: self.images_to_pdf())
+        self.empty.command.connect(lambda name: a[name].trigger())
+        self.empty.forget.connect(self._forget)
+        self.empty.pin.connect(self._pin)
         self.empty.file_chosen.connect(self.open_path)
         self.tabs.currentChanged.connect(self._tab_changed)
         self._worker.restarted.connect(self._worker_restarted)
@@ -746,6 +755,42 @@ class MainWindow(QMainWindow):
         job = ("merge", {"items": [{"path": str(p)} for p in chosen], "path": str(path)})
         self._run_jobs(self.tr("Wird zusammengeführt …"), [job], lambda _r: self.open_path(path))
 
+    def new_document(self) -> None:
+        dialog = dialogs.BlankPageDialog(self, (210 * dialogs.MM, 297 * dialogs.MM), new=True)
+        if not self._ask(dialog):
+            return
+        path = self._target(
+            self.tr("Neues Dokument"), self._documents() / f"{self.tr('Neues Dokument')}.pdf",
+            _PDF_FILTER,
+        )  # fmt: skip
+        if path:
+            w, h, _ = dialog.values()
+            self._create(path, {"size": [w, h]})
+
+    def images_to_pdf(self, images: list[Path] | None = None) -> None:
+        if not images:
+            names, _ = QFileDialog.getOpenFileNames(
+                self, self.tr("Bilder wählen"), "", self.tr("Bilder (*.png *.jpg *.jpeg)")
+            )
+            images = [Path(n) for n in names]
+        if not images:
+            return
+        dialog = dialogs.ImagePagesDialog(self, len(images))
+        if not self._ask(dialog):
+            return
+        name = images[0].with_name(f"{images[0].stem}.pdf")
+        if path := self._target(self.tr("Speichern unter"), name, _PDF_FILTER):
+            self._create(path, {"size": dialog.size(), "images": [str(i) for i in images]})
+
+    def _create(self, path: Path, args: dict) -> None:
+        job = ("create", {"path": str(path), **args})
+        self._run_jobs(self.tr("Wird erstellt …"), [job], lambda _r: self.open_path(path))
+
+    @staticmethod
+    def _documents() -> Path:
+        place = QStandardPaths.StandardLocation.DocumentsLocation
+        return Path(QStandardPaths.writableLocation(place))
+
     # ------------------------------------------------------------ marked area
     def _copy_area_text(self, view: DocumentView) -> None:
         text = view.canvas.text_in(*view.layer.area)
@@ -997,7 +1042,10 @@ class MainWindow(QMainWindow):
 
     def _refresh_recent(self) -> None:
         recent = self._settings.recent
-        self.empty.set_recent(recent)
+        pinned = self._settings["pinned"]
+        self.empty.set_recent(
+            [Recent(p, self._settings.opened(p), str(p) in pinned) for p in recent]
+        )
         self._recent_menu.clear()
         self._recent_menu.setEnabled(bool(recent))
         for path in recent:
@@ -1008,6 +1056,15 @@ class MainWindow(QMainWindow):
         self._recent_menu.addSeparator()
         clear = self._recent_menu.addAction(self.tr("Liste leeren"))
         clear.triggered.connect(self._clear_recent)
+
+    def _forget(self, path: Path) -> None:
+        self._settings.pin(path, False)
+        self._settings.remove_recent(path)
+        self._refresh_recent()
+
+    def _pin(self, path: Path, on: bool) -> None:
+        self._settings.pin(path, on)
+        self._refresh_recent()
 
     def _clear_recent(self) -> None:
         self._settings["recent"] = []
@@ -1100,7 +1157,8 @@ class MainWindow(QMainWindow):
     @staticmethod
     def _dropped(event) -> list[Path]:
         paths = [Path(u.toLocalFile()) for u in event.mimeData().urls() if u.isLocalFile()]
-        return [p for p in paths if p.suffix.lower() == ".pdf"]
+        known = {".pdf"} | IMAGE_SUFFIXES
+        return [p for p in paths if p.suffix.lower() in known]
 
     def dragEnterEvent(self, event) -> None:
         if self._dropped(event):
@@ -1112,5 +1170,10 @@ class MainWindow(QMainWindow):
 
     def dropEvent(self, event) -> None:
         self.empty.set_drop_active(False)
-        for path in self._dropped(event):
-            self.open_path(path)
+        files = self._dropped(event)
+        images = [f for f in files if f.suffix.lower() in IMAGE_SUFFIXES]
+        for path in files:
+            if path not in images:
+                self.open_path(path)
+        if images:
+            QTimer.singleShot(0, lambda: self.images_to_pdf(images))

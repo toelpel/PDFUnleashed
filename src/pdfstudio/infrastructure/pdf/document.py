@@ -317,21 +317,9 @@ class PdfDocument:
     ) -> list[int]:
         """One page per image, fitted to ``size`` (turned as needed) or as large as the image."""
 
-        def insert(doc):
-            for i, path in enumerate(paths):
-                data, w, h, dpi, turn = _read_image(path)
-                if turn % 180:
-                    w, h = h, w
-                if size:
-                    pw, ph = sorted(size)
-                    if w > h:
-                        pw, ph = ph, pw
-                else:
-                    pw, ph = (max(10, min(14400, v * 72 / dpi)) for v in (w, h))
-                page = doc.new_page(_end(doc, at + i), width=pw, height=ph)
-                page.insert_image(page.rect, stream=data, rotate=turn)
-
-        return self._inserting(at, "Bilder einfügen", insert)
+        return self._inserting(
+            at, "Bilder einfügen", lambda doc: add_image_pages(doc, at, paths, size)
+        )
 
     # ------------------------------------------------------------ page layout
     def crop(self, pages: Sequence[int], margins: Sequence[float] | None) -> None:
@@ -506,6 +494,23 @@ class PdfDocument:
                     raise problem
                 if time.monotonic() > end:
                     break
+
+
+def add_image_pages(
+    doc: pymupdf.Document, at: int, paths: Sequence[Path], size: Sequence[float] | None
+) -> None:
+    for i, path in enumerate(paths):
+        data, w, h, dpi, turn = _read_image(path)
+        if turn % 180:
+            w, h = h, w
+        if size:
+            pw, ph = sorted(size)
+            if w > h:
+                pw, ph = ph, pw
+        else:
+            pw, ph = (max(10, min(14400, v * 72 / dpi)) for v in (w, h))
+        page = doc.new_page(_end(doc, at + i), width=pw, height=ph)
+        page.insert_image(page.rect, stream=data, rotate=turn)
 
 
 def _read_image(path: Path) -> tuple[bytes, int, int, float, int]:

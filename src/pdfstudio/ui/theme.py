@@ -200,6 +200,23 @@ QFrame#dropZone {
 }
 QFrame#dropZone[active="true"] { background: $selection; border-color: $accent; }
 
+QFrame#card { background: $panel; border: 1px solid $border; border-radius: 8px; }
+QToolButton[role="tile"] {
+    background: $panel; color: $text; border: 1px solid $border; border-radius: 8px;
+    padding: 12px 8px 10px 8px; min-width: 116px;
+}
+QToolButton[role="tile"]:hover { background: $hover; border-color: $border_control; }
+QToolButton[role="tile"]:pressed { background: $pressed; }
+QToolButton[role="tile"]:focus { border-color: $accent; }
+QTreeView#files { background: $panel; }
+QTreeView#files::item { padding: 7px 4px; border-bottom: 1px solid $border; }
+QTreeView#files::item:hover { background: $hover; }
+QHeaderView { background: $panel; border: none; }
+QHeaderView::section {
+    background: $panel; color: $text_secondary; border: none; border-bottom: 1px solid $border;
+    padding: 6px 4px;
+}
+
 QScrollBar:vertical { background: transparent; width: 14px; margin: 0; }
 QScrollBar:horizontal { background: transparent; height: 14px; margin: 0; }
 QScrollBar::handle { background: $border_control; border-radius: 4px; }

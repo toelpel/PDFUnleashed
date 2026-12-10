@@ -23,6 +23,8 @@ class Spec:
 
 SPECS: dict[str, Spec] = {
     "open": Spec("Öffnen …", "folder-open", ("Ctrl+O",), needs_document=False, short="Öffnen"),
+    "new": Spec("Neues Dokument …", "file-plus", ("Ctrl+N",), needs_document=False),
+    "images_to_pdf": Spec("Bilder zu PDF …", "images", needs_document=False),
     "save": Spec("Speichern", "save", ("Ctrl+S",)),
     "save_as": Spec("Speichern unter …", "", ("Ctrl+Shift+S",)),
     "close_tab": Spec("Tab schliessen", "x", ("Ctrl+W", "Ctrl+F4")),

@@ -102,6 +102,9 @@ class PdfEngine:
     def merge(self, items: list[dict], path: str) -> dict:
         return {"path": path, "count": export.merge(items, Path(path))}
 
+    def create(self, path: str, size: list[float] | None = None, images: list[str] = ()) -> dict:
+        return {"path": path, "count": export.create(Path(path), size, images)}
+
     def export_image(self, session: str, page: int, path: str, dpi: int) -> dict:
         export.picture(self._doc(session), page, Path(path), dpi)
         return {"path": path}

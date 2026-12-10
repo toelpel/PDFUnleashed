@@ -35,7 +35,7 @@ def run(conn: Connection) -> None:
                     reply["result"] = engine.reading(**args)
                 case (
                     "contents" | "inspect" | "save" | "change" | "outline" | "search"
-                    | "extract" | "merge" | "export_image" | "export_text" | "margins"
+                    | "extract" | "create" | "merge" | "export_image" | "export_text" | "margins"
                 ):  # fmt: skip
                     reply["result"] = getattr(engine, op)(**args)
                 case _:

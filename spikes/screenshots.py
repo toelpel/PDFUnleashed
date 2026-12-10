@@ -8,12 +8,14 @@ from __future__ import annotations
 import sys
 import tempfile
 import time
+from datetime import datetime
 from pathlib import Path
 
 import pymupdf
 
 from pdfstudio.app import create
 from pdfstudio.ui import dialogs
+from pdfstudio.ui.home import Recent
 from pdfstudio.ui.theme import ThemeMode
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -107,7 +109,12 @@ def main() -> int:
             win.current_view().state["dirty"] = False
             win.close_tab(0)
         # No real user paths in published pictures.
-        win.empty.set_recent([Path("C:/Dokumente") / p.name for p in (second, pdf)])
+        win.empty.set_recent(
+            [
+                Recent(Path("C:/Dokumente") / p.name, datetime(2026, 1, 5, 14, 28))
+                for p in (second, pdf)
+            ]
+        )
         shot("home-dark")
         win._themes.set_mode(ThemeMode.LIGHT)
         shot("home-light")

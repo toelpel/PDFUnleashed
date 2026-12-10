@@ -245,6 +245,38 @@ def test_merge(qtbot, win, open_copy, answer, saving, fixtures):  # noqa: F811
     assert view.canvas.page_count == 51
 
 
+def test_new_document(qtbot, win, answer, saving):  # noqa: F811
+    answer(dialogs.BlankPageDialog, lambda d: d.format.setCurrentText("A5"))
+    win.empty.command.emit("new")
+    qtbot.waitUntil(lambda: win.current_view() is not None, timeout=15000)
+    assert win.current_view().canvas.page_size(0) == pytest.approx((148 * MM, 210 * MM), abs=0.1)
+
+
+def test_images_become_a_document(qtbot, win, answer, saving, tmp_path):  # noqa: F811
+    from PySide6.QtGui import QImage
+
+    images = [tmp_path / f"{n}.png" for n in range(3)]
+    for path in images:
+        QImage(40, 30, QImage.Format.Format_RGB32).save(str(path))
+    answer(dialogs.ImagePagesDialog, lambda d: None)
+    win.images_to_pdf(images)
+    qtbot.waitUntil(lambda: win.current_view() is not None, timeout=15000)
+    assert win.current_view().canvas.page_count == 3
+
+
+def test_pinned_files_stay_on_top(qtbot, win, open_copy):  # noqa: F811
+    first = open_copy("base14_text").path
+    open_copy("outline_50_pages")
+    win.empty.pin.emit(first, True)
+    names = lambda: [  # noqa: E731
+        win.empty._recent.topLevelItem(i).text(0)
+        for i in range(win.empty._recent.topLevelItemCount())
+    ]
+    assert names() == ["base14_text.pdf", "outline_50_pages.pdf"]
+    win.empty.forget.emit(first)
+    assert names() == ["outline_50_pages.pdf"]
+
+
 # ------------------------------------------------------------------ print
 def test_where_a_page_lands_on_paper():
     paper, area = QSizeF(595, 842), QRectF(12, 12, 571, 818)

@@ -385,13 +385,15 @@ def test_recent_files(qtbot, win, open_copy):
     view = open_copy("base14_text")
     path = view.path
     win.close_tab(0)
-    assert win.empty._recent.count() == 1
-    win.empty._recent.itemClicked.emit(win.empty._recent.item(0))
+    recent = win.empty._recent
+    assert recent.topLevelItemCount() == 1
+    assert recent.topLevelItem(0).text(2).startswith("Heute")
+    recent.itemClicked.emit(recent.topLevelItem(0), 0)
     qtbot.waitUntil(lambda: len(win.views()) == 1, timeout=15000)
     win.close_tab(0)
     path.unlink()
     win.empty.file_chosen.emit(path)
-    qtbot.waitUntil(lambda: win.empty._recent.count() == 0, timeout=15000)
+    qtbot.waitUntil(lambda: recent.topLevelItemCount() == 0, timeout=15000)
     assert "nicht gefunden" in win.message.text()
 
 

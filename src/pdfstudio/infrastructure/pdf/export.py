@@ -13,6 +13,7 @@ from .document import (
     PdfDocument,
     _replace,
     _strip_unreachable_pages,
+    add_image_pages,
     open_pdf,
 )
 from .errors import PdfError
@@ -102,6 +103,26 @@ def merge(items: Sequence[dict], target: Path) -> int:
             if len(items) > 1:
                 out.set_toc(toc)
             out.save(tmp, garbage=3, deflate=True)
+        _check(tmp, count)
+
+    _write(target, make)
+    return count
+
+
+def create(target: Path, size: Sequence[float] | None, images: Sequence[str]) -> int:
+    """A new PDF: one page per image, or a single blank page."""
+    count = 0
+
+    def make(tmp: Path) -> None:
+        nonlocal count
+        with pymupdf.open() as doc:
+            if images:
+                add_image_pages(doc, 0, [Path(p) for p in images], size)
+            else:
+                w, h = size or (595.28, 841.89)
+                doc.new_page(width=w, height=h)
+            count = doc.page_count
+            doc.save(tmp, garbage=1, deflate=True)
         _check(tmp, count)
 
     _write(target, make)

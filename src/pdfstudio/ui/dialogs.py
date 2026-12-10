@@ -95,8 +95,9 @@ class _Form(QDialog):
 class BlankPageDialog(_Form):
     """``values()`` gives width and height in points and the number of pages."""
 
-    def __init__(self, parent: QWidget, size: tuple[float, float]):
-        super().__init__(parent, tr("Leere Seite einfügen"), tr("Einfügen"))
+    def __init__(self, parent: QWidget, size: tuple[float, float], *, new: bool = False):
+        title = tr("Neues Dokument") if new else tr("Leere Seite einfügen")
+        super().__init__(parent, title, tr("Weiter …") if new else tr("Einfügen"))
         self._like = size
         self.format = self.row(tr("Format:"), QComboBox())
         self.format.addItems([tr("Wie aktuelle Seite"), *PAPER_MM, tr("Eigenes Format")])
@@ -106,7 +107,14 @@ class BlankPageDialog(_Form):
         self.height_mm = self.row(tr("Höhe:"), self._mm(size[1]))
         self.count = self.row(tr("Anzahl:"), QSpinBox(minimum=1, maximum=100))
         self.format.currentIndexChanged.connect(self._sync)
+        if new:
+            self.form.setRowVisible(self.count, False)
+            self.format.setCurrentIndex(1)
+            self.format.removeItem(0)
+            self._first = 1
         self._sync()
+
+    _first = 0  # 1 if there is no page to be like
 
     @staticmethod
     def _mm(points: float) -> QDoubleSpinBox:
@@ -115,13 +123,13 @@ class BlankPageDialog(_Form):
         return box
 
     def _sync(self) -> None:
-        i = self.format.currentIndex()
+        i = self.format.currentIndex() + self._first
         self.orientation.setEnabled(1 <= i <= len(PAPER_MM))
         for w in (self.width_mm, self.height_mm):
             w.setEnabled(i > len(PAPER_MM))
 
     def values(self) -> tuple[float, float, int]:
-        i = self.format.currentIndex()
+        i = self.format.currentIndex() + self._first
         if i == 0:
             w, h = self._like
         elif i <= len(PAPER_MM):
