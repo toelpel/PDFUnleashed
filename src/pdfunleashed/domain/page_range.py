@@ -25,3 +25,14 @@ def parse(text: str, count: int) -> list[int]:
     if not pages:
         raise ValueError("Bitte mindestens eine Seite angeben.")
     return pages
+
+
+def describe(pages: list[int]) -> str:
+    """Zero-based pages as people write them: ``1-3, 5``."""
+    runs: list[list[int]] = []
+    for n in sorted(set(pages)):
+        if runs and n == runs[-1][1] + 1:
+            runs[-1][1] = n
+        else:
+            runs.append([n, n])
+    return ", ".join(f"{a + 1}" if a == b else f"{a + 1}-{b + 1}" for a, b in runs)

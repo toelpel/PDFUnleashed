@@ -14,7 +14,7 @@ import pymupdf
 
 from pdfunleashed.infrastructure.storage.working_copy import WorkingCopy, unchanged
 
-from . import forms, optimise, page_edit, page_layout, rebuild, redaction, text_layer
+from . import forms, optimise, page_edit, page_layout, rebuild, redaction, scan_clean, text_layer
 from .errors import PdfError
 
 _DAMAGED = "Die Datei ist kein gültiges PDF oder stark beschädigt."
@@ -393,6 +393,24 @@ class PdfDocument:
 
         name = {"number": "Seitenzahlen", "header": "Kopf-/Fusszeile"}.get(role, "Wasserzeichen")
         self._change(f"{name} {'einfügen' if items else 'entfernen'}", apply, chosen)
+
+    def clean(self, pages: list[list], drop: Sequence[int] = ()) -> None:
+        """Tidy up scans: ``[[page, angle, white], ...]``; ``drop``: pages to remove."""
+        chosen = self._checked([*(n for n, *_ in pages), *drop])
+        gone, count = set(drop), self.doc.page_count
+        if len(gone) == count:
+            raise PdfError("last_page", "Mindestens eine Seite muss im Dokument bleiben.")
+
+        def apply(doc):
+            for n, angle, white in pages:
+                if n not in gone:
+                    scan_clean.clean(doc, n, angle, white)
+            if gone:
+                doc.delete_pages(sorted(gone))
+                return [i for i in range(count) if i not in gone]
+            return None
+
+        self._change("Scan aufräumen", apply, chosen)
 
     def placeholders(self, number: int, count: int) -> dict[str, str]:
         return {

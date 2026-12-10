@@ -32,6 +32,7 @@ LABELS = {
     "image_replace": "Bild ersetzen",
     "markup": "Text markieren",
     "cut": "Bereich ausschneiden",
+    "clean": "Scan aufräumen",
     "redact": "Zum Schwärzen markieren",
     "note": "Kommentar hinzufügen",
     "stamp": "Stempel hinzufügen",
@@ -503,7 +504,14 @@ def _crop_page(doc, pno, margins):
     crop(doc, pno, margins)
 
 
+def _clean(doc, pno, angle=0.0, white=False):
+    from .scan_clean import clean
+
+    clean(doc, pno, angle, white)
+
+
 _ACTIONS = {
+    "clean": _clean,
     "text": _replace_text,
     "scan_text": _scan_text,
     "paragraph": _paragraph,

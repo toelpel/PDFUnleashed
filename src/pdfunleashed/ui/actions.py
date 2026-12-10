@@ -107,6 +107,7 @@ SPECS: dict[str, Spec] = {
     "ocr_all": Spec("Text erkennen", "scan-search", ("Ctrl+Shift+T",)),
     "ocr_page": Spec("Text dieser Seite erkennen", "scan-text", short="Nur diese Seite"),
     "ocr_remove": Spec("Erkannten Text entfernen", "eraser", short="Text entfernen"),
+    "clean_scan": Spec("Scan aufräumen …", "wand-sparkles", short="Aufräumen"),
     "redact": Spec("Zum Schwärzen markieren", "redact", ("B",), group="tool", short="Markieren"),
     "redact_find": Spec("Suchen und zum Schwärzen markieren …", "scan-search",
                         short="Suchen"),

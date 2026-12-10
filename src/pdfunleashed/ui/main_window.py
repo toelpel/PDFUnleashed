@@ -39,6 +39,7 @@ from . import dialogs, page_dialogs, theme
 from .actions import ActionRegistry
 from .batch import Batch
 from .batch_dialog import BatchDialog
+from .clean_dialog import CleanDialog
 from .compare_dialog import ChooseDialog, CompareDialog
 from .components import IconButton, MessageBar
 from .document_view import DocumentView
@@ -327,6 +328,7 @@ class MainWindow(QMainWindow):
         on_view("rotate_right", lambda v: self._rotate(v, 90))
         on_view("duplicate", lambda v: self._on_pages(v, "duplicate"))
         on_view("delete_pages", lambda v: self._on_pages(v, "delete"))
+        on_document("clean_scan", self._clean_scan)
         on_view("bookmark", lambda v: v.add_bookmark())
         on_view("comments", self._show_comments)
         on_view("back", lambda v: v.travel(-1))
@@ -977,6 +979,32 @@ class MainWindow(QMainWindow):
     def _remove_ocr(self, view: DocumentView) -> None:
         view.change("ocr", pages=[[n, []] for n in range(len(view.model.pages))])
 
+    def _clean_scan(self, view: DocumentView) -> None:
+        def examined(found: list) -> None:
+            if not any(f["angle"] or f["blank"] or f["grey"] for f in found):
+                scans = any(f["scan"] for f in found)
+                self.message.show_message("info", (
+                    self.tr("Hier gibt es nichts aufzuräumen: Die Seiten liegen gerade.")
+                    if scans else self.tr("Dieses Dokument enthält keine Scans.")
+                ))  # fmt: skip
+                return
+            dialog = CleanDialog(view, found)
+            if not self._ask(dialog):
+                return
+            pages, drop = dialog.values()
+
+            def done(_result: dict) -> None:
+                self.message.show_message(
+                    "success", self.tr("Der Scan ist aufgeräumt."),
+                    (self.tr("Rückgängig"), lambda: view.change("undo")),
+                )  # fmt: skip
+
+            view.change("clean", pages=pages, drop=drop, then=done)
+
+        jobs = [("scan_check", {"session": view.session, "page": n})
+                for n in range(view.canvas.page_count)]  # fmt: skip
+        self._run_jobs(self.tr("Seiten werden geprüft …"), jobs, examined)
+
     # ------------------------------------------------------------ smaller files
     def _shrink(self, view: DocumentView) -> None:
         dialog = ShrinkDialog(view)
@@ -1594,6 +1622,7 @@ class MainWindow(QMainWindow):
             a[name].setEnabled(objects and "picture" not in kinds and editable)
         a["crop_image"].setEnabled(a["delete_object"].isEnabled())
         a["crop_image"].setChecked(layer.cropping)
+        a["clean_scan"].setEnabled(editable)
         for name in ("ocr_all", "ocr_page"):
             a[name].setEnabled(editable and not view.recognition.running)
         a["print"].setEnabled(ready and state["printable"])

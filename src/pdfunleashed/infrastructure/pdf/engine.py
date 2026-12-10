@@ -20,6 +20,7 @@ from . import (
     page_layout,
     rebuild,
     redaction,
+    scan_clean,
     tables,
     text_flow,
     text_layer,
@@ -112,6 +113,8 @@ class PdfEngine:
                 doc.resize(**args)
             case "repeat":
                 doc.repeat(**args)
+            case "clean":
+                doc.clean(**args)
             case "ocr":
                 doc.recognise(**args)
             case "undo":
@@ -195,6 +198,10 @@ class PdfEngine:
 
     def outline(self, session: str) -> list[dict]:
         return self._doc(session).outline()
+
+    def scan_check(self, session: str, page: int) -> dict:
+        self._page(session, page)
+        return scan_clean.examine(self._doc(session).doc, page)
 
     def headings(self, session: str) -> list[dict]:
         return rebuild.headings(self._doc(session).doc)

@@ -44,7 +44,7 @@ TABS: dict[str, tuple[str, tuple[tuple[str, ...], ...]]] = {
         ("insert_pages", "page_text"), ("crop", "page_size"),
         ("export", "split", "merge"),
     )),
-    "ocr": ("&OCR", (("ocr_all", "ocr_page"), ("area",), ("ocr_remove",))),
+    "ocr": ("&OCR", (("ocr_all", "ocr_page"), ("clean_scan",), ("area",), ("ocr_remove",))),
     "protect": ("S&chützen", (
         ("select",), ("redact", "redact_find", "redact_apply"), ("protect", "unprotect"),
         ("properties",),
