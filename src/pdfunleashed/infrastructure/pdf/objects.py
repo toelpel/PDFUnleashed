@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import math
 import secrets
 import zlib
 from dataclasses import dataclass, field
@@ -29,7 +30,7 @@ from .resources import drop_resource, set_resource
 KEY = "PDFStudioObjects"
 LINE_HEIGHT, BASELINE = 1.25, 0.95  # of the font size
 MAX_TEXT, MAX_POINTS = 20_000, 50_000
-TYPES = {"text", "image", "rect", "ellipse", "line", "arrow", "ink"}
+TYPES = {"text", "image", "rect", "ellipse", "line", "arrow", "ink", "ocr"}
 DEFAULTS = {
     "stroke": "#000000", "fill": None, "width": 1.0, "opacity": 1.0,
     "color": "#000000", "size": 12.0, "family": "sans", "bold": False, "italic": False,
@@ -221,6 +222,8 @@ def _draw(doc: pymupdf.Document, page: pymupdf.Page, obj: dict) -> bytes:
     match obj["type"]:
         case "text":
             out += _text(doc, page, obj)
+        case "ocr":
+            out += _ocr(doc, page, obj)
         case "image":
             out += _image(doc, page, obj)
         case _:
@@ -269,6 +272,32 @@ def _text(doc, page, obj) -> list[bytes]:
         y = y0 + (i * LINE_HEIGHT + BASELINE) * size
         out.append(_n(1, 0, 0, -1, x, y) + b" Tm")
         out.append(b"<" + fonts.encode(code, line).hex().encode() + b"> Tj")
+    return [*out, b"ET"]
+
+
+def _ocr(doc, page, obj) -> list[bytes]:
+    """Recognised words, invisible, each exactly over its picture."""
+    code = fonts.font_code("sans")
+    name, f = fonts.use_font(doc, page, code), fonts.font(code)
+    share = f.ascender - f.descender
+    out = [b"BT 3 Tr"]
+    words = obj["words"]
+    for i, word in enumerate(words):
+        text = "".join(c for c in word["t"] if f.has_glyph(ord(c)))
+        (ax, ay), (bx, by), _, (dx, dy) = word["q"]
+        width, height = math.hypot(bx - ax, by - ay), math.hypot(dx - ax, dy - ay)
+        if not text.strip() or width < 0.1 or height < 0.1:
+            continue
+        ux, uy = (bx - ax) / width, (by - ay) / width
+        size = height / share
+        stretch = 100 * width / f.text_length(text, size)
+        x = dx - uy * f.descender * size
+        y = dy + ux * f.descender * size
+        if i + 1 < len(words) and words[i + 1]["l"] == word["l"]:
+            text += " "
+        out.append(f"/{name} ".encode() + _n(size) + b" Tf " + _n(min(stretch, 2000)) + b" Tz")
+        out.append(_n(ux, uy, uy, -ux, x, y) + b" Tm")
+        out.append(b"<" + fonts.encode(code, text).hex().encode() + b"> Tj")
     return [*out, b"ET"]
 
 

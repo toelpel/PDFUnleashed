@@ -42,6 +42,8 @@ def describe(doc: pymupdf.Document, pno: int) -> dict:
     content = PageContent.load(doc, pno)
     objects = []
     for obj in content.objects:
+        if obj["type"] == "ocr":
+            continue  # invisible; handled by the review
         m = content.to_page(obj)
         objects.append({k: v for k, v in obj.items() if k not in ("_x", "m")} | {
             "frame": [m.a, m.b, m.c, m.d, m.e, m.f],
@@ -77,6 +79,7 @@ def _text_runs(page: pymupdf.Page, own: list[dict]) -> list[dict]:
                     last = {"style": style, "chars": list(span["chars"]), "dir": line["dir"],
                             "flags": span["flags"]}  # fmt: skip
                     out.append(last)
+    hidden = _invisible(page)
     runs = []
     for run in out:
         chars = run["chars"]
@@ -89,6 +92,8 @@ def _text_runs(page: pymupdf.Page, own: list[dict]) -> list[dict]:
         rect = pymupdf.Rect(chars[0]["bbox"])
         for c in chars[1:]:
             rect |= pymupdf.Rect(c["bbox"])
+        if tuple(round(v) for v in chars[0]["origin"]) in hidden:
+            continue  # a recognised word; what is seen is a picture
         middle = (rect.tl + rect.br) / 2
         slanted = all(abs(v) > 1e-3 for v in run["dir"])
         if any(r.contains(middle) and slanted == s for r, s in mine):
@@ -101,6 +106,14 @@ def _text_runs(page: pymupdf.Page, own: list[dict]) -> list[dict]:
             "code": fonts.similar(font, run["flags"]), "dir": list(run["dir"]),
         })  # fmt: skip
     return runs
+
+
+def _invisible(page: pymupdf.Page) -> set[tuple[int, int]]:
+    """Where characters start that nobody sees, such as recognised text."""
+    return {
+        (round(c[2][0]), round(c[2][1]))
+        for span in page.get_texttrace() if span["type"] == 3 for c in span["chars"]
+    }  # fmt: skip
 
 
 # ------------------------------------------------------------------ changing

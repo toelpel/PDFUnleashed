@@ -14,7 +14,7 @@ import pymupdf
 
 from pdfunleashed.infrastructure.storage.working_copy import WorkingCopy, unchanged
 
-from . import page_edit, page_layout
+from . import page_edit, page_layout, text_layer
 from .errors import PdfError
 
 _DAMAGED = "Die Datei ist kein gültiges PDF oder stark beschädigt."
@@ -376,6 +376,21 @@ class PdfDocument:
             "seite": str(number), "seiten": str(count),
             "datum": time.strftime("%d.%m.%Y"), "datei": Path(self.copy.state.source).stem,
         }  # fmt: skip
+
+    def recognise(self, pages: list[list]) -> None:
+        """Store recognised text: ``[[page, words], ...]``; no words remove what is there."""
+        self._checked([n for n, _ in pages])
+        pages = [(n, w) for n, w in pages if w or text_layer.own_words(self.doc, n)]
+        if not pages:
+            raise PdfError("nothing", "In diesem Dokument ist kein erkannter Text.")
+
+        def apply(doc):
+            for n, words in pages:
+                text_layer.put(doc, n, words)
+
+        any_words = any(words for _, words in pages)
+        self._change("Text erkennen" if any_words else "Erkannten Text entfernen", apply,
+                     [n for n, _ in pages])  # fmt: skip
 
     # ------------------------------------------------------------ page content
     def edit(self, page: int, action: str, args: dict) -> dict:

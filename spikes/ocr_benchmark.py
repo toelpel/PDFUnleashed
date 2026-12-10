@@ -7,6 +7,7 @@ the result says nothing certain about real scans. Run: ``uv run python spikes/oc
 from __future__ import annotations
 
 import ctypes
+import difflib
 import io
 import json
 import random
@@ -31,6 +32,7 @@ sys.addaudithook(_audit)
 import pymupdf  # noqa: E402
 from PIL import Image, ImageFilter  # noqa: E402
 
+from pdfunleashed.domain.ocr import level  # noqa: E402
 from pdfunleashed.infrastructure.ocr.provider import RapidOcrProvider  # noqa: E402
 
 TEXTS = {
@@ -57,6 +59,8 @@ QUALITY = {
     "klein_7pt_300dpi": (300, 7, 0.0, 0.0, 0, 92, 1.0),
     "scan_200dpi": (200, 11, 0.8, 0.6, 12, 60, 0.85),
     "schlecht_150dpi": (150, 11, 2.0, 0.9, 22, 35, 0.6),
+    "schief_200dpi": (200, 10, 5.0, 0.6, 12, 60, 0.85),
+    "sehr_blass_150dpi": (150, 10, 0.5, 0.9, 14, 50, 0.3),
 }
 FONTS = ["figo", "helv", "tiro", "cour"]
 
@@ -131,10 +135,7 @@ def main() -> int:
                 font = FONTS[(n + n // 4) % 4]  # decouple font from quality class
                 pages.append((lang, q, font, text, make_page(text, font, q, n)))
                 n += 1
-    configs = {"v6_small": {}, "v6_small_max2000": {"max_side": 2000}}
-    latin = ROOT / "models" / "latin_PP-OCRv5_rec_mobile.onnx"
-    if latin.is_file():
-        configs["v5_latin_rec"] = {"rec_model": latin}
+    configs = {"v6_small": {}}
     report = {"pages": len(pages), "synthetic": True, "engines": {}}
     for name, kw in configs.items():
         ocr = RapidOcrProvider(**kw)
@@ -144,12 +145,19 @@ def main() -> int:
             t = time.perf_counter()
             tokens = ocr.recognize(np.asarray(im)[:, :, ::-1])
             dt = time.perf_counter() - t
-            ref, hyp = " ".join(text.split()), " ".join(" ".join(x.text for x in tokens).split())
+            ref, hyp = " ".join(text.split()), " ".join(tokens.text.split())
             nums = [w for w in ref.split() if any(c.isdigit() for c in w)]
             hyp_words = hyp.split()
             missed = [w for w in nums if w not in hyp_words]
+            spans = difflib.SequenceMatcher(None, ref.split(), hyp_words, autojunk=False)
+            right = {
+                b + k for _, b, size in spans.get_matching_blocks() for k in range(size)
+            }  # fmt: skip
             rows.append(
                 {
+                    "scored": [
+                        (w["t"], w["c"], i in right, level(w)) for i, w in enumerate(tokens.words)
+                    ],
                     "lang": lang,
                     "quality": q,
                     "font": font,
@@ -180,6 +188,17 @@ def main() -> int:
         print(f"\n== {name} ({ocr.model})")
         for k, v in summary.items():
             print(f"  {k:18} {v}")
+        scored = [x for r in rows for x in r["scored"]]
+        wrong = [x for x in scored if not x[2]]
+        print(f"  Wörter {len(scored)}, falsch {len(wrong)}")
+        for limit in (0.5, 0.7, 0.8, 0.9, 0.95, 0.98, 0.99, 0.995):
+            low = [x for x in scored if x[1] < limit]
+            caught = sum(not x[2] for x in low)
+            print(f"  Wert < {limit:5}: {len(low):4} gemeldet, davon falsch {caught}")
+        flagged = [x for x in scored if x[3] != "good"]
+        print(f"  Regeln der App: {len(flagged)} gemeldet, davon falsch "
+              f"{sum(not x[2] for x in flagged)} von {len(wrong)}")  # fmt: skip
+        print("  übersehen:", [x[:2] for x in wrong if x[3] == "good"])
         for r in rows:
             if r["numbers_wrong"]:
                 print(

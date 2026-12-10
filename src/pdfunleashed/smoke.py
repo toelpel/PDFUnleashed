@@ -110,8 +110,11 @@ def _run_checks(out: Path, checks: dict, info: dict) -> None:
     from pdfunleashed.infrastructure.ocr.provider import RapidOcrProvider
 
     t = time.perf_counter()
-    image = pymupdf.open(pdf)[0].get_pixmap(dpi=200).tobytes("png")
-    text = " ".join(tok.text for tok in RapidOcrProvider().recognize(image))
+    import numpy as np
+
+    pix = pymupdf.open(pdf)[0].get_pixmap(dpi=200)
+    image = np.frombuffer(pix.samples, np.uint8).reshape(pix.h, pix.w, 3)[:, :, ::-1]
+    text = " ".join(RapidOcrProvider().recognize(image.copy()).text.split())
     info["ocr_s"], info["ocr_text"] = round(time.perf_counter() - t, 2), text
     checks["ocr_offline"] = "Smoke Test 2025" in text and "Zürich" in text
     window.close()

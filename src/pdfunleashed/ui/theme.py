@@ -65,6 +65,9 @@ DARK = Tokens(
 
 # Search hits sit on the white page in both themes.
 GUIDE = "#E5198A"  # alignment guides while moving things
+# Recognised words: background and underline, on white paper in both themes.
+OCR = {"good": ("#E3F5E9", "#167A42"), "unsure": ("#FFEBC2", "#9B5800"),
+       "doubtful": ("#FFD6D1", "#B42318")}  # fmt: skip
 HIT, HIT_CURRENT = "#FFEFA8", "#FFC466"
 
 SPACE_XS, SPACE_S, SPACE_M, SPACE_L, SPACE_XL, SPACE_XXL = 4, 8, 12, 16, 24, 32
@@ -236,6 +239,13 @@ QFrame#bubble {
     background: $panel; border: 1px solid $border_control; border-radius: 8px;
 }
 QFrame#inkPad { background: #FFFFFF; border: 1px solid $border_control; border-radius: 8px; }
+QLabel#paper { background: #FFFFFF; border: 1px solid $border; border-radius: 4px; }
+QListWidget#doubts { background: $panel; }
+QListWidget#doubts::item { padding: 6px 4px; border-radius: 4px; }
+QListWidget#doubts::item:hover { background: $hover; }
+QListWidget#doubts::item:selected { background: $selection; color: $text; }
+QProgressBar { background: $border; border: none; border-radius: 3px; }
+QProgressBar::chunk { background: $accent; border-radius: 3px; }
 QFrame#boxEditor { background: #FFFFFF; border: 1px dashed $accent; }
 QWidget#sidePanel { background: $panel; }
 QWidget#toolRow { background: $panel; border-bottom: 1px solid $border; }

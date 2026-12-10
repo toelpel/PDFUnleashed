@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 )
 
 from pdfunleashed.infrastructure import setup
+from pdfunleashed.infrastructure.ocr import server as ocr_server
 from pdfunleashed.infrastructure.storage.sessions import Orphan, SessionStore
 from pdfunleashed.infrastructure.storage.settings import Settings
 from pdfunleashed.infrastructure.worker.client import WorkerClient
@@ -48,13 +49,13 @@ EDIT_TOOLS = ("edit", "add_text", "add_image", "sign", *SHAPES, "ink")
 _READ_TOOLS = ("select", "hand", "area")
 TAB_TOOLS = {
     "start": _READ_TOOLS, "view": _READ_TOOLS, "pages": _READ_TOOLS,
-    "edit": (*EDIT_TOOLS, "hand"), "comment": (*_READ_TOOLS, "note", "stamp", "ink"),
+    "ocr": _READ_TOOLS, "edit": (*EDIT_TOOLS, "hand"), "comment": (*_READ_TOOLS, "note", "stamp", "ink"),
 }  # fmt: skip
 _PDF_FILTER = "PDF-Dateien (*.pdf)"
 _PAGE_ACTIONS = (
     "rotate_left", "rotate_right", "duplicate", "delete_pages", "paste_pages",
     "insert_blank", "insert_pdf", "insert_images", "insert_pages", "crop", "page_size",
-    "page_text", "page_numbers", "header_footer", "watermark",
+    "page_text", "page_numbers", "header_footer", "watermark", "ocr_remove",
 )  # fmt: skip
 
 
@@ -66,6 +67,7 @@ class MainWindow(QMainWindow):
         self._worker, self._themes = worker, themes
         self.store, self._settings = store, settings
         self._quitting = False
+        self._ocr: WorkerClient | None = None
         self._opening: set[Path] = set()
         self.setWindowTitle(APP_NAME)
         self.setWindowIcon(icon("app"))
@@ -226,6 +228,9 @@ class MainWindow(QMainWindow):
         on_view("watermark", lambda v: self._repeat(v, "watermark"))
         on_view("export", self._export)
         on_view("split", self._split)
+        on_view("ocr_all", lambda v: self._recognise(v, v.model.pages))
+        on_view("ocr_page", lambda v: self._recognise(v, [v.model.pages[v.page]]))
+        on_view("ocr_remove", self._remove_ocr)
         a["merge"].triggered.connect(lambda: self.merge())
         a["search_command"].triggered.connect(self.ribbon.focus_search)
         self.ribbon.tab_changed.connect(self._ribbon_changed)
@@ -280,7 +285,7 @@ class MainWindow(QMainWindow):
             fn(view)
 
     def _with_canvas(self, fn) -> None:
-        self._with_view(lambda v: fn(v.canvas))
+        self._with_view(lambda v: fn(v.review.canvas if v.reviewing else v.canvas))
 
     # ------------------------------------------------------------ open
     def current_view(self) -> DocumentView | None:
@@ -317,7 +322,7 @@ class MainWindow(QMainWindow):
                 self.store.discard(o.folder)
 
     def _new_view(self, path: Path, folder: Path) -> DocumentView:
-        view = DocumentView(self._worker, self.actions_, path, folder, self)
+        view = DocumentView(self._worker, self.actions_, path, folder, self._recogniser, self)
         view.hide()
         return view
 
@@ -332,6 +337,8 @@ class MainWindow(QMainWindow):
                 self._settings.add_recent(view.path)
                 self._refresh_recent()
             view.apply(result)
+            if not reload:
+                self._offer_ocr(view)
             if result["repaired"]:
                 text = self.tr("Die Datei war beschädigt und wird repariert angezeigt.")
                 self.message.show_message("warning", f"{view.path.name}: {text}")
@@ -373,6 +380,10 @@ class MainWindow(QMainWindow):
         c = view.canvas
         for signal in (c.zoom_changed, c.page_changed, c.selection_changed, view.changed):
             signal.connect(self._sync)
+        view.review.canvas.zoom_changed.connect(self._sync)
+        view.review.accepted.connect(lambda: self._accept_ocr(view))
+        view.review.discarded.connect(lambda: self._end_review(view))
+        view.review.upright_wanted.connect(lambda page, turn: self._upright(view, page, turn))
         c.render_failed.connect(lambda msg: self.message.show_message("error", msg))
         c.link_clicked.connect(lambda link: self._follow(view, link))
         view.failed.connect(lambda code, msg: self._change_failed(view, code, msg))
@@ -454,6 +465,8 @@ class MainWindow(QMainWindow):
                     return
         self._quitting = True
         self._worker.shutdown()
+        if self._ocr:
+            self._ocr.shutdown()
         self.store.close()
         super().closeEvent(event)
 
@@ -501,7 +514,7 @@ class MainWindow(QMainWindow):
     def _go(self, target: Callable[[int, int], int]) -> None:
         def go(view: DocumentView) -> None:
             chosen = view.grid.selected_pages() if view.organizing else []
-            here = chosen[0] if chosen else view.canvas.current_page
+            here = chosen[0] if chosen else view.page
             self._show_page(view, target(here, view.canvas.page_count))
 
         self._with_view(go)
@@ -511,7 +524,7 @@ class MainWindow(QMainWindow):
         if view.organizing:
             view.grid.select_pages([max(0, min(page, view.canvas.page_count - 1))])
         else:
-            view.canvas.go_to_page(page)
+            view.show_page(page)
 
     def _on_pages(self, view: DocumentView, kind: str, **args) -> None:
         if pages := view.target_pages():
@@ -797,13 +810,92 @@ class MainWindow(QMainWindow):
         place = QStandardPaths.StandardLocation.DocumentsLocation
         return Path(QStandardPaths.writableLocation(place))
 
+    # ------------------------------------------------------------ text recognition
+    def _recogniser(self) -> WorkerClient:
+        """Its own process, started when it is first needed."""
+        if self._ocr is None:
+            self._ocr = WorkerClient(self, target=ocr_server.run)
+        return self._ocr
+
+    def _offer_ocr(self, view: DocumentView) -> None:
+        def answer(found: dict, _payload) -> None:
+            if found["scanned"] and view is self.current_view() and not self.message.isVisible():
+                self.message.show_message(
+                    "info",
+                    self.tr("Das ist ein Scan. Soll der Text durchsuchbar und kopierbar werden?"),
+                    (self.tr("Text erkennen"), lambda: self._recognise(view, view.model.pages)),
+                )
+
+        if not view.state["blocked"]:
+            args, group = {"session": view.session}, f"outline:{view.session}"
+            self._worker.request("looks_scanned", args, answer, priority=9, group=group)
+
+    def _recognise(self, view: DocumentView, pages: list[dict]) -> None:
+        if view.state["blocked"]:
+            self.message.show_message("error", view.state["blocked"])
+            return
+        self.message.hide()
+        view.recognition.start(pages)
+        self.ribbon.set_tab("ocr")
+        view.set_reviewing(True)
+
+    def _accept_ocr(self, view: DocumentView) -> None:
+        pages = view.recognition.found(view.model.pages)
+        if not pages or view.busy:
+            return
+
+        def done(_result: dict) -> None:
+            self._end_review(view)
+            self.message.show_message(
+                "success", self.tr("Der Text lässt sich jetzt suchen, markieren und kopieren.")
+            )
+
+        view.change("ocr", pages=pages, then=done)
+
+    def _end_review(self, view: DocumentView) -> None:
+        view.recognition.clear()
+        view.set_reviewing(False)
+        view.canvas.setFocus()
+
+    def _upright(self, view: DocumentView, page: int, turn: int) -> None:
+        def done(_result: dict) -> None:
+            view.recognition.start([view.model.pages[page]])
+
+        view.change("rotate", pages=[page], degrees=turn, then=done)
+
+    def _remove_ocr(self, view: DocumentView) -> None:
+        view.change("ocr", pages=[[n, []] for n in range(len(view.model.pages))])
+
     # ------------------------------------------------------------ marked area
     def _copy_area_text(self, view: DocumentView) -> None:
         text = view.canvas.text_in(*view.layer.area)
         if text:
             QGuiApplication.clipboard().setText(text)
-        else:
-            self.message.show_message("info", self.tr("In diesem Bereich ist kein Text."))
+            return
+        n, box = view.layer.area  # a picture: read it
+
+        def seen(info: dict, data) -> None:
+            size = {k: info[k] for k in ("w", "h", "stride")}
+            self._recogniser().request(
+                "recognise", size, read, self._job_failed, timeout_ms=180_000, payload=data
+            )
+
+        def read(found: dict, _payload) -> None:
+            lines: dict[int, list[str]] = {}
+            for word in found["words"]:
+                lines.setdefault(word["l"], []).append(word["t"])
+            if lines:
+                text = "\n".join(" ".join(words) for words in lines.values())
+                QGuiApplication.clipboard().setText(text)
+                self.message.show_message(
+                    "success", self.tr("Text erkannt und kopiert. Bitte auf Fehler prüfen.")
+                )
+            else:
+                self.message.show_message("info", self.tr("In diesem Bereich ist kein Text."))
+
+        self.message.show_message("info", self.tr("Der Text wird erkannt …"))
+        args = {"session": view.session, "page": n, "clip": list(box)}
+        self._worker.request("ocr_image", args, seen, self._job_failed)
 
     def _area_image(self, view: DocumentView, use: Callable[[QImage], None]) -> None:
         n, box = view.layer.area
@@ -946,6 +1038,7 @@ class MainWindow(QMainWindow):
         self.stack.setCurrentWidget(view or self.empty)
         if view:
             view.set_organizing(self.ribbon.tab == "pages")
+            view.set_reviewing(self.ribbon.tab == "ocr" and view.recognition.active)
         self._sync()
 
     # ------------------------------------------------------------ worker
@@ -1029,6 +1122,7 @@ class MainWindow(QMainWindow):
             self._set_tool("edit" if tab == "edit" else "select")
         if view := self.current_view():
             view.set_organizing(tab == "pages")
+            view.set_reviewing(tab == "ocr" and view.recognition.active)
             (view.grid if tab == "pages" else view.canvas).setFocus()
         self._sync()
 
@@ -1136,9 +1230,9 @@ class MainWindow(QMainWindow):
         mark = "• " if state["dirty"] else ""
         self.setWindowTitle(f"{mark}{view.path.name} – {APP_NAME}")
         self.status.setEnabled(True)
-        here = min(pages[0] if organizing and pages else c.current_page, count - 1)
+        here = min(pages[0] if organizing and pages else view.page, count - 1)
         self.status.set_page(here, count)
-        self.status.set_zoom(c.zoom)
+        self.status.set_zoom(view.review.canvas.zoom if view.reviewing else c.zoom)
         self.status.set_zoom_enabled(not organizing)
         saved = self.tr("Nicht gespeichert") if state["dirty"] else self.tr("Gespeichert")
         self.status.set_state(view.busy or saved)
@@ -1177,6 +1271,8 @@ class MainWindow(QMainWindow):
             a[name].setEnabled(objects and "picture" not in kinds and editable)
         a["crop_image"].setEnabled(a["delete_object"].isEnabled())
         a["crop_image"].setChecked(layer.cropping)
+        for name in ("ocr_all", "ocr_page"):
+            a[name].setEnabled(editable and not view.recognition.running)
         a["print"].setEnabled(ready and state["printable"])
         for name in ("export", "split"):
             a[name].setEnabled(ready)

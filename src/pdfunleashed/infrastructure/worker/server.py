@@ -29,6 +29,8 @@ def run(conn: Connection) -> None:
                     engine.close(**args)
                 case "render":
                     reply["result"], payload = engine.render(**args)
+                case "ocr_image":
+                    reply["result"], payload = engine.ocr_image(**args)
                 case "preview":
                     reply["result"], payload = engine.preview(**args)
                 case "text":
@@ -36,6 +38,7 @@ def run(conn: Connection) -> None:
                 case (
                     "contents" | "inspect" | "save" | "change" | "outline" | "search"
                     | "extract" | "create" | "merge" | "export_image" | "export_text" | "margins"
+                    | "looks_scanned"
                 ):  # fmt: skip
                     reply["result"] = getattr(engine, op)(**args)
                 case _:

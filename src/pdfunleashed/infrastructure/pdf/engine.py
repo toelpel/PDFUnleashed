@@ -9,11 +9,12 @@ import pymupdf
 from pdfunleashed.domain.search import find
 from pdfunleashed.domain.text_selection import PageText
 
-from . import annotations, export, page_edit, page_layout
+from . import annotations, export, page_edit, page_layout, text_layer
 from .document import PdfDocument, open_pdf
 from .errors import PdfError
 
 MAX_RENDER_PIXELS = 40_000_000
+OCR_DPI, MAX_OCR_PIXELS = 300, 36_000_000
 
 
 class PdfEngine:
@@ -78,6 +79,8 @@ class PdfEngine:
                 doc.resize(**args)
             case "repeat":
                 doc.repeat(**args)
+            case "ocr":
+                doc.recognise(**args)
             case "undo":
                 doc.undo()
             case "redo":
@@ -115,6 +118,34 @@ class PdfEngine:
     def margins(self, session: str, page: int) -> dict:
         """White border around what is on a page."""
         return {"margins": page_layout.content_margins(self._page(session, page))}
+
+    # ------------------------------------------------------------ text recognition
+    def looks_scanned(self, session: str) -> dict:
+        """Whether the first pages are pictures of text."""
+        doc = self._doc(session).doc
+        pages = range(min(3, doc.page_count))
+        return {"scanned": all(text_layer.kind(doc, n)[0] == "scan" for n in pages)}
+
+    def ocr_image(
+        self, session: str, page: int | None = None, id: str = "", clip: list[float] | None = None
+    ) -> tuple[dict, bytes]:
+        """A page as the recogniser wants it. No picture if there is nothing to recognise."""
+        if page is None:  # it may have moved since it was asked for
+            xref = int(id.split(".")[0])
+            doc = self._doc(session).doc
+            page = next((n for n in range(doc.page_count) if doc.page_xref(n) == xref), -1)
+        shown = self._page(session, page)
+        kind, native = text_layer.kind(shown.parent, page)
+        info = {"kind": kind, "native": native}
+        if clip is None and kind in ("text", "blank"):
+            return info, b""
+        area = pymupdf.Rect(clip) if clip else pymupdf.Rect(0, 0, *shown.rect.br)
+        scale = min(OCR_DPI / 72, (MAX_OCR_PIXELS / max(1.0, abs(area))) ** 0.5)
+        pix = shown.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False, annots=False,
+                               clip=area if clip else None)  # fmt: skip
+        info |= {"w": pix.width, "h": pix.height, "stride": pix.stride,
+                 "sx": area.width / pix.width, "sy": area.height / pix.height}  # fmt: skip
+        return info, pix.samples
 
     # ------------------------------------------------------------ reading
     def _doc(self, session: str) -> PdfDocument:

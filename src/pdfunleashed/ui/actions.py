@@ -96,6 +96,9 @@ SPECS: dict[str, Spec] = {
     "watermark": Spec("Wasserzeichen …", "droplets"),
     "export": Spec("Exportieren …", "file-output", ("Ctrl+E",), short="Exportieren"),
     "split": Spec("Dokument aufteilen …", "split", short="Aufteilen"),
+    "ocr_all": Spec("Text erkennen", "scan-search", ("Ctrl+Shift+T",)),
+    "ocr_page": Spec("Text dieser Seite erkennen", "scan-text", short="Nur diese Seite"),
+    "ocr_remove": Spec("Erkannten Text entfernen", "eraser", short="Text entfernen"),
     "theme": Spec("Hell/Dunkel umschalten", "sun-moon", ("Ctrl+Shift+D",), needs_document=False,
                   short="Hell/Dunkel"),
 }  # fmt: skip

@@ -29,7 +29,7 @@ from .icons import icon
 TABS: dict[str, tuple[str, tuple[tuple[str, ...], ...]]] = {
     "start": ("&Start", (
         ("open", "save", "print"), ("select", "hand", "area"), ("fit_page", "fit_width"),
-        ("find",), ("sidebar",),
+        ("find", "ocr_all"), ("sidebar",),
     )),
     "edit": ("&Bearbeiten", (
         ("edit_tool",), ("add_text", "add_image", "sign"),
@@ -43,6 +43,7 @@ TABS: dict[str, tuple[str, tuple[tuple[str, ...], ...]]] = {
         ("insert_pages", "page_text"), ("crop", "page_size"),
         ("export", "split", "merge"),
     )),
+    "ocr": ("&OCR", (("ocr_all", "ocr_page"), ("area",), ("ocr_remove",))),
     "view": ("&Ansicht", (
         ("zoom_in", "zoom_out", "zoom_100"), ("fit_page", "fit_width"),
         ("continuous", "sidebar"), ("fullscreen", "theme"),

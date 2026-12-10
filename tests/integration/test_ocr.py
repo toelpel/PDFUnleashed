@@ -1,16 +1,41 @@
+import io
+
+import numpy as np
 import pymupdf
 import pypdfium2 as pdfium
 import pytest
 
 pytest.importorskip("rapidocr")
 from pdfunleashed.infrastructure.ocr import provider as p
-from pdfunleashed.infrastructure.ocr.provider import OcrToken, RapidOcrProvider, verified_models
-from pdfunleashed.infrastructure.ocr.text_layer import add_text_layer
+from pdfunleashed.infrastructure.ocr.provider import RapidOcrProvider, verified_models
+from pdfunleashed.infrastructure.pdf.engine import PdfEngine
+from pdfunleashed.infrastructure.pdf.page_edit import describe
 
 
 @pytest.fixture(scope="module")
 def ocr():
     return RapidOcrProvider()
+
+
+@pytest.fixture
+def engine():
+    engine = PdfEngine()
+    yield engine
+    for session in list(engine._docs):
+        engine.close(session)
+
+
+def picture(info, data):
+    rgb = np.frombuffer(data, np.uint8).reshape(info["h"], info["w"], 3)
+    return np.ascontiguousarray(rgb[:, :, ::-1])
+
+
+def recognise(engine, ocr, session="a", page=0):
+    info, data = engine.ocr_image(session, page)
+    found = ocr.recognize(picture(info, data))
+    for word in found.words:
+        word["q"] = [[x * info["sx"], y * info["sy"]] for x, y in word["q"]]
+    return found.words
 
 
 def test_models_match_the_pinned_hashes():
@@ -25,52 +50,101 @@ def test_tampered_model_is_refused(monkeypatch):
         verified_models()
 
 
-def ocr_page(doc, ocr, dpi=200):
-    page = doc[0]
-    pix = page.get_pixmap(dpi=dpi)
-    tokens = ocr.recognize(pix.tobytes("png"))
-    add_text_layer(page, tokens, (pix.width, pix.height))
-    return tokens
-
-
 @pytest.mark.parametrize("rotation", [0, 90, 180, 270])
-def test_layer_is_searchable_in_two_engines_and_invisible(fixtures, ocr, tmp_path, rotation):
-    doc = pymupdf.open(fixtures / "scan_page.pdf")
-    doc[0].set_rotation(rotation)
-    scan = doc[0].get_images()[0][0]
-    raw_before = doc.xref_stream_raw(scan)
-    pixels_before = doc[0].get_pixmap(dpi=100).samples
-    page = doc[0]
-    # Recognise upright, then map through the page rotation as the app would.
-    page.set_rotation(0)
-    pix = page.get_pixmap(dpi=200)
-    tokens = ocr.recognize(pix.tobytes("png"))
-    add_text_layer(page, tokens, (pix.width, pix.height))
-    page.set_rotation(rotation)
+def test_layer_is_searchable_in_two_engines_and_invisible(
+    fixtures, engine, ocr, tmp_path, rotation
+):
+    """The scan is stored turned, /Rotate shows it upright: as many scanners do it."""
+    src = pymupdf.open(fixtures / "scan_page.pdf")
+    picture_ = src[0].get_pixmap(dpi=200).pil_image().rotate(rotation, expand=True)
+    buffer = io.BytesIO()
+    picture_.save(buffer, "PNG")
+    src = pymupdf.open()
+    turned = src.new_page(width=picture_.width * 0.36, height=picture_.height * 0.36)
+    turned.insert_image(turned.rect, stream=buffer.getvalue())
+    turned.set_rotation(rotation)
+    scan = turned.get_images()[0][0]
+    path = tmp_path / "scan.pdf"
+    src.save(path)
+    before, raw = src[0].get_pixmap(dpi=100).samples, src.xref_stream_raw(scan)
+    engine.open("a", str(path), str(tmp_path / "w"))
+    words = recognise(engine, ocr)
+    engine.change("a", "ocr", pages=[[0, words]])
     out = tmp_path / "ocr.pdf"
-    doc.save(out, garbage=3, deflate=True)
+    engine.save("a", str(out))
 
     again = pymupdf.open(out)
-    assert again[0].get_pixmap(dpi=100).samples == pixels_before
-    assert again.xref_stream_raw(again[0].get_images()[0][0]) == raw_before
-    hits = again[0].search_for("Klimaschutz")
-    assert hits
-    pdfium_text = pdfium.PdfDocument(out)[0].get_textpage().get_text_range()
-    assert "Klimaschutz" in pdfium_text
+    assert again[0].get_pixmap(dpi=100).samples == before
+    assert again.xref_stream_raw(again[0].get_images()[0][0]) == raw
+    assert again[0].search_for("Klimaschutz") and again[0].search_for("Gescannter Brief")
+    shown = pdfium.PdfDocument(out)[0].get_textpage().get_text_range()
+    assert "Klimaschutz" in shown and "Gescannter Brief" in shown
 
 
-def test_word_position_matches_the_scan(fixtures, ocr, tmp_path):
-    doc = pymupdf.open(fixtures / "scan_page.pdf")
-    tokens = ocr_page(doc, ocr)
-    tok = next(t for t in tokens if "Gescannter" in t.text)
-    rect = pymupdf.Rect(*(v * 72 / 200 for v in (*tok.polygon[0], *tok.polygon[2])))
-    found = doc[0].search_for("Gescannter Brief")[0]
-    inter = pymupdf.Rect(found) & rect
-    assert abs(inter) / abs(found) > 0.75
+def test_word_position_matches_the_scan(fixtures, engine, ocr, tmp_path):
+    engine.open("a", str(fixtures / "scan_page.pdf"), str(tmp_path / "w"))
+    words = recognise(engine, ocr)
+    engine.change("a", "ocr", pages=[[0, words]])
+    word = next(w for w in words if "Gescannter" in w["t"])
+    rect = pymupdf.Rect(*word["q"][0], *word["q"][2])
+    found = engine._doc("a").doc[0].search_for("Gescannter")[0]
+    assert abs(pymupdf.Rect(found) & rect) / abs(found) > 0.75
 
 
-def test_existing_text_is_never_duplicated(fixtures):
-    page = pymupdf.open(fixtures / "base14_text.pdf")[0]
-    tok = OcrToken("x", ((0, 0), (9, 0), (9, 9), (0, 9)), 1.0, 0, "m")
-    with pytest.raises(ValueError, match="doppelte"):
-        add_text_layer(page, [tok], (100, 100))
+def test_undo_and_repeating_never_double_the_text(fixtures, engine, ocr, tmp_path):
+    engine.open("a", str(fixtures / "scan_page.pdf"), str(tmp_path / "w"))
+    words = recognise(engine, ocr)
+    doc, seen = engine._doc("a"), []
+    for _ in range(2):  # recognised pages can be recognised again
+        engine.change("a", "ocr", pages=[[0, words]])
+        seen.append(len(doc.doc[0].search_for("Gescannter")))
+    assert seen[0] == seen[1] > 0
+    assert engine.ocr_image("a", 0)[0]["kind"] == "scan"
+    engine.change("a", "ocr", pages=[[0, []]])
+    assert not doc.doc[0].get_text().strip()
+    for _ in range(3):
+        engine.change("a", "undo")
+    assert not doc.doc[0].get_text().strip()
+
+
+def test_recognised_text_is_not_offered_for_editing(fixtures, engine, ocr, tmp_path):
+    engine.open("a", str(fixtures / "scan_page.pdf"), str(tmp_path / "w"))
+    engine.change("a", "ocr", pages=[[0, recognise(engine, ocr)]])
+    shown = describe(engine._doc("a").doc, 0)
+    assert not shown["runs"] and not shown["objects"]
+
+
+def test_a_page_with_real_text_is_left_alone(fixtures, engine, tmp_path):
+    engine.open("a", str(fixtures / "base14_text.pdf"), str(tmp_path / "w"))
+    info, data = engine.ocr_image("a", 0)
+    assert info["kind"] == "text" and not data
+
+
+def test_only_the_picture_on_a_mixed_page_is_missing(fixtures, engine, ocr, tmp_path):
+    from pdfunleashed.domain.ocr import without_native
+
+    scan = pymupdf.open(fixtures / "scan_page.pdf")
+    doc = pymupdf.open()
+    page = doc.new_page(width=595, height=842)
+    page.insert_text((60, 700), "Echter Text unter dem Scan", fontsize=14)
+    page.insert_image(pymupdf.Rect(60, 60, 500, 600), pixmap=scan[0].get_pixmap(dpi=200))
+    path = tmp_path / "mixed.pdf"
+    doc.save(path)
+    engine.open("a", str(path), str(tmp_path / "w"))
+    info, _ = engine.ocr_image("a", 0)
+    assert info["kind"] == "mixed"
+    words = without_native(recognise(engine, ocr), info["native"])
+    engine.change("a", "ocr", pages=[[0, words]])
+    text = engine._doc("a").doc[0].get_text()
+    assert "Klimaschutz" in text and text.count("Echter") == 1
+
+
+@pytest.mark.parametrize("turn", [90, 180, 270])
+def test_a_page_lying_on_its_side_is_recognised(fixtures, ocr, turn):
+    pix = pymupdf.open(fixtures / "scan_page.pdf")[0].get_pixmap(dpi=200)
+    upright = picture({"h": pix.h, "w": pix.w}, pix.samples)
+    found = ocr.recognize(np.ascontiguousarray(np.rot90(upright, turn // 90)))
+    assert found.turn == turn and "Klimaschutz" in found.text
+    word = next(w for w in found.words if w["t"].startswith("Gescannter"))
+    xs = [q[0] for q in word["q"]]
+    assert min(xs) >= 0 and max(xs) <= (pix.h if turn % 180 else pix.w)

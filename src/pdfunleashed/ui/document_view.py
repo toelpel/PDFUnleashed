@@ -24,12 +24,14 @@ from . import dialogs, theme
 from .actions import ActionRegistry
 from .canvas import PageCanvas
 from .components import label
+from .ocr_review import OcrReview
 from .pages import PageList, PageModel
+from .recognition import Recognition
 from .search_bar import SearchBar
 from .style_bar import AreaBubble, SelectionBubble, StyleBar
 
 _session_ids = itertools.count(1)
-CHANGE_TIMEOUT_MS = 120_000
+CHANGE_TIMEOUT_MS = 600_000
 SAVE_TIMEOUT_MS = 600_000
 
 
@@ -131,6 +133,7 @@ class DocumentView(QWidget):
         actions: ActionRegistry,
         path: Path,
         folder: Path,
+        recogniser: Callable[[], WorkerClient],
         parent: QWidget | None = None,
     ):
         super().__init__(parent)
@@ -169,6 +172,11 @@ class DocumentView(QWidget):
         self._stack = QStackedWidget()
         self._stack.addWidget(reader)
         self._stack.addWidget(self.organizer)
+        self.recognition = Recognition(worker, recogniser, self.session)
+        self.recognition.setParent(self)
+        self.recognition.changed.connect(self.changed)
+        self.review = OcrReview(worker, self.session, self.recognition, self.model)
+        self._stack.addWidget(self.review)
         self._splitter = QSplitter(Qt.Orientation.Horizontal)
         self._splitter.setHandleWidth(1)
         self._splitter.addWidget(self.side)
@@ -184,7 +192,9 @@ class DocumentView(QWidget):
 
         self._sidebar = True
         self.canvas.page_changed.connect(self._page_changed)
-        self.thumbs.activated_page.connect(self.canvas.go_to_page)
+        self.thumbs.activated_page.connect(self.show_page)
+        self.review.page_changed.connect(self._page_changed)
+        self.review.page_changed.connect(self.changed)
         self.grid.doubleClicked.connect(lambda i: self._open_from_grid(i.row()))
         self.side.outline.target.connect(self.canvas.go_to_page)
         self.search.closed.connect(self.canvas.setFocus)
@@ -204,9 +214,40 @@ class DocumentView(QWidget):
     def organizing(self) -> bool:
         return self._stack.currentIndex() == 1
 
+    @property
+    def reviewing(self) -> bool:
+        return self._stack.currentIndex() == 2
+
+    @property
+    def page(self) -> int:
+        return self.review.page if self.reviewing else self.canvas.current_page
+
+    def show_page(self, page: int) -> None:
+        if self.reviewing:
+            self.review.show_page(page)
+        else:
+            self.canvas.go_to_page(page)
+
+    def set_reviewing(self, on: bool) -> None:
+        if on == self.reviewing:
+            return
+        if on:
+            self.set_organizing(False)
+            page = self.canvas.current_page
+            self._stack.setCurrentIndex(2)
+            self.review.show_page(page)
+            self.review.refresh()
+        else:
+            page = self.review.page
+            self._stack.setCurrentIndex(0)
+            self.canvas.go_to_page(page)
+        self._show_side()
+        self.changed.emit()
+
     def set_organizing(self, on: bool) -> None:
         if on == self.organizing:
             return
+        self.set_reviewing(False)
         self._stack.setCurrentIndex(1 if on else 0)
         self._show_side()
         if on:
@@ -227,15 +268,20 @@ class DocumentView(QWidget):
         self._sidebar = on
         self._show_side()
 
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._show_side()
+
     def _show_side(self) -> None:
-        self.side.setVisible(self._sidebar and not self.organizing)
+        narrow = self.reviewing and self.width() < 900
+        self.side.setVisible(self._sidebar and not self.organizing and not narrow)
 
     # ------------------------------------------------------------ pages
     def target_pages(self) -> list[int]:
         """The pages that page commands act on."""
         pages = self.grid if self.organizing else self.thumbs
         chosen = pages.selected_pages() if self.organizing or self.side.isVisible() else []
-        return chosen or ([] if self.organizing else [self.canvas.current_page])
+        return chosen or ([] if self.organizing else [self.page])
 
     def insert_position(self) -> int:
         chosen = self.target_pages()
@@ -271,6 +317,9 @@ class DocumentView(QWidget):
             if result.get("select") and not self.organizing:
                 self.canvas.go_to_page(select[0])
             self.thumbs.select_pages([self.canvas.current_page])
+            self.recognition.forget(pages)
+            if self.reviewing:
+                self.review.show_page(self.review.page)
             self.search.restart()
             self._worker.request(
                 "outline",
@@ -292,6 +341,7 @@ class DocumentView(QWidget):
     def release(self) -> None:
         """Cancel everything this view still wants from the worker."""
         self.search.close_search()
+        self.review.release()
         self.canvas.release()
         self.thumbs.release()
         self.grid.release()

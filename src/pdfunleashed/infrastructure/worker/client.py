@@ -7,6 +7,7 @@ the open documents to reload.
 
 from __future__ import annotations
 
+import contextlib
 import heapq
 import itertools
 import multiprocessing as mp
@@ -39,7 +40,13 @@ class _Job:
     failed: ErrorCallback | None = field(compare=False)
     group: object = field(compare=False)
     timeout_ms: int | None = field(compare=False)
+    payload: bytes | memoryview = field(default=b"", compare=False)
     cancelled: bool = field(default=False, compare=False)
+
+
+def _send(conn, data: bytes) -> None:
+    with contextlib.suppress(OSError, ValueError):  # the reader thread reports the disconnect
+        conn.send_bytes(data)
 
 
 class WorkerClient(QObject):
@@ -47,8 +54,10 @@ class WorkerClient(QObject):
     gave_up = Signal()
     _received = Signal(int, object)  # generation, bytes | None on disconnect
 
-    def __init__(self, parent: QObject | None = None, timeout_ms: int = TIMEOUT_MS):
+    def __init__(self, parent: QObject | None = None, timeout_ms: int = TIMEOUT_MS,
+                 target: Callable = server.run):  # fmt: skip
         super().__init__(parent)
+        self._target = target
         self._queue: list[_Job] = []
         self._seq = itertools.count(1)
         self._current: _Job | None = None
@@ -65,8 +74,8 @@ class WorkerClient(QObject):
     # -------------------------------------------------------------- API
     def request(self, op: str, args: dict, done: Callback, failed: ErrorCallback | None = None,
                 *, priority: int = 5, group: object = None,
-                timeout_ms: int | None = None) -> None:  # fmt: skip
-        job = _Job(priority, next(self._seq), op, args, done, failed, group, timeout_ms)
+                timeout_ms: int | None = None, payload: bytes | memoryview = b"") -> None:  # fmt: skip
+        job = _Job(priority, next(self._seq), op, args, done, failed, group, timeout_ms, payload)
         heapq.heappush(self._queue, job)
         self._pump()
 
@@ -96,7 +105,7 @@ class WorkerClient(QObject):
         self._generation += 1
         ctx = mp.get_context("spawn")
         self._conn, child = ctx.Pipe()
-        self._process = ctx.Process(target=server.run, args=(child,), daemon=True)
+        self._process = ctx.Process(target=self._target, args=(child,), daemon=True)
         self._process.start()
         child.close()
         threading.Thread(
@@ -125,7 +134,12 @@ class WorkerClient(QObject):
             return
         job = self._current = heapq.heappop(self._queue)
         try:
-            self._conn.send_bytes(encode({"id": job.seq, "op": job.op, "args": job.args}))
+            header = {"id": job.seq, "op": job.op, "args": job.args}
+            if job.payload:  # large: sending blocks until the other side reads
+                data, conn = encode(header, job.payload), self._conn
+                threading.Thread(target=_send, args=(conn, data), daemon=True).start()
+            else:
+                self._conn.send_bytes(encode(header))
         except OSError:
             return  # the reader thread reports the disconnect
         self._watchdog.start(job.timeout_ms or self._timeout_ms)
