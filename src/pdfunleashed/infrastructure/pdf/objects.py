@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 
 import pymupdf
 
-from pdfstudio.domain.geometry import Matrix
+from pdfunleashed.domain.geometry import Matrix
 
 from . import fonts
 from .errors import PdfError

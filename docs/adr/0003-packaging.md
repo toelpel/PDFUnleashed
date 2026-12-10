@@ -7,7 +7,7 @@ Ship a portable folder: python.org's embeddable Python, whose `python.exe` is si
 Software Foundation, plus our locked packages. `scripts/build.ps1` builds it. PyInstaller is removed.
 
 ## Why
-Microsoft Defender blocked the fresh PyInstaller `PDFStudio.exe` as `Trojan:Win32/Bearfoos.A!ml`.
+Microsoft Defender blocked the fresh PyInstaller `PDFUnleashed.exe` as `Trojan:Win32/Bearfoos.A!ml`.
 A false positive is likely but not proven. No exclusion was added and nothing was altered to
 get past it. The executable no longer exists; it was presumably quarantined.
 
@@ -20,7 +20,7 @@ get past it. The executable no longer exists; it was presumably quarantined.
 | Size | 355 MB folder, 147 MB ZIP |
 
 ## Consequences
-- Start with `PDF Studio.cmd`; a console window may flash briefly. Task Manager shows Python.
+- Start with `PDF Unleashed.cmd`; a console window may flash briefly. Task Manager shows Python.
 - Python is 3.14.10, the same version as in development. It must stay on a release line for which
   python.org still publishes Windows binaries; 3.13 no longer gets any.
 - The archive's SHA256 is pinned and the signature is checked on every build.

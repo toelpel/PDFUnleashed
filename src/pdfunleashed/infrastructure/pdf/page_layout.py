@@ -6,7 +6,7 @@ import math
 
 import pymupdf
 
-from pdfstudio.domain.geometry import Matrix
+from pdfunleashed.domain.geometry import Matrix
 
 from . import fonts, page_edit
 from .errors import PdfError

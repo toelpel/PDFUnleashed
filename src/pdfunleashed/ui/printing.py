@@ -10,7 +10,7 @@ from PySide6.QtGui import QColor, QImage, QPageLayout, QPainter, QPen
 from PySide6.QtPrintSupport import QPrintDialog, QPrinter, QPrinterInfo
 from PySide6.QtWidgets import QCheckBox, QComboBox, QPushButton, QSpinBox, QWidget
 
-from pdfstudio.infrastructure.worker.client import WorkerClient
+from pdfunleashed.infrastructure.worker.client import WorkerClient
 
 from . import theme
 from .dialogs import tr

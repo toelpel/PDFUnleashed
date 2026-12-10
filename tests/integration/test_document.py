@@ -9,12 +9,12 @@ import pypdfium2
 import pytest
 from PIL import Image, ImageOps
 
-from pdfstudio.infrastructure.pdf import document as document_module
-from pdfstudio.infrastructure.pdf.document import PdfDocument
-from pdfstudio.infrastructure.pdf.engine import PdfEngine
-from pdfstudio.infrastructure.pdf.errors import PdfError
-from pdfstudio.infrastructure.storage import working_copy
-from pdfstudio.infrastructure.storage.working_copy import WorkingCopy
+from pdfunleashed.infrastructure.pdf import document as document_module
+from pdfunleashed.infrastructure.pdf.document import PdfDocument
+from pdfunleashed.infrastructure.pdf.engine import PdfEngine
+from pdfunleashed.infrastructure.pdf.errors import PdfError
+from pdfunleashed.infrastructure.storage import working_copy
+from pdfunleashed.infrastructure.storage.working_copy import WorkingCopy
 
 BAD = {"encrypted", "damaged", "not_a_pdf"}
 

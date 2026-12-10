@@ -4,9 +4,9 @@ import pymupdf
 import pytest
 from PIL import Image
 
-from pdfstudio.infrastructure.pdf.document import PdfDocument
-from pdfstudio.infrastructure.pdf.errors import PdfError
-from pdfstudio.infrastructure.pdf.page_edit import describe
+from pdfunleashed.infrastructure.pdf.document import PdfDocument
+from pdfunleashed.infrastructure.pdf.errors import PdfError
+from pdfunleashed.infrastructure.pdf.page_edit import describe
 
 RECT = {"type": "rect", "box": [100, 600, 200, 650], "stroke": "#ff0000", "fill": "#00ff00",
         "width": 2}  # fmt: skip

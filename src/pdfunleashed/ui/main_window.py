@@ -22,10 +22,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from pdfstudio.infrastructure import setup
-from pdfstudio.infrastructure.storage.sessions import Orphan, SessionStore
-from pdfstudio.infrastructure.storage.settings import Settings
-from pdfstudio.infrastructure.worker.client import WorkerClient
+from pdfunleashed.infrastructure import setup
+from pdfunleashed.infrastructure.storage.sessions import Orphan, SessionStore
+from pdfunleashed.infrastructure.storage.settings import Settings
+from pdfunleashed.infrastructure.worker.client import WorkerClient
 
 from . import dialogs, page_dialogs, theme
 from .actions import ActionRegistry
@@ -42,8 +42,8 @@ from .setup_dialogs import Installer, confirm_install
 from .status_bar import StatusBar
 from .theme import ThemeManager, ThemeMode
 
-APP_NAME = "PDF Studio"
-OBJECT_MIME = "application/x-pdfstudio-objects"
+APP_NAME = "PDF Unleashed"
+OBJECT_MIME = "application/x-pdfunleashed-objects"
 EDIT_TOOLS = ("edit", "add_text", "add_image", "sign", *SHAPES, "ink")
 _READ_TOOLS = ("select", "hand", "area")
 TAB_TOOLS = {
@@ -966,7 +966,7 @@ class MainWindow(QMainWindow):
             view.busy = ""
         self.message.show_message(
             "error",
-            self.tr("Die PDF-Verarbeitung startet nicht mehr. Bitte PDF Studio neu öffnen."),
+            self.tr("Die PDF-Verarbeitung startet nicht mehr. Bitte PDF Unleashed neu öffnen."),
         )
 
     # ------------------------------------------------------------ setup
@@ -976,7 +976,7 @@ class MainWindow(QMainWindow):
             self._settings["asked"] = True
             self.message.show_message(
                 "info",
-                self.tr("PDF Studio im Startmenü und unter «Öffnen mit» anzeigen?"),
+                self.tr("PDF Unleashed im Startmenü und unter «Öffnen mit» anzeigen?"),
                 (self.tr("Einrichten …"), self._setup),
             )
 
@@ -991,7 +991,7 @@ class MainWindow(QMainWindow):
                 return
             self.message.show_message(
                 "success",
-                self.tr("Eingerichtet. Sie finden PDF Studio jetzt im Startmenü."),
+                self.tr("Eingerichtet. Sie finden PDF Unleashed jetzt im Startmenü."),
                 (self.tr("Als Standard wählen …"),
                  lambda: QDesktopServices.openUrl(QUrl("ms-settings:defaultapps"))),
             )  # fmt: skip

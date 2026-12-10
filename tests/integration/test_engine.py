@@ -1,8 +1,8 @@
 import pymupdf
 import pytest
 
-from pdfstudio.infrastructure.pdf.engine import PdfEngine as _Engine
-from pdfstudio.infrastructure.pdf.errors import PdfError
+from pdfunleashed.infrastructure.pdf.engine import PdfEngine as _Engine
+from pdfunleashed.infrastructure.pdf.errors import PdfError
 
 
 class PdfEngine(_Engine):

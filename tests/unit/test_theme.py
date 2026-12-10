@@ -1,6 +1,6 @@
 import pytest
 
-from pdfstudio.ui.theme import DARK, LIGHT, contrast, stylesheet
+from pdfunleashed.ui.theme import DARK, LIGHT, contrast, stylesheet
 
 
 @pytest.mark.parametrize("t", [LIGHT, DARK], ids=["light", "dark"])

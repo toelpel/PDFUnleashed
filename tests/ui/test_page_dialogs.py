@@ -10,8 +10,8 @@ from PySide6.QtWidgets import QFileDialog
 from test_editing import data, open_copy, settle, win  # noqa: F401
 from test_page_editing import drag, middle, page, ready, run_at  # noqa: F401
 
-from pdfstudio.ui import dialogs, page_dialogs, printing
-from pdfstudio.ui.dialogs import MM
+from pdfunleashed.ui import dialogs, page_dialogs, printing
+from pdfunleashed.ui.dialogs import MM
 
 
 @pytest.fixture
@@ -378,7 +378,7 @@ def test_crop_an_image(qtbot, win, page, tmp_path, monkeypatch):  # noqa: F811
                                       "box": [100, 500, 300, 600]}]})  # fmt: skip
     ready(qtbot, win)
     obj = page.layer.contents(0)["objects"][0]
-    from pdfstudio.ui.edit_layer import Ref
+    from pdfunleashed.ui.edit_layer import Ref
 
     page.layer.select([Ref(0, "object", obj["id"])])
     assert page.style_bar.buttons["crop_image"].isVisible()

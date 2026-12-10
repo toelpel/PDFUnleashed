@@ -79,7 +79,7 @@ class HomePage(QWidget):
 
         head = QVBoxLayout()
         head.setSpacing(2)
-        head.addWidget(label(self.tr("Willkommen bei PDF Studio"), "title"))
+        head.addWidget(label(self.tr("Willkommen bei PDF Unleashed"), "title"))
         hint = label(self.tr("Öffnen, bearbeiten, ordnen. Alles bleibt auf diesem Computer."),
                      "secondary")  # fmt: skip
         hint.setWordWrap(True)

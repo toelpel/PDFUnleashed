@@ -3,7 +3,7 @@
 Status: accepted · 2026-12-10
 
 ## Decision
-Each open PDF gets a private working copy under `%LOCALAPPDATA%\PDFStudio\sessions`. Every change is
+Each open PDF gets a private working copy under `%LOCALAPPDATA%\PDFUnleashed\sessions`. Every change is
 appended to it as an incremental PDF update. Undo cuts the file back to its earlier length, redo
 appends the kept bytes again. `state.json`, replaced atomically, records which length is valid.
 

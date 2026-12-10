@@ -49,7 +49,7 @@ _cache: dict[str, str] = {}
 
 def _source(name: str) -> str:
     if name not in _cache:
-        path = resources.files("pdfstudio") / "resources" / "icons" / f"{name}.svg"
+        path = resources.files("pdfunleashed") / "resources" / "icons" / f"{name}.svg"
         _cache[name] = path.read_text("utf-8")
     return _cache[name]
 

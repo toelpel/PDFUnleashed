@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from pdfstudio.domain import page_range
+from pdfunleashed.domain import page_range
 
 from . import theme
 from .components import label
@@ -219,7 +219,7 @@ RESTORE, DROP, LATER = range(3)
 def ask_recovery(parent: QWidget, names: list[str]) -> int:
     return _choose(
         parent, tr("Wiederherstellung"),
-        tr("PDF Studio wurde unerwartet beendet. Es gibt nicht gespeicherte Änderungen:"),
+        tr("PDF Unleashed wurde unerwartet beendet. Es gibt nicht gespeicherte Änderungen:"),
         "\n".join(names), tr("Wiederherstellen"), tr("Verwerfen"), tr("Später"),
     )  # fmt: skip
 

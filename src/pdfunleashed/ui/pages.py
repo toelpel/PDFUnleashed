@@ -21,12 +21,12 @@ from PySide6.QtCore import (
 from PySide6.QtGui import QColor, QDrag, QImage, QKeySequence, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import QAbstractItemView, QListView, QStyle, QStyledItemDelegate
 
-from pdfstudio.infrastructure.worker.client import WorkerClient
+from pdfunleashed.infrastructure.worker.client import WorkerClient
 
 from . import theme
 from .canvas import TileCache
 
-MIME = "application/x-pdfstudio-pages"
+MIME = "application/x-pdfunleashed-pages"
 CACHE_BYTES = 64 * 2**20
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg"}
 _LABEL = 24

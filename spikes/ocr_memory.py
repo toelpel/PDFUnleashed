@@ -5,7 +5,7 @@ import sys
 import numpy as np
 
 from ocr_benchmark import TEXTS, make_page, peak_rss_mb
-from pdfstudio.infrastructure.ocr.provider import RapidOcrProvider
+from pdfunleashed.infrastructure.ocr.provider import RapidOcrProvider
 
 kw = {"max_side": int(sys.argv[1])} if len(sys.argv) > 1 else {}
 image = np.asarray(make_page(TEXTS["de"][0], "figo", "sauber_300dpi", 0))[:, :, ::-1]

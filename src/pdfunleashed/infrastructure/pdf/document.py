@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pymupdf
 
-from pdfstudio.infrastructure.storage.working_copy import WorkingCopy, unchanged
+from pdfunleashed.infrastructure.storage.working_copy import WorkingCopy, unchanged
 
 from . import page_edit, page_layout
 from .errors import PdfError

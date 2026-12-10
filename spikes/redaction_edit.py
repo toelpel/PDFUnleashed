@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import pymupdf
 
-from pdfstudio.infrastructure.pdf import text_edit as te
+from pdfunleashed.infrastructure.pdf import text_edit as te
 
 
 def replace_text(source: bytes, pno: int, needle: str, replacement: str, occurrence: int = 0):

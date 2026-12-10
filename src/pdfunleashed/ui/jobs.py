@@ -7,7 +7,7 @@ from collections.abc import Callable
 from PySide6.QtCore import QObject, Qt
 from PySide6.QtWidgets import QProgressDialog, QWidget
 
-from pdfstudio.infrastructure.worker.client import WorkerClient
+from pdfunleashed.infrastructure.worker.client import WorkerClient
 
 Job = tuple[str, dict]
 STEP_TIMEOUT_MS = 600_000

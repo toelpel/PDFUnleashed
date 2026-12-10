@@ -7,13 +7,13 @@ from PySide6.QtCore import QMimeData, QPoint, QPointF, Qt, QUrl
 from PySide6.QtGui import QDropEvent, QGuiApplication, QWheelEvent
 from PySide6.QtWidgets import QAbstractButton, QInputDialog
 
-from pdfstudio.infrastructure.storage.sessions import SessionStore
-from pdfstudio.infrastructure.storage.settings import Settings
-from pdfstudio.infrastructure.worker.client import WorkerClient
-from pdfstudio.ui import dialogs, theme
-from pdfstudio.ui.main_window import MainWindow
-from pdfstudio.ui.status_bar import describe_size
-from pdfstudio.ui.theme import ThemeManager, ThemeMode
+from pdfunleashed.infrastructure.storage.sessions import SessionStore
+from pdfunleashed.infrastructure.storage.settings import Settings
+from pdfunleashed.infrastructure.worker.client import WorkerClient
+from pdfunleashed.ui import dialogs, theme
+from pdfunleashed.ui.main_window import MainWindow
+from pdfunleashed.ui.status_bar import describe_size
+from pdfunleashed.ui.theme import ThemeManager, ThemeMode
 
 
 def make_window(qapp, data):
@@ -54,7 +54,7 @@ def open_pdf(qtbot, win, fixtures):
 
 def point(canvas, n, i):
     """Viewport point in the middle of character ``i``."""
-    from pdfstudio.domain.geometry import zoom_to_scale
+    from pdfunleashed.domain.geometry import zoom_to_scale
 
     p = canvas._pages[n]
     x0, y0, x1, y1 = p.to_display.apply_rect(p.text.chars[i].rect)
@@ -251,7 +251,7 @@ def test_every_button_is_accessible(win, open_pdf):
 
 
 def test_shortcuts_are_unique():
-    from pdfstudio.ui.actions import SPECS
+    from pdfunleashed.ui.actions import SPECS
 
     keys = [k for s in SPECS.values() for k in s.shortcuts]
     assert len(keys) == len(set(keys))

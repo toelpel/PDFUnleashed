@@ -1,4 +1,4 @@
-"""Setting PDF Studio up for the current user, from inside the portable folder.
+"""Setting PDF Unleashed up for the current user, from inside the portable folder.
 
 There is no installer program: the only executable is python.org's signed pythonw.exe (ADR-0003).
 Everything lands in the user's own profile and registry hive, so no administrator is needed.
@@ -18,10 +18,10 @@ from ctypes import wintypes
 from dataclasses import dataclass, field
 from pathlib import Path
 
-APP_ID = "PDFStudio.App"
-PROG_ID = "PDFStudio.Document"
-NAME = "PDF Studio"
-MODULE = ("-m", "pdfstudio.app")
+APP_ID = "PDFUnleashed.App"
+PROG_ID = "PDFUnleashed.Document"
+NAME = "PDF Unleashed"
+MODULE = ("-m", "pdfunleashed.app")
 _STARTER = Path("runtime") / "pythonw.exe"
 
 
@@ -51,13 +51,13 @@ class Places:
 
     @property
     def uninstall(self) -> str:
-        return rf"{self.registry}\Microsoft\Windows\CurrentVersion\Uninstall\PDFStudio"
+        return rf"{self.registry}\Microsoft\Windows\CurrentVersion\Uninstall\PDFUnleashed"
 
 
 def portable_root() -> Path | None:
     """The folder of the packaged program, None when running from source."""
     root = Path(sys.executable).resolve().parent.parent
-    ours = (root / _STARTER).is_file() and (root / "app" / "pdfstudio").is_dir()
+    ours = (root / _STARTER).is_file() and (root / "app" / "pdfunleashed").is_dir()
     return root if ours else None
 
 

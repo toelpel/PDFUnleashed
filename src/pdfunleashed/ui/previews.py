@@ -6,7 +6,7 @@ from PySide6.QtCore import QPointF, QRectF, QSizeF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
-from pdfstudio.infrastructure.worker.client import WorkerClient
+from pdfunleashed.infrastructure.worker.client import WorkerClient
 
 from . import theme
 from .components import IconButton, label

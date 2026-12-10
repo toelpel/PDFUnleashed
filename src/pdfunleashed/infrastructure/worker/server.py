@@ -8,8 +8,8 @@ from .protocol import ProtocolError, decode, encode
 
 
 def run(conn: Connection) -> None:
-    from pdfstudio.infrastructure.pdf.engine import PdfEngine
-    from pdfstudio.infrastructure.pdf.errors import PdfError
+    from pdfunleashed.infrastructure.pdf.engine import PdfEngine
+    from pdfunleashed.infrastructure.pdf.errors import PdfError
 
     engine = PdfEngine()
     while True:

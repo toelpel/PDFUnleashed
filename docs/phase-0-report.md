@@ -31,7 +31,7 @@ Test machine: Windows 11 Pro 10.0.26300, i9-13900K, 64 GB, 150 % scaling. It is 
 PRD reference system**, so the timings below do not show that PRD targets are met there.
 
 ## Packaging failure
-Microsoft Defender identified the new `PDFStudio.exe` as `Trojan:Win32/Bearfoos.A!ml` and blocked it.
+Microsoft Defender identified the new `PDFUnleashed.exe` as `Trojan:Win32/Bearfoos.A!ml` and blocked it.
 A false positive is likely (unsigned new PyInstaller program, machine-learning verdict) but not proven.
 Before the cause was known, the program was launched a few times. No exclusion was added and no
 bypass attempted. The blocked executable no longer exists; it was presumably quarantined.
@@ -74,7 +74,7 @@ scripts\bootstrap.ps1
 scripts\test.ps1                                                  # lint, tests, edit gate
 uv run --locked --all-extras python spikes\ocr_benchmark.py
 uv run --locked --all-extras python spikes\viewer_benchmark.py
-uv run --locked --all-extras python -m pdfstudio.app --smoke-test artifacts\smoke_dev
+uv run --locked --all-extras python -m pdfunleashed.app --smoke-test artifacts\smoke_dev
 ```
 For Windows 10 and clean machines, run the bootstrap, test and smoke commands there.
 `scripts\build.ps1` (expected to stop at the Defender block) and `scripts\update-deps.ps1` have **not been run**.

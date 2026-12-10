@@ -16,8 +16,8 @@ from typing import TYPE_CHECKING, NamedTuple
 from PySide6.QtCore import QObject, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QCursor, QImage, QPainter, QPainterPath, QPen, QPixmap
 
-from pdfstudio.domain.geometry import Matrix, zoom_to_scale
-from pdfstudio.infrastructure.worker.client import WorkerClient
+from pdfunleashed.domain.geometry import Matrix, zoom_to_scale
+from pdfunleashed.infrastructure.worker.client import WorkerClient
 
 from . import theme
 from .page_editors import BoxEditor, NoteEditor, RunEditor

@@ -9,8 +9,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parents[2] / "spikes"))
 import edit_gate
-from pdfstudio.infrastructure.pdf import text_edit as te
-from pdfstudio.infrastructure.pdf.content_stream import operations
+from pdfunleashed.infrastructure.pdf import text_edit as te
+from pdfunleashed.infrastructure.pdf.content_stream import operations
 
 KNOWN_REFUSED = {"htmlbox"}  # text inside a form XObject
 

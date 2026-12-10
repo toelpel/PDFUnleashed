@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import multiprocessing
 import os
@@ -11,17 +12,21 @@ from pathlib import Path
 from PySide6.QtCore import QLibraryInfo, QLocale, QTimer, QTranslator
 from PySide6.QtWidgets import QApplication
 
-from pdfstudio.infrastructure.setup import APP_ID
-from pdfstudio.infrastructure.storage.sessions import SessionStore
-from pdfstudio.infrastructure.storage.settings import Settings
-from pdfstudio.infrastructure.worker.client import WorkerClient
-from pdfstudio.ui.main_window import APP_NAME, MainWindow
-from pdfstudio.ui.theme import ThemeManager, ThemeMode
+from pdfunleashed.infrastructure.setup import APP_ID
+from pdfunleashed.infrastructure.storage.sessions import SessionStore
+from pdfunleashed.infrastructure.storage.settings import Settings
+from pdfunleashed.infrastructure.worker.client import WorkerClient
+from pdfunleashed.ui.main_window import APP_NAME, MainWindow
+from pdfunleashed.ui.theme import ThemeManager, ThemeMode
 
 
 def data_folder() -> Path:
     base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
-    return Path(base) / "PDFStudio"
+    folder, former = Path(base) / "PDFUnleashed", Path(base) / "PDFStudio"
+    if former.is_dir() and not folder.exists():  # the program's working title
+        with contextlib.suppress(OSError):
+            former.rename(folder)
+    return folder
 
 
 def create(
@@ -45,13 +50,13 @@ def create(
 def main() -> int:
     multiprocessing.freeze_support()  # must run before anything else in the frozen worker
     if "--smoke-test" in sys.argv:
-        from pdfstudio.smoke import run
+        from pdfunleashed.smoke import run
 
         return run(Path(sys.argv[sys.argv.index("--smoke-test") + 1]))
     # Its own taskbar identity; the portable build runs under Python's otherwise.
     ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
     if "--uninstall" in sys.argv:
-        from pdfstudio.ui.setup_dialogs import uninstall
+        from pdfunleashed.ui.setup_dialogs import uninstall
 
         return uninstall()
     app, window = create(sys.argv, data_folder())

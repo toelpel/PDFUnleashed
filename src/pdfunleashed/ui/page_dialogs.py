@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from pdfstudio.domain import page_range
+from pdfunleashed.domain import page_range
 
 from . import theme
 from .components import IconButton, label

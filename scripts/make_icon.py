@@ -8,7 +8,7 @@ from PySide6.QtGui import QGuiApplication, QImage, QPainter
 from PySide6.QtSvg import QSvgRenderer
 
 SIZES = (16, 24, 32, 48, 64, 256)
-SVG = Path(__file__).parents[1] / "src" / "pdfstudio" / "resources" / "icons" / "app.svg"
+SVG = Path(__file__).parents[1] / "src" / "pdfunleashed" / "resources" / "icons" / "app.svg"
 
 
 def png(renderer: QSvgRenderer, size: int) -> bytes:

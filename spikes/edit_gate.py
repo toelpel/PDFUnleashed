@@ -22,7 +22,7 @@ sys.path.insert(0, str(ROOT / "tests" / "fixtures"))
 import build_fixtures  # noqa: E402
 
 import redaction_edit  # noqa: E402
-from pdfstudio.infrastructure.pdf import text_edit as te  # noqa: E402
+from pdfunleashed.infrastructure.pdf import text_edit as te  # noqa: E402
 
 # fixture, old text, new text, occurrence
 GATE = [

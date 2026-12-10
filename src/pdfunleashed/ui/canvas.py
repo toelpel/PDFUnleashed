@@ -15,9 +15,9 @@ from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, Si
 from PySide6.QtGui import QColor, QGuiApplication, QImage, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QAbstractScrollArea
 
-from pdfstudio.domain.geometry import Matrix, zoom_to_scale
-from pdfstudio.domain.text_selection import PageText
-from pdfstudio.infrastructure.worker.client import WorkerClient
+from pdfunleashed.domain.geometry import Matrix, zoom_to_scale
+from pdfunleashed.domain.text_selection import PageText
+from pdfunleashed.infrastructure.worker.client import WorkerClient
 
 from . import theme
 from .edit_layer import EditLayer

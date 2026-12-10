@@ -1,6 +1,6 @@
 #Requires -Version 5.1
 # Portable folder: python.org's signed embeddable Python + locked wheels + our package.
-# Produces dist\PDFStudio, smoke-tests it, then writes ZIP and SHA256. See docs/adr/0003-packaging.md.
+# Produces dist\PDFUnleashed, smoke-tests it, then writes ZIP and SHA256. See docs/adr/0003-packaging.md.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 Set-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
@@ -16,7 +16,7 @@ if (-not (Test-Path -LiteralPath $archive)) {
     Invoke-WebRequest "https://www.python.org/ftp/python/$PyVersion/python-$PyVersion-embed-amd64.zip" -OutFile $archive -UseBasicParsing
 }
 if ((Get-FileHash -LiteralPath $archive).Hash -ne $PySha256) { throw 'Python-Archiv: SHA256 stimmt nicht.' }
-$root = 'dist\PDFStudio'
+$root = 'dist\PDFUnleashed'
 if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }
 Expand-Archive -LiteralPath $archive -DestinationPath "$root\runtime"
 foreach ($f in 'python.exe', 'pythonw.exe', 'python314.dll') {
@@ -32,7 +32,7 @@ Set-Content -LiteralPath "$root\runtime\python314._pth" -Value 'python314.zip', 
 $req = 'build\portable\requirements.txt'
 uv export --locked --extra ocr --no-dev --no-emit-project --quiet --output-file $req; Assert-Exit 'uv export'
 uv pip install --target "$root\app" --python-version 3.14 --only-binary ':all:' --require-hashes --no-config --quiet -r $req; Assert-Exit 'uv pip install'
-Copy-Item -Recurse src\pdfstudio "$root\app\pdfstudio"
+Copy-Item -Recurse src\pdfunleashed "$root\app\pdfunleashed"
 Get-ChildItem -LiteralPath "$root\app" -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse -Force
 Remove-Item -Recurse -Force -LiteralPath "$root\app\bin" -ErrorAction SilentlyContinue  # unused launchers
 
@@ -51,22 +51,22 @@ Get-ChildItem -LiteralPath "$root\app\cv2" -Filter '*videoio_ffmpeg*' -ErrorActi
 Get-ChildItem -LiteralPath $qt -Filter 'msvcp140*.dll' | Copy-Item -Destination "$root\runtime"
 
 # --- program icon, for shortcuts and "Oeffnen mit"
-uv run --locked python scripts\make_icon.py "$root\PDF Studio.ico"; Assert-Exit 'Programmsymbol'
+uv run --locked python scripts\make_icon.py "$root\PDF Unleashed.ico"; Assert-Exit 'Programmsymbol'
 
 # --- starter, documents
-Set-Content -LiteralPath "$root\PDF Studio.cmd" -Encoding ascii -Value '@start "" "%~dp0runtime\pythonw.exe" -m pdfstudio.app %*'
+Set-Content -LiteralPath "$root\PDF Unleashed.cmd" -Encoding ascii -Value '@start "" "%~dp0runtime\pythonw.exe" -m pdfunleashed.app %*'
 New-Item -ItemType Directory -Force "$root\licenses" | Out-Null
 Copy-Item docs\licenses\*, LICENSE "$root\licenses"
 Copy-Item -LiteralPath "$root\runtime\LICENSE.txt" "$root\licenses\python-LICENSE.txt"
 
 # --- smoke test from a path with spaces and umlauts, without the developer's PATH or Python variables
-$test = Join-Path $env:TEMP "PDF Studio Pr$([char]0xFC)fung $PID"
+$test = Join-Path $env:TEMP "PDF Unleashed Pr$([char]0xFC)fung $PID"
 Copy-Item -Recurse -LiteralPath $root $test
 $out = Join-Path (Get-Location) 'artifacts\smoke_portable'
 $path = $env:PATH
 try {
     $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
-    $p = Start-Process -FilePath "$test\runtime\pythonw.exe" -ArgumentList '-m', 'pdfstudio.app', '--smoke-test', "`"$out`"" -PassThru
+    $p = Start-Process -FilePath "$test\runtime\pythonw.exe" -ArgumentList '-m', 'pdfunleashed.app', '--smoke-test', "`"$out`"" -PassThru
     if (-not $p.WaitForExit(120000)) { $p.Kill(); throw 'Smoke-Test: Zeitlimit erreicht.' }
     if ($p.ExitCode) { throw "Smoke-Test fehlgeschlagen, siehe $out\smoke.json" }
 } finally {
@@ -74,7 +74,7 @@ try {
     Remove-Item -Recurse -Force -LiteralPath $test -ErrorAction SilentlyContinue
 }
 
-$zip = 'dist\PDFStudio-win-x64.zip'
+$zip = 'dist\PDFUnleashed-win-x64.zip'
 Compress-Archive -Path $root -DestinationPath $zip -Force
 (Get-FileHash -LiteralPath $zip).Hash | Set-Content -LiteralPath "$zip.sha256"
 $mb = [math]::Round((Get-ChildItem -LiteralPath $root -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)

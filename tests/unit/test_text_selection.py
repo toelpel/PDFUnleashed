@@ -1,4 +1,4 @@
-from pdfstudio.domain.text_selection import PageText
+from pdfunleashed.domain.text_selection import PageText
 
 
 def line(text, y, x=0):

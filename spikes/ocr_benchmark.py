@@ -31,7 +31,7 @@ sys.addaudithook(_audit)
 import pymupdf  # noqa: E402
 from PIL import Image, ImageFilter  # noqa: E402
 
-from pdfstudio.infrastructure.ocr.provider import RapidOcrProvider  # noqa: E402
+from pdfunleashed.infrastructure.ocr.provider import RapidOcrProvider  # noqa: E402
 
 TEXTS = {
     "de": [

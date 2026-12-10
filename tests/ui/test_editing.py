@@ -9,9 +9,9 @@ from PySide6.QtGui import QDesktopServices, QDragMoveEvent, QDropEvent, QGuiAppl
 from PySide6.QtWidgets import QDialog, QFileDialog
 from test_window import make_window
 
-from pdfstudio.infrastructure.storage.sessions import SessionStore
-from pdfstudio.ui import dialogs
-from pdfstudio.ui.pages import decode_pages, encode_pages
+from pdfunleashed.infrastructure.storage.sessions import SessionStore
+from pdfunleashed.ui import dialogs
+from pdfunleashed.ui.pages import decode_pages, encode_pages
 
 
 @pytest.fixture
@@ -185,7 +185,7 @@ def test_pages_are_copied_between_tabs(qtbot, win, open_copy):
 def test_foreign_drag_data_is_ignored(data):
     from PySide6.QtCore import QMimeData
 
-    from pdfstudio.ui.pages import MIME
+    from pdfunleashed.ui.pages import MIME
 
     mime = QMimeData()
     mime.setData(MIME, data)
@@ -289,7 +289,7 @@ def test_hits_are_scrolled_into_view_on_rotated_pages(qtbot, win, open_copy, nam
     qtbot.waitUntil(lambda: view.canvas._hit is not None, timeout=20000)
     c = view.canvas
     n, i = c._hit
-    from pdfstudio.domain.geometry import zoom_to_scale
+    from pdfunleashed.domain.geometry import zoom_to_scale
 
     x0, y0, x1, y1 = c._pages[n].to_display.apply_rect(c._hits[n][i][0])
     page, s = c._page_rect(n), zoom_to_scale(c.zoom)
@@ -331,7 +331,7 @@ def test_links(qtbot, win, open_copy, monkeypatch):
     monkeypatch.setattr(QDesktopServices, "openUrl", lambda u: opened.append(u.toString()))
     monkeypatch.setattr(dialogs, "confirm_link", lambda _w, u: asked.append(u) or answer[0])
     x0, y0, x1, y1 = c._pages[0].links[0]["r"]
-    from pdfstudio.domain.geometry import zoom_to_scale
+    from pdfunleashed.domain.geometry import zoom_to_scale
 
     r, s = c._page_rect(0), zoom_to_scale(c.zoom)
     pos = QPoint(round(r.x() + (x0 + x1) / 2 * s), round(r.y() + (y0 + y1) / 2 * s))

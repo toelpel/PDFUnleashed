@@ -5,10 +5,10 @@ import shutil
 import pymupdf
 import pytest
 
-from pdfstudio.infrastructure.pdf import export, page_layout
-from pdfstudio.infrastructure.pdf.document import PdfDocument
-from pdfstudio.infrastructure.pdf.errors import PdfError
-from pdfstudio.infrastructure.pdf.page_edit import describe
+from pdfunleashed.infrastructure.pdf import export, page_layout
+from pdfunleashed.infrastructure.pdf.document import PdfDocument
+from pdfunleashed.infrastructure.pdf.errors import PdfError
+from pdfunleashed.infrastructure.pdf.page_edit import describe
 
 LINE = {"place": "bc", "text": "Seite {seite} von {seiten}", "size": 10, "family": "sans",
         "color": "#000000", "opacity": 1.0}  # fmt: skip

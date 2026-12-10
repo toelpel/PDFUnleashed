@@ -5,7 +5,7 @@ from __future__ import annotations
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QToolButton, QWidget
 
-from pdfstudio.infrastructure.worker.client import WorkerClient
+from pdfunleashed.infrastructure.worker.client import WorkerClient
 
 from . import theme
 from .actions import ActionRegistry

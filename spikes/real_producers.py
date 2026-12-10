@@ -8,7 +8,7 @@ import sys
 import pymupdf
 
 import edit_gate as eg
-from pdfstudio.infrastructure.pdf import text_edit as te
+from pdfunleashed.infrastructure.pdf import text_edit as te
 
 EDITS = [
     ("24 Monate", "12 Monate"),

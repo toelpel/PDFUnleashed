@@ -1,9 +1,9 @@
 import pytest
 
-from pdfstudio.domain import page_range
-from pdfstudio.domain.search import find
-from pdfstudio.domain.text_selection import PageText
-from pdfstudio.infrastructure.storage.settings import Settings
+from pdfunleashed.domain import page_range
+from pdfunleashed.domain.search import find
+from pdfunleashed.domain.text_selection import PageText
+from pdfunleashed.infrastructure.storage.settings import Settings
 
 
 def page(*lines):

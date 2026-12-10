@@ -3,9 +3,9 @@ import pypdfium2 as pdfium
 import pytest
 
 pytest.importorskip("rapidocr")
-from pdfstudio.infrastructure.ocr import provider as p
-from pdfstudio.infrastructure.ocr.provider import OcrToken, RapidOcrProvider, verified_models
-from pdfstudio.infrastructure.ocr.text_layer import add_text_layer
+from pdfunleashed.infrastructure.ocr import provider as p
+from pdfunleashed.infrastructure.ocr.provider import OcrToken, RapidOcrProvider, verified_models
+from pdfunleashed.infrastructure.ocr.text_layer import add_text_layer
 
 
 @pytest.fixture(scope="module")

@@ -95,7 +95,7 @@ def add_stamp(page: pymupdf.Page, x: float, y: float, text: str, colour: str) ->
     ))  # fmt: skip
     doc.update_stream(form, art.encode())
     doc.xref_set_key(xref, "AP", f"<</N {form} 0 R>>")
-    doc.xref_set_key(xref, "Name", "/PDFStudio")
+    doc.xref_set_key(xref, "Name", "/PDFUnleashed")
     _place(page, xref, (cx - rw / 2, cy - rh / 2, cx + rw / 2, cy + rh / 2))
     return xref
 

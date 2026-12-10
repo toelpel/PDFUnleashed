@@ -2,7 +2,7 @@ import struct
 
 import pytest
 
-from pdfstudio.infrastructure.worker.protocol import ProtocolError, decode, encode
+from pdfunleashed.infrastructure.worker.protocol import ProtocolError, decode, encode
 
 
 def test_round_trip_with_payload():

@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
-from pdfstudio.domain.geometry import zoom_to_scale
+from pdfunleashed.domain.geometry import zoom_to_scale
 
 from . import theme
 from .components import IconButton

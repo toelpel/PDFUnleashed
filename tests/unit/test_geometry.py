@@ -1,7 +1,7 @@
 import pymupdf
 import pytest
 
-from pdfstudio.domain.geometry import Matrix, zoom_to_scale
+from pdfunleashed.domain.geometry import Matrix, zoom_to_scale
 
 CROPS = [(0, 0, 595, 842), (50, 100, 400, 700), (10, 20, 110, 900)]
 

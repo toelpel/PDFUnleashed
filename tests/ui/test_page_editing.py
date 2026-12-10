@@ -8,8 +8,8 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QFileDialog
 from test_editing import data, open_copy, settle, win  # noqa: F401
 
-from pdfstudio.ui import dialogs
-from pdfstudio.ui.page_editors import BoxEditor, NoteEditor, RunEditor
+from pdfunleashed.ui import dialogs
+from pdfunleashed.ui.page_editors import BoxEditor, NoteEditor, RunEditor
 
 LEFT = Qt.MouseButton.LeftButton
 

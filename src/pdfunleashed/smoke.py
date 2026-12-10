@@ -1,4 +1,4 @@
-"""Self-test of an installed or packaged build: ``PDFStudio.exe --smoke-test OUTDIR``.
+"""Self-test of an installed or packaged build: ``PDFUnleashed.exe --smoke-test OUTDIR``.
 
 Runs the real window, worker and OCR with Python-level network access blocked and writes
 ``smoke.json`` plus a screenshot. Exit code 0 only if every check passes.
@@ -55,7 +55,7 @@ def run(out: Path) -> int:
 
 
 def _run_checks(out: Path, checks: dict, info: dict) -> None:
-    from pdfstudio.app import create
+    from pdfunleashed.app import create
 
     pdf = out / "Übung mit Leerzeichen.pdf"
     _sample(pdf)
@@ -107,7 +107,7 @@ def _run_checks(out: Path, checks: dict, info: dict) -> None:
 
     checks["saved_file_is_right"] = pymupdf.open(pdf).page_count == 2
 
-    from pdfstudio.infrastructure.ocr.provider import RapidOcrProvider
+    from pdfunleashed.infrastructure.ocr.provider import RapidOcrProvider
 
     t = time.perf_counter()
     image = pymupdf.open(pdf)[0].get_pixmap(dpi=200).tobytes("png")

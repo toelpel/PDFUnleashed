@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pymupdf
 
-from pdfstudio.app import create
-from pdfstudio.ui.theme import ThemeMode
+from pdfunleashed.app import create
+from pdfunleashed.ui.theme import ThemeMode
 
 ROOT = Path(__file__).resolve().parent.parent
 

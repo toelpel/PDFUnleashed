@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 import pymupdf
 
-from pdfstudio.domain.geometry import Matrix
+from pdfunleashed.domain.geometry import Matrix
 
 from .content_stream import ContentStreamError, operations, splice
 from .errors import PdfError

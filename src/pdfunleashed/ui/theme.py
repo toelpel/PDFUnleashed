@@ -271,7 +271,7 @@ def stylesheet(t: Tokens) -> str:
     return _QSS.substitute(
         values, font_px=FONT_PX, title_px=FONT_TITLE_PX, heading_px=FONT_HEADING_PX, radius=RADIUS,
         chevron=(
-            resources.files("pdfstudio") / "resources" / "icons"
+            resources.files("pdfunleashed") / "resources" / "icons"
             / f"combo-{'dark' if t is DARK else 'light'}.svg"
         ).as_posix(),
         icon_button=CONTROL_HEIGHT - 2, control_inner=CONTROL_HEIGHT - 2,

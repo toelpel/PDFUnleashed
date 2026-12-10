@@ -1,7 +1,7 @@
 import pytest
 
-from pdfstudio.infrastructure.pdf.content_stream import ContentStreamError, operations, splice
-from pdfstudio.infrastructure.pdf.font_codec import parse_tounicode
+from pdfunleashed.infrastructure.pdf.content_stream import ContentStreamError, operations, splice
+from pdfunleashed.infrastructure.pdf.font_codec import parse_tounicode
 
 
 def strings(data):

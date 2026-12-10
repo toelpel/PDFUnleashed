@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pymupdf
 
-from pdfstudio.domain.search import find
-from pdfstudio.domain.text_selection import PageText
+from pdfunleashed.domain.search import find
+from pdfunleashed.domain.text_selection import PageText
 
 from . import annotations, export, page_edit, page_layout
 from .document import PdfDocument, open_pdf

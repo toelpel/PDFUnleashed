@@ -7,21 +7,21 @@ import winreg
 
 import pytest
 
-from pdfstudio.infrastructure import setup
-from pdfstudio.infrastructure.storage.sessions import SessionStore
+from pdfunleashed.infrastructure import setup
+from pdfunleashed.infrastructure.storage.sessions import SessionStore
 
 
 @pytest.fixture
 def places(tmp_path):
-    key = rf"Software\PDFStudioTest-{uuid.uuid4().hex[:8]}"
-    yield setup.Places(tmp_path / "Programme ü" / "PDF Studio", tmp_path / "Menü", key)
+    key = rf"Software\PDFUnleashedTest-{uuid.uuid4().hex[:8]}"
+    yield setup.Places(tmp_path / "Programme ü" / "PDF Unleashed", tmp_path / "Menü", key)
     setup._delete_tree(key)
 
 
 @pytest.fixture
 def portable(tmp_path):
-    root = tmp_path / "Download" / "PDFStudio"
-    for name in ("runtime/pythonw.exe", "app/pdfstudio/app.py", "PDF Studio.ico"):
+    root = tmp_path / "Download" / "PDFUnleashed"
+    for name in ("runtime/pythonw.exe", "app/pdfunleashed/app.py", "PDF Unleashed.ico"):
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b"neu")
@@ -39,7 +39,7 @@ def test_install_and_uninstall(places, portable):
     assert portable.exists()  # the download stays
     starter = places.target / "runtime" / "pythonw.exe"
     command = read(rf"{places.classes}\{setup.PROG_ID}\shell\open\command")
-    assert command == f'"{starter}" -m pdfstudio.app "%1"'
+    assert command == f'"{starter}" -m pdfunleashed.app "%1"'
     assert read(rf"{places.classes}\.pdf\OpenWithProgids", setup.PROG_ID) == ""
     with pytest.raises(OSError):
         read(rf"{places.classes}\.pdf")  # the default program is not touched
@@ -65,8 +65,8 @@ def test_the_shortcut_works(places, portable):
         capture_output=True, encoding="utf-8", check=True,
     ).stdout.split("\n")  # fmt: skip
     assert out[0].strip() == str(places.target / "runtime" / "pythonw.exe")
-    assert out[1].strip() == "-m pdfstudio.app"
-    assert out[2].strip() == f"{places.target / 'PDF Studio.ico'},0"
+    assert out[1].strip() == "-m pdfunleashed.app"
+    assert out[2].strip() == f"{places.target / 'PDF Unleashed.ico'},0"
     assert out[3].strip() == str(places.target)
     assert setup.APP_ID.encode("utf-16-le") in places.shortcut.read_bytes()
 
@@ -76,7 +76,7 @@ def test_update_replaces_everything(places, portable):
     (places.target / "app" / "alt.py").write_text("alt")
     setup.install(portable, places)
     assert not (places.target / "app" / "alt.py").exists()
-    assert [p.name for p in places.target.parent.iterdir()] == ["PDF Studio"]
+    assert [p.name for p in places.target.parent.iterdir()] == ["PDF Unleashed"]
 
 
 def test_a_running_installation_is_left_alone(places, portable):
@@ -86,7 +86,7 @@ def test_a_running_installation_is_left_alone(places, portable):
     with busy.open("rb"), pytest.raises(OSError):
         setup.install(portable, places)
     assert busy.read_bytes() == b"laeuft"
-    assert [p.name for p in places.target.parent.iterdir()] == ["PDF Studio"]
+    assert [p.name for p in places.target.parent.iterdir()] == ["PDF Unleashed"]
 
 
 def test_running_from_source_is_not_portable():
@@ -96,7 +96,7 @@ def test_running_from_source_is_not_portable():
 def test_only_the_own_folder_is_ever_removed(tmp_path, monkeypatch):
     started = []
     monkeypatch.setattr(subprocess, "Popen", lambda *a, **_k: started.append(a))
-    for name in ("Anderes", "PDF Studio"):
+    for name in ("Anderes", "PDF Unleashed"):
         with contextlib.suppress(FileExistsError):
             (tmp_path / name).mkdir()
         setup.remove_folder_later(setup.Places(tmp_path / name, tmp_path, "Software\\X"))
