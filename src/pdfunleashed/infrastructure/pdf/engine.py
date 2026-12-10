@@ -345,6 +345,7 @@ class PdfEngine:
             "links": self.links(session, page),
             "annots": annotations.listing(self._page(session, page)),
             "fields": forms.listing(self._page(session, page)),
+            "pictures": [list(i["bbox"]) for i in self._page(session, page).get_image_info()],
         }
 
     def contents(self, session: str, page: int) -> dict:

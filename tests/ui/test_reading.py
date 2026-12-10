@@ -109,6 +109,42 @@ def test_page_colours(qtbot, win, view):  # noqa: F811
     assert colour(40).name() == "#ffffff"  # true colours while editing
 
 
+def test_pictures_keep_their_colours_at_night(qtbot, win, tmp_path):  # noqa: F811
+    doc, red = pymupdf.open(), pymupdf.Pixmap(pymupdf.csRGB, (0, 0, 20, 20))
+    red.set_rect(red.irect, (200, 30, 30))
+    page = doc.new_page()
+    page.insert_image((100, 100, 200, 200), pixmap=red)
+    page = doc.new_page()
+    page.insert_image(page.rect, pixmap=red, keep_proportion=False)  # a scan is text, not a photo
+    doc.save(tmp_path / "bild.pdf")
+    win.open_path(tmp_path / "bild.pdf")
+    qtbot.waitUntil(lambda: bool(win.current_view()), timeout=20000)
+    c = win.current_view().canvas
+    c.set_fit("page")
+    c.set_colours("night")
+
+    def colour(n, x, y):
+        spot = QPointF(*c.page_matrix(n).apply(x, y)).toPoint()
+        return c.viewport().grab().toImage().pixelColor(spot)
+
+    qtbot.waitUntil(lambda: colour(0, 150, 150).red() > 180, timeout=20000)
+    assert colour(0, 50, 50).lightness() < 40
+    c.go_to_page(1)
+    qtbot.waitUntil(lambda: 0 < colour(1, 150, 150).red() < 90, timeout=20000)
+
+
+def test_hint_leaves_with_its_document(qtbot, win, view, tmp_path):  # noqa: F811
+    doc, grey = pymupdf.open(), pymupdf.Pixmap(pymupdf.csGRAY, (0, 0, 20, 20))
+    grey.clear_with(200)
+    page = doc.new_page()
+    page.insert_image(page.rect, pixmap=grey, keep_proportion=False)
+    doc.save(tmp_path / "scan.pdf")
+    win.open_path(tmp_path / "scan.pdf")
+    qtbot.waitUntil(lambda: win.message.isVisible() and "Scan" in win.message.text(), timeout=20000)
+    win.tabs.setCurrentIndex(0)
+    assert not win.message.isVisible()
+
+
 def test_presenting(qtbot, win, view):  # noqa: F811
     c, a = view.canvas, win.actions_
     a["present"].trigger()

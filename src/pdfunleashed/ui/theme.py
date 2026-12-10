@@ -105,6 +105,9 @@ QToolButton[role="icon"] {
     min-height: ${icon_button}px; max-height: ${icon_button}px;
 }
 QToolBar#commandBar QToolButton:hover, QToolButton[role="icon"]:hover { background: $hover; }
+QToolBar#commandBar QToolButton::menu-button {
+    background: transparent; border: none; width: 16px;
+}
 QToolBar#commandBar QToolButton:pressed, QToolButton[role="icon"]:pressed { background: $pressed; }
 QToolBar#commandBar QToolButton:checked { background: $selection; color: $accent_hover; }
 QToolBar#commandBar QToolButton:focus, QToolButton[role="icon"]:focus { border-color: $accent; }

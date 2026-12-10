@@ -27,6 +27,7 @@ from .pages import PageList
 
 _DATA = Qt.ItemDataRole.UserRole
 PAGES, BOOKMARKS, COMMENTS, ATTACHMENTS = range(4)
+NAMED = 240  # pixels; narrower, the tabs show pictures only
 
 
 def _hint(text: str) -> QWidget:
@@ -169,7 +170,7 @@ class Bookmarks(QWidget):
         self._stack = QStackedWidget()
         self._stack.addWidget(self._none)
         self._stack.addWidget(self.tree)
-        self.add = QPushButton(icon("plus"), self.tr("Seite"))
+        self.add = QPushButton(icon("plus"), "")
         self.add.setToolTip(self.tr("Lesezeichen für diese Seite (Ctrl+Shift+B)"))
         self.add.setAccessibleName(self.tr("Lesezeichen für diese Seite"))
         self.auto = QPushButton(icon("wand-sparkles"), self.tr("Automatisch"))
@@ -425,6 +426,7 @@ class SidePanel(QWidget):
         self._tabs = (self._pages_tab, self._outline_tab, self.comments_tab, self.attachments_tab)
         for tab in self._tabs:
             row.addWidget(tab)
+            tab.toggled.connect(self._name)
         row.addStretch()
         box = QVBoxLayout(self)
         box.setContentsMargins(0, 0, 0, 0)
@@ -434,7 +436,7 @@ class SidePanel(QWidget):
         self._pages_tab.setChecked(True)
 
     def _tab(self, text: str, icon_name: str, n: int) -> QToolButton:
-        """The chosen one says its name; the others make do with their picture."""
+        """A picture; the chosen one also says its name if there is room."""
         button = QToolButton(text=f" {text}", checkable=True, autoExclusive=True)
         button.setProperty("role", "text")
         button.setIcon(icon(icon_name))
@@ -442,14 +444,20 @@ class SidePanel(QWidget):
         button.setToolTip(text)
         button.setAccessibleName(text)
         button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-        style = Qt.ToolButtonStyle
-        button.toggled.connect(
-            lambda on: button.setToolButtonStyle(
-                style.ToolButtonTextBesideIcon if on else style.ToolButtonIconOnly
-            )
-        )
         button.clicked.connect(lambda: self.select(n))
         return button
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._name()
+
+    def _name(self) -> None:
+        style = Qt.ToolButtonStyle
+        for tab in self._tabs:
+            named = tab.isChecked() and self.width() >= NAMED
+            tab.setToolButtonStyle(
+                style.ToolButtonTextBesideIcon if named else style.ToolButtonIconOnly
+            )
 
     @property
     def current(self) -> int:

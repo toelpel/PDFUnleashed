@@ -165,7 +165,7 @@ def night(win, view, wait, shot, out: Path, tmp: Path) -> None:
 
     class Silent:
         def status(self):
-            return False, 45, 11
+            return False, 34, 15
 
         def __getattr__(self, _name):
             return lambda *_a: None
@@ -178,6 +178,12 @@ def night(win, view, wait, shot, out: Path, tmp: Path) -> None:
         dialog.reject()
         wait()
 
+    path = view.path  # afresh: without what the other pictures left on it
+    view.state["dirty"] = False
+    win.close_tab(win.tabs.currentIndex())
+    win.open_path(path)
+    wait(lambda: win.current_view() and win.current_view().path == path, 10)
+    view = win.current_view()
     win.ribbon.set_tab("view")
     win.message.hide()
     view.show_page(1)
@@ -219,6 +225,40 @@ def night(win, view, wait, shot, out: Path, tmp: Path) -> None:
         for n in range(4)
     ]
     show("clean", CleanDialog(win.current_view(), found), 2)
+    win.close_tab(win.tabs.currentIndex())
+
+    form = pymupdf.open()
+    p = form.new_page()
+    p.insert_text((70, 90), "Anmeldung", fontsize=24, fontname="hebo")
+    for n, text in enumerate(
+        ("Ich nehme am Kurs teil", "Ich brauche einen Parkplatz", "Ich komme mit dem Zug",
+         "Vegetarisches Essen")
+    ):  # fmt: skip
+        p.draw_rect((70, 130 + 34 * n, 84, 144 + 34 * n))
+        p.insert_text((96, 142 + 34 * n), text, fontsize=13)
+    p.insert_text((70, 320), "Ort, Datum:", fontsize=13)
+    p.draw_line((150, 324), (330, 324))
+    form.embfile_add("Wegbeschreibung.pdf", b"x" * 48_000)
+    form.embfile_add("Kursplan.xlsx", b"x" * 12_000)
+    form.save(tmp / "Anmeldung.pdf")
+    win.open_path(tmp / "Anmeldung.pdf")
+    wait(lambda: win.current_view().path.name == "Anmeldung.pdf", 10)
+    view = win.current_view()
+    win.ribbon.set_tab("edit")
+    view.canvas.set_fit("width")
+    view.side.select(3)
+    wait(seconds=1)
+    for kind, x, y in (("check", 77, 137), ("check", 77, 171), ("cross", 77, 205),
+                       ("date", 156, 314)):  # fmt: skip
+        win._use_tick(kind)
+        spot = view.canvas.page_matrix(0).apply(x, y)
+        QTest.mouseClick(
+            view.canvas.viewport(), Qt.MouseButton.LeftButton, pos=QPoint(*map(round, spot))
+        )
+        wait(seconds=0.8)
+    shot("tick-light")
+    win._base_tool()
+    view.state["dirty"] = False
     win.close_tab(win.tabs.currentIndex())
 
 

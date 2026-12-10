@@ -383,6 +383,7 @@ class MainWindow(QMainWindow):
         self.empty.pin.connect(self._pin)
         self.empty.resume.connect(self._resume)
         self.empty.file_chosen.connect(self.open_path)
+        self._hint: tuple[DocumentView | None, str] = (None, "")
         self.tabs.currentChanged.connect(self._tab_changed)
         self._worker.restarted.connect(self._worker_restarted)
         self._worker.gave_up.connect(self._worker_gave_up)
@@ -1033,6 +1034,7 @@ class MainWindow(QMainWindow):
                     self.tr("Das ist ein Scan. Soll der Text durchsuchbar und kopierbar werden?"),
                     (self.tr("Text erkennen"), lambda: self._recognise(view, view.model.pages)),
                 )
+                self._hint = (view, self.message.text())
 
         state = view.state
         if state["form"] and not (state["unfillable"] or state["signed"]):
@@ -1041,6 +1043,7 @@ class MainWindow(QMainWindow):
                 self.tr("Das ist ein Formular. Klicken Sie auf ein Feld, um es auszufüllen."),
                 (self.tr("Erstes Feld (F4)"), lambda: self._fill(view)),
             )
+            self._hint = (view, self.message.text())
         elif not view.state["blocked"]:
             args, group = {"session": view.session}, f"outline:{view.session}"
             self._worker.request("looks_scanned", args, answer, priority=9, group=group)
@@ -1501,6 +1504,9 @@ class MainWindow(QMainWindow):
     def _tab_changed(self, index: int) -> None:
         self.speech.stop()
         view = self.tabs.tabData(index) if index >= 0 else None
+        owner, text = self._hint
+        if owner is not view and self.message.text() == text:
+            self.message.hide()  # it was about the other document
         self.stack.setCurrentWidget(view or self.empty)
         if view:
             view.set_organizing(self.ribbon.tab == "pages")

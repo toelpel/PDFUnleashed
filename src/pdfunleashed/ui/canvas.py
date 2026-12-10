@@ -9,7 +9,7 @@ from __future__ import annotations
 import bisect
 import math
 from collections import OrderedDict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QGuiApplication, QImage, QPainter, QPainterPath, QPen, QPixmap
@@ -28,6 +28,7 @@ GAP = theme.SPACE_L
 FOLD = 2  # between two pages side by side
 MIN_ZOOM, MAX_ZOOM = 0.1, 4.0
 ZOOM_STEPS = (0.1, 0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4)
+SCAN_SHARE = 0.6  # a picture covering more of the page than this is the page
 CACHE_BYTES = 256 * 2**20
 PREVIEW_WIDTH = 240
 
@@ -44,6 +45,7 @@ class PageItem:
     links: list[dict] | None = None
     annots: list[dict] | None = None
     fields: list[dict] | None = None
+    pictures: list[list[float]] = field(default_factory=list)  # page space
     rev: int = 0  # changes whenever the page looks different
     stale: tuple | None = None  # key of the previous look, shown until the new one is rendered
 
@@ -156,6 +158,7 @@ class PageCanvas(QAbstractScrollArea):
             if was := old.get(page.id):
                 page.fields = was.fields
                 if was.rev == page.rev:
+                    page.pictures = was.pictures
                     page.text = was.text  # page space, so rotation does not matter
                 elif was.rotation == rot and (was.width, was.height) == (w, h):
                     shown = self._cache.get((was.key, "preview")) is not None
@@ -585,6 +588,9 @@ class PageCanvas(QAbstractScrollArea):
             self._pages[n].links = found["links"]
             self._pages[n].annots = found["annots"]
             self._pages[n].fields = found["fields"]
+            self._pages[n].pictures = found["pictures"]
+            if self._colours == "night":
+                self.viewport().update()
             self.layer.fields_ready(n)
 
     def paintEvent(self, _event) -> None:
@@ -600,7 +606,7 @@ class PageCanvas(QAbstractScrollArea):
             self._paint_hits(painter, n, rect)
             self._paint_selection(painter, n, rect)
             self._paint_spoken(painter, n, rect)
-            self._tint(painter, rect)
+            self._tint(painter, n, rect)
             painter.setPen(QPen(QColor(t.border), 1))
             painter.drawRect(rect.adjusted(-0.5, -0.5, 0.5, 0.5))
             self.layer.paint(painter, n, rect)
@@ -609,7 +615,7 @@ class PageCanvas(QAbstractScrollArea):
                 painter.setPen(QPen(QColor(theme.LIGHT.accent), 3))
                 painter.drawRoundedRect(QRectF(x0 - 4, y0 - 4, x1 - x0 + 8, y1 - y0 + 8), 4, 4)
 
-    def _tint(self, painter: QPainter, rect: QRectF) -> None:
+    def _tint(self, painter: QPainter, n: int, rect: QRectF) -> None:
         if self.layer.active or self._colours == "normal":
             return  # true colours while editing
         mode = QPainter.CompositionMode
@@ -618,11 +624,25 @@ class PageCanvas(QAbstractScrollArea):
             painter.setCompositionMode(mode.CompositionMode_Multiply)
             painter.fillRect(rect, QColor(theme.SEPIA))
         else:
+            painter.setClipPath(self._without_pictures(n, rect))
             painter.setCompositionMode(mode.CompositionMode_Difference)
             painter.fillRect(rect, Qt.GlobalColor.white)
             painter.setCompositionMode(mode.CompositionMode_Screen)
             painter.fillRect(rect, QColor(theme.NIGHT))
         painter.restore()
+
+    def _without_pictures(self, n: int, rect: QRectF) -> QPainterPath:
+        """The page but for its pictures. One that fills the page is a scan: that is text."""
+        path, m = QPainterPath(), self.page_matrix(n)
+        path.addRect(rect)
+        for box in self._pages[n].pictures:
+            x0, y0, x1, y1 = m.apply_rect(tuple(box))
+            picture = QRectF(x0, y0, x1 - x0, y1 - y0).intersected(rect)
+            if picture.width() * picture.height() < SCAN_SHARE * rect.width() * rect.height():
+                hole = QPainterPath()
+                hole.addRect(picture)
+                path = path.subtracted(hole)
+        return path
 
     def _paint_page(self, painter: QPainter, n: int, rect: QRectF) -> None:
         p, dpr = self._pages[n], self.devicePixelRatioF()
