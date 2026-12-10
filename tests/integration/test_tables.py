@@ -68,3 +68,8 @@ def test_cells_with_several_lines():
 
 def test_text_for_spreadsheets():
     assert domain.tsv([["a\tb", "c\nd"], ["", "e"]]) == "a b\tc d\n\te"
+
+
+def test_space_around_the_table_is_no_column():
+    rows, _ = read(page(), [20, 60, 500, 280])
+    assert rows == ROWS

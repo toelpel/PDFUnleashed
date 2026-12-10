@@ -28,6 +28,10 @@ def describe(page: pymupdf.Page, box: list[float]) -> dict:
         xs, _ = tables.guess([tuple(w) for w in words], box)
     elif len(ys) < 3:
         _, ys = tables.guess([tuple(w) for w in words], box)
+    if ruled:  # space around the table that was marked as well
+        middles = [((w[0] + w[2]) / 2, (w[1] + w[3]) / 2) for w in words]
+        xs = _used(xs, [m[0] for m in middles], area.x0, area.x1)
+        ys = _used(ys, [m[1] for m in middles], area.y0, area.y1)
     return {"words": words, "xs": xs, "ys": ys, "ruled": ruled}
 
 
@@ -78,3 +82,12 @@ def _lines(values: list[float], low: float, high: float) -> list[float]:
     if high - out[-1] > 2 * NEAR:
         out.append(high)
     return out
+
+
+def _used(lines: list[float], at: list[float], low: float, high: float) -> list[float]:
+    """Without the outer strips that only come from the marked area and hold no text."""
+    if len(lines) > 2 and lines[0] == low and not any(v < lines[1] for v in at):
+        lines = lines[1:]
+    if len(lines) > 2 and lines[-1] == high and not any(v > lines[-2] for v in at):
+        lines = lines[:-1]
+    return lines
