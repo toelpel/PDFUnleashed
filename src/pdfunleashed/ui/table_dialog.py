@@ -1,4 +1,4 @@
-"""Taking a table out of a page: correct the grid, then copy it or save it as CSV."""
+"""Taking a table out of a page: correct the grid, then copy it or save it as Excel or CSV."""
 
 from __future__ import annotations
 
@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 )
 
 from pdfunleashed.domain import tables
+from pdfunleashed.infrastructure import excel
 
 from . import theme
 from .components import label
@@ -230,7 +231,7 @@ class TableDialog(QDialog):
         self.copy_button = QPushButton(icon("copy", "on_accent"), tr("Kopieren"))
         self.copy_button.setProperty("role", "primary")
         self.copy_button.clicked.connect(self.copy)
-        self.save_button = QPushButton(tr("Als CSV speichern …"))
+        self.save_button = QPushButton(tr("Als Excel speichern …"))
         self.save_button.clicked.connect(self._save)
         close = QPushButton(tr("Schliessen"))
         close.clicked.connect(self.reject)
@@ -314,17 +315,23 @@ class TableDialog(QDialog):
         self.state.setText(tr("Kopiert. In Excel mit Ctrl+V einfügen."))
 
     def _save(self) -> None:
-        start = self._view.path.with_suffix(".csv")
-        name, _ = QFileDialog.getSaveFileName(
-            self, tr("Als CSV speichern"), str(start), tr("CSV-Dateien (*.csv)")
+        kinds = (tr("Excel-Dateien (*.xlsx)"), tr("CSV-Dateien (*.csv)"))
+        start = self._view.path.with_suffix(".xlsx")
+        name, kind = QFileDialog.getSaveFileName(
+            self, tr("Tabelle speichern"), str(start), ";;".join(kinds)
         )
         if not name:
             return
+        path = Path(name)
+        if path.suffix.lower() not in (".xlsx", ".csv"):
+            path = path.with_name(path.name + (".csv" if kind == kinds[1] else ".xlsx"))
         try:
-            # With this mark and semicolons Excel opens it correctly in Switzerland.
-            with Path(name).open("w", encoding="utf-8-sig", newline="") as f:
-                csv.writer(f, delimiter=";").writerows(self._read())
+            if path.suffix.lower() == ".xlsx":
+                excel.write(path, self._read())
+            else:  # with this mark and semicolons Excel opens it correctly in Switzerland
+                with path.open("w", encoding="utf-8-sig", newline="") as f:
+                    csv.writer(f, delimiter=";").writerows(self._read())
         except OSError:
             self.state.setText(tr("Die Datei konnte nicht geschrieben werden."))
         else:
-            self.state.setText(tr("Gespeichert: {0}").format(Path(name).name))
+            self.state.setText(tr("Gespeichert: {0}").format(path.name))

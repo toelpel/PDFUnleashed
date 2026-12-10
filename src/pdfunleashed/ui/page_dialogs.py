@@ -387,7 +387,7 @@ class RepeatDialog(_PagesForm):
 
 # ------------------------------------------------------------------ new files
 class ExportDialog(_Scoped):
-    """``kind`` is pdf, png, jpg or txt."""
+    """``kind`` is pdf, png, jpg, txt or docx."""
 
     def __init__(self, view: DocumentView):
         super().__init__(view.window(), tr("Exportieren"), tr("Weiter …"))
@@ -395,9 +395,15 @@ class ExportDialog(_Scoped):
         self.format = self.row(tr("Als:"), QComboBox())
         for text, key in (
             (tr("PDF mit diesen Seiten"), "pdf"), (tr("Bilder (PNG)"), "png"),
-            (tr("Bilder (JPEG)"), "jpg"), (tr("Text (TXT)"), "txt"),
+            (tr("Bilder (JPEG)"), "jpg"), (tr("Text (TXT)"), "txt"), (tr("Word-Dokument (DOCX)"), "docx"),
         ):  # fmt: skip
             self.format.addItem(text, key)
+        self.hint = label(
+            tr("Text, Tabellen und Bilder bleiben erhalten, das Aussehen nur ungefähr."),
+            "secondary",
+        )
+        self.hint.setWordWrap(True)
+        self.form.addRow("", self.hint)
         self.dpi = self.row(tr("Auflösung:"), QComboBox())
         for text, value in (
             (tr("Bildschirm (96 dpi)"), 96), (tr("Gut (150 dpi)"), 150),
@@ -417,6 +423,7 @@ class ExportDialog(_Scoped):
         return self.format.currentData()
 
     def _sync(self) -> None:
+        self.form.setRowVisible(self.hint, self.kind == "docx")
         self.form.setRowVisible(self.dpi, self.kind in ("png", "jpg"))
 
 

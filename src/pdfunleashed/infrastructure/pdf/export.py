@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pymupdf
 
+from . import word
 from .document import (
     PdfDocument,
     _replace,
@@ -146,6 +147,21 @@ def picture(source: PdfDocument, page: int, target: Path, dpi: int) -> None:
             pix.save(tmp, output="png")
 
     _write(target, make)
+
+
+def word_file(
+    source: PdfDocument, pages: Sequence[int], target: Path, progress: Callable | None = None
+) -> dict:
+    """Text, tables and pictures as a Word document."""
+    _check_copy(source)
+    report: dict = {}
+
+    def make(tmp: Path) -> None:
+        with open_pdf(source.copy.path, source.password)[0] as doc:
+            report.update(word.make(doc, tmp, list(pages), progress))
+
+    _write(target, make)
+    return report
 
 
 def plain_text(source: PdfDocument, pages: Sequence[int], target: Path) -> int:

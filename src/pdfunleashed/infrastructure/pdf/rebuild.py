@@ -65,26 +65,8 @@ def make(doc: pymupdf.Document, out: Path, options: dict, progress: Callable | N
     scale = SCALES.get(options.get("scale", "same"))
     if scale is None:
         raise PdfError("unknown_op", "Unbekannte Anfrage.")
-    if has_marks(doc):
-        raise PdfError(
-            "marks",
-            "Einige Stellen sind zum Schwärzen markiert. Schwärzen Sie zuerst oder entfernen "
-            "Sie die Markierungen.",
-        )
     first = doc[0].rect
-    source = Source()
-    for page in doc:
-        if progress:
-            progress(round(80 * page.number / doc.page_count))
-        _read(source, page)
-    if not source.letters:
-        raise PdfError(
-            "no_text", "Dieses Dokument enthält keinen Text. Wählen Sie zuerst «Text erkennen»."
-        )
-    dropped = []
-    if not options.get("furniture"):
-        dropped = _drop_repeated(source)
-    parts = reflow.pieces(source.pages, bool(options.get("pages")))
+    source, dropped, parts = read(doc, options, progress)
     width, height = A4 if options.get("size") == "a4" else (first.width, first.height)
     _write(doc, source, parts, out, (width, height), scale)
     wanted = source.letters.copy()
@@ -102,6 +84,32 @@ def make(doc: pymupdf.Document, out: Path, options: dict, progress: Callable | N
             "drawings": source.drawings,
             "scans": source.scans,
         }
+
+
+def read(
+    doc: pymupdf.Document, options: dict, progress: Callable | None = None
+) -> tuple[Source, list[Line], list[Piece]]:
+    """What a document holds, what is left out of it, and it as flowing text."""
+    if has_marks(doc):
+        raise PdfError(
+            "marks",
+            "Einige Stellen sind zum Schwärzen markiert. Schwärzen Sie zuerst oder entfernen "
+            "Sie die Markierungen.",
+        )
+    source = Source()
+    for page in doc:
+        if progress:
+            progress(round(80 * page.number / doc.page_count))
+        _read(source, page)
+    if not source.letters:
+        raise PdfError(
+            "no_text", "Dieses Dokument enthält keinen Text. Wählen Sie zuerst «Text erkennen»."
+        )
+    dropped = []
+    if not options.get("furniture"):
+        dropped = _drop_repeated(source)
+    parts = reflow.pieces(source.pages, bool(options.get("pages")))
+    return source, dropped, parts
 
 
 def _letters(text: str) -> Counter[str]:
@@ -417,13 +425,18 @@ def _runs(runs: list[Run], body: float, scale: float) -> str:
 _NUMBER = set("0123456789.,'’ -–+%CHFEURUSD€$()")
 
 
-def _table(p: Piece) -> str:
-    rows = p.rows or []
-    right = {
+def number_columns(rows: list[list[str]]) -> set[int]:
+    """Columns that are set to the right."""
+    return {
         c for c in range(max(map(len, rows)))
         if (cells := [r[c] for r in rows[1:] if c < len(r) and r[c]])
         and all(set(t) <= _NUMBER and any(x.isdigit() for x in t) for t in cells)
     }  # fmt: skip
+
+
+def _table(p: Piece) -> str:
+    rows = p.rows or []
+    right = number_columns(rows)
     out = []
     for n, row in enumerate(rows):
         cells = []

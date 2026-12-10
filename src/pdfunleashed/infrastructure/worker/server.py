@@ -59,7 +59,7 @@ def run(conn: Connection) -> None:
                     reply["result"] = engine.reading(**args)
                 case (
                     "contents" | "inspect" | "rename" | "names" | "save" | "change" | "outline" | "search"
-                    | "extract" | "create" | "merge" | "export_image" | "export_text" | "margins"
+                    | "extract" | "create" | "merge" | "export_image" | "export_text" | "export_word" | "margins"
                     | "looks_scanned"
                     | "paragraph"
                     | "hits" | "sensitive" | "redaction" | "redact"

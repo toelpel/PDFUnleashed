@@ -883,18 +883,26 @@ class MainWindow(QMainWindow):
         if not self._ask(dialog):
             return
         kind, pages, stem = dialog.kind, dialog.chosen, view.path.stem
-        if kind in ("pdf", "txt"):
-            name = f"{stem} {self.tr('Auszug')}.pdf" if kind == "pdf" else f"{stem}.txt"
-            filters = _PDF_FILTER if kind == "pdf" else self.tr("Textdateien (*.txt)")
+        if kind in ("pdf", "txt", "docx"):
+            name = f"{stem} {self.tr('Auszug')}.pdf" if kind == "pdf" else f"{stem}.{kind}"
+            filters = {"pdf": _PDF_FILTER, "txt": self.tr("Textdateien (*.txt)"),
+                       "docx": self.tr("Word-Dokumente (*.docx)")}[kind]  # fmt: skip
             path = self._target(self.tr("Exportieren"), view.path.with_name(name), filters)
             if not path:
                 return
-            op = "extract" if kind == "pdf" else "export_text"
+            op = {"pdf": "extract", "txt": "export_text", "docx": "export_word"}[kind]
 
             def written(results: list) -> None:
                 if kind == "txt" and not results[0]["chars"]:
                     self.message.show_message(
                         "warning", self.tr("Diese Seiten enthalten keinen Text, nur Bilder.")
+                    )
+                elif kind == "docx" and results[0]["drawings"]:
+                    self._made(
+                        self.tr("Exportiert: {0}. Einige Zeichnungen fehlen darin.").format(
+                            path.name
+                        ),
+                        path.parent,
                     )
                 else:
                     self._made(self.tr("Exportiert: {0}").format(path.name), path.parent)

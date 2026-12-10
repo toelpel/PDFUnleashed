@@ -159,6 +159,10 @@ class PdfEngine:
     def export_text(self, session: str, pages: list[int], path: str) -> dict:
         return {"path": path, "chars": export.plain_text(self._doc(session), pages, Path(path))}
 
+    def export_word(self, session: str, pages: list[int], path: str) -> dict:
+        doc = self._doc(session)
+        return {"path": path, **export.word_file(doc, pages, Path(path), self.progress)}
+
     def margins(self, session: str, page: int) -> dict:
         """White border around what is on a page."""
         return {"margins": page_layout.content_margins(self._page(session, page))}
