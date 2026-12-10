@@ -123,6 +123,9 @@ QPushButton[role="primary"], QPushButton:default {
 QPushButton[role="primary"] { font-weight: 600; }
 QPushButton[role="primary"]:hover, QPushButton:default:hover { background: $accent_hover; }
 QPushButton[role="primary"]:pressed, QPushButton:default:pressed { background: $accent_pressed; }
+QPushButton[role="primary"]:disabled, QPushButton:default:disabled {
+    background: $panel; color: $text_disabled; border-color: $border;
+}
 QPushButton[role="primary"]:focus { border: 2px solid $text; }
 
 QWidget#ribbon { background: $panel; }

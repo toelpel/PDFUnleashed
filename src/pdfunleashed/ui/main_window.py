@@ -47,6 +47,7 @@ from .ribbon import Ribbon
 from .setup_dialogs import Installer, confirm_install
 from .shrink_dialog import ShrinkDialog
 from .status_bar import StatusBar
+from .table_dialog import TableDialog
 from .theme import ThemeManager, ThemeMode
 
 APP_NAME = "PDF Unleashed"
@@ -121,6 +122,7 @@ class MainWindow(QMainWindow):
         self.empty = HomePage([
             ("merge", self.tr("Zusammenführen"), "combine"),
             ("images_to_pdf", self.tr("Bilder zu PDF"), "images"),
+            ("batch", self.tr("Mehrere Dateien"), "layers"),
         ])  # fmt: skip
         self.stack = QStackedWidget()
         self.stack.addWidget(self.empty)
@@ -245,6 +247,7 @@ class MainWindow(QMainWindow):
         on_view("ocr_remove", self._remove_ocr)
         on_document("shrink", self._shrink)
         on_document("compare", self._compare)
+        on_document("table", self._table)
         on_view("fill", self._fill)
         on_document("flatten", self._flatten)
         on_view("redact", self.protection.mark)
@@ -432,6 +435,7 @@ class MainWindow(QMainWindow):
             lambda: self._area_image(view, QGuiApplication.clipboard().setImage)
         )
         bubble.save_wanted.connect(lambda: self._save_area(view))
+        bubble.table_wanted.connect(lambda: self._table(view))
         bubble.cut_wanted.connect(lambda: self._cut_area(view))
         view.still_marked.connect(self.protection.remind)
         view.grid.doubleClicked.connect(lambda _i: self.ribbon.set_tab("start"))
@@ -928,6 +932,17 @@ class MainWindow(QMainWindow):
         work = Batch(self._worker, self._recogniser, self.store)
         self._ask(BatchDialog(self, work, list(paths)))
 
+    # ------------------------------------------------------------ tables
+    def _table(self, view: DocumentView) -> None:
+        if not view.layer.area:
+            self._pick_tool("area")
+            self.message.show_message(
+                "info", self.tr("Ziehen Sie einen Rahmen um die Tabelle, dann «Als Tabelle».")
+            )
+            return
+        n, box = view.layer.area
+        self._ask(TableDialog(self, view, n, list(box)))
+
     # ------------------------------------------------------------ comparing
     def _compare(self, view: DocumentView) -> None:
         dialog = ChooseDialog(self, self.views(), view)
@@ -1414,7 +1429,7 @@ class MainWindow(QMainWindow):
         a["flatten"].setEnabled(editable and state["form"])
         for name in ("redact", "redact_find", "redact_apply"):
             a[name].setEnabled(editable)
-        for name in ("protect", "properties", "shrink", "compare"):
+        for name in ("protect", "properties", "shrink", "compare", "table"):
             a[name].setEnabled(ready)
         a["unprotect"].setEnabled(ready and state["encrypted"])
         a["delete_object"].setEnabled(bool(kinds) and editable)

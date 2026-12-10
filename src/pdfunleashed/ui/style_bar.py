@@ -361,6 +361,7 @@ class AreaBubble(QFrame):
     text_wanted = Signal()
     image_wanted = Signal()
     save_wanted = Signal()
+    table_wanted = Signal()
     cut_wanted = Signal()
 
     def __init__(self, layer: EditLayer):
@@ -374,6 +375,7 @@ class AreaBubble(QFrame):
             (self.tr("Text kopieren"), self.text_wanted),
             (self.tr("Bild kopieren"), self.image_wanted),
             (self.tr("Als Bild speichern …"), self.save_wanted),
+            (self.tr("Als Tabelle …"), self.table_wanted),
             (self.tr("Ausschneiden …"), self.cut_wanted),
         ):
             self.add(text, signal.emit)

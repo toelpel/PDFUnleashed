@@ -126,6 +126,8 @@ class BatchDialog(QDialog):
         box.addLayout(row)
         box.addWidget(self.list, 1)
         box.addLayout(bottom)
+        for b in self.findChildren(QPushButton):
+            b.setAutoDefault(False)
         batch.changed.connect(self._fill)
         self.finished.connect(lambda _r: batch.release())
         self._options()

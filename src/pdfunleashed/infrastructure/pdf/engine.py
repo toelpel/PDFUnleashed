@@ -19,6 +19,7 @@ from . import (
     page_edit,
     page_layout,
     redaction,
+    tables,
     text_flow,
     text_layer,
 )
@@ -243,6 +244,9 @@ class PdfEngine:
 
     def compare_pair(self, a: str, b: str, pages: list[int]) -> list[dict]:
         return comparing.pair(self._page(a, pages[0]), self._page(b, pages[1]))
+
+    def table(self, session: str, page: int, box: list[float]) -> dict:
+        return tables.describe(self._page(session, page), box)
 
     def redaction(self, session: str) -> dict:
         """What is marked, and what else applying would remove."""
