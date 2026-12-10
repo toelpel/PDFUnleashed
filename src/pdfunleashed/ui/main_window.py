@@ -40,6 +40,7 @@ from .actions import ActionRegistry
 from .batch import Batch
 from .batch_dialog import BatchDialog
 from .clean_dialog import CleanDialog
+from .codes_dialog import CodesDialog, CodeSearch
 from .compare_dialog import ChooseDialog, CompareDialog
 from .components import IconButton, MessageBar
 from .document_view import DocumentView
@@ -284,6 +285,7 @@ class MainWindow(QMainWindow):
         on_document("shrink", self._shrink)
         on_document("rebuild", self._rebuild)
         on_document("compare", self._compare)
+        on_document("codes", self._codes)
         on_document("table", self._table)
         on_view("fill", self._fill)
         on_document("flatten", self._flatten)
@@ -1069,6 +1071,15 @@ class MainWindow(QMainWindow):
             self.open_path(path)
         self._opened()
 
+    def _codes(self, view: DocumentView) -> None:
+        def done(found: list) -> None:
+            if found:
+                self._ask(CodesDialog(self, found))
+            else:
+                self.message.show_message("info", self.tr("Hier ist kein lesbarer QR-Code."))
+
+        self._search = CodeSearch(self, view, done)
+
     def _opened(self) -> None:
         """Go on with what needed several documents, once they are all open."""
         if self._waiting_for and self._waiting_for[0] <= {v.path for v in self.views()}:
@@ -1614,7 +1625,7 @@ class MainWindow(QMainWindow):
         a["flatten"].setEnabled(editable and state["form"])
         for name in ("redact", "redact_find", "redact_apply"):
             a[name].setEnabled(editable)
-        for name in ("protect", "properties", "shrink", "rebuild", "compare", "table"):
+        for name in ("protect", "properties", "shrink", "rebuild", "compare", "table", "codes"):
             a[name].setEnabled(ready)
         a["unprotect"].setEnabled(ready and state["encrypted"])
         a["delete_object"].setEnabled(bool(kinds) and editable)

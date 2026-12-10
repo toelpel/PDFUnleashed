@@ -122,6 +122,7 @@ SPECS: dict[str, Spec] = {
     "batch": Spec("Mehrere Dateien bearbeiten …", "layers", short="Stapel",
                   needs_document=False),
     "table": Spec("Tabelle übernehmen", "table", short="Tabelle"),
+    "codes": Spec("QR-Rechnung lesen", "qr-code", short="QR-Code"),
     "compare": Spec("Dokumente vergleichen …", "files", short="Vergleichen"),
     "theme": Spec("Hell/Dunkel umschalten", "sun-moon", ("Ctrl+Shift+D",), needs_document=False,
                   short="Hell/Dunkel"),
