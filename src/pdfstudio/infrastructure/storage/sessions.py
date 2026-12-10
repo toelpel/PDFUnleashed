@@ -72,6 +72,14 @@ class SessionStore:
                 shutil.rmtree(run, ignore_errors=True)
         return found
 
+    def others_running(self) -> bool:
+        for run in (p for p in self._root.iterdir() if p.is_dir() and p != self._run):
+            lock = self._lock(run)
+            if lock is None:
+                return True
+            lock.close()
+        return False
+
     @staticmethod
     def discard(folder: Path) -> None:
         shutil.rmtree(folder, ignore_errors=True)

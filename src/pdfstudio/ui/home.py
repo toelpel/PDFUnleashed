@@ -211,6 +211,10 @@ class HomePage(QWidget):
         menu.deleteLater()
 
     # ------------------------------------------------------------ looks
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._zone.setVisible(event.size().height() > 560)  # dropping works everywhere anyway
+
     def set_drop_active(self, active: bool) -> None:
         self._zone.setProperty("active", "true" if active else "false")
         self._zone.style().polish(self._zone)

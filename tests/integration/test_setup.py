@@ -8,6 +8,7 @@ import winreg
 import pytest
 
 from pdfstudio.infrastructure import setup
+from pdfstudio.infrastructure.storage.sessions import SessionStore
 
 
 @pytest.fixture
@@ -100,3 +101,11 @@ def test_only_the_own_folder_is_ever_removed(tmp_path, monkeypatch):
             (tmp_path / name).mkdir()
         setup.remove_folder_later(setup.Places(tmp_path / name, tmp_path, "Software\\X"))
     assert not started
+
+
+def test_a_running_program_is_noticed(tmp_path):
+    first, second = SessionStore(tmp_path), SessionStore(tmp_path)
+    assert second.others_running()
+    first.close()
+    assert not second.others_running()
+    second.close()

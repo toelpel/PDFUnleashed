@@ -11,6 +11,7 @@ from pathlib import Path
 from PySide6.QtCore import QLibraryInfo, QLocale, QTimer, QTranslator
 from PySide6.QtWidgets import QApplication
 
+from pdfstudio.infrastructure.setup import APP_ID
 from pdfstudio.infrastructure.storage.sessions import SessionStore
 from pdfstudio.infrastructure.storage.settings import Settings
 from pdfstudio.infrastructure.worker.client import WorkerClient
@@ -48,13 +49,18 @@ def main() -> int:
 
         return run(Path(sys.argv[sys.argv.index("--smoke-test") + 1]))
     # Its own taskbar identity; the portable build runs under Python's otherwise.
-    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("PDFStudio.App")
+    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
+    if "--uninstall" in sys.argv:
+        from pdfstudio.ui.setup_dialogs import uninstall
+
+        return uninstall()
     app, window = create(sys.argv, data_folder())
     window.show()
     for arg in sys.argv[1:]:
         if arg.lower().endswith(".pdf"):
             window.open_path(Path(arg))
     QTimer.singleShot(0, lambda: window.recover(window.store.orphans()))
+    window.offer_setup()
     return app.exec()
 
 

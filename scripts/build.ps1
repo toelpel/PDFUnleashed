@@ -50,6 +50,9 @@ Get-ChildItem -LiteralPath "$root\app\cv2" -Filter '*videoio_ffmpeg*' -ErrorActi
 # Clean Windows has no VC++ runtime; the application directory is searched first by every DLL.
 Get-ChildItem -LiteralPath $qt -Filter 'msvcp140*.dll' | Copy-Item -Destination "$root\runtime"
 
+# --- program icon, for shortcuts and "Oeffnen mit"
+uv run --locked python scripts\make_icon.py "$root\PDF Studio.ico"; Assert-Exit 'Programmsymbol'
+
 # --- starter, documents
 Set-Content -LiteralPath "$root\PDF Studio.cmd" -Encoding ascii -Value '@start "" "%~dp0runtime\pythonw.exe" -m pdfstudio.app %*'
 New-Item -ItemType Directory -Force "$root\licenses" | Out-Null

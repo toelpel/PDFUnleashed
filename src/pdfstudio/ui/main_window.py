@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from pdfstudio.infrastructure import setup
 from pdfstudio.infrastructure.storage.sessions import Orphan, SessionStore
 from pdfstudio.infrastructure.storage.settings import Settings
 from pdfstudio.infrastructure.worker.client import WorkerClient
@@ -37,6 +38,7 @@ from .jobs import JobRun
 from .pages import IMAGE_SUFFIXES, PageList, decode_pages, encode_pages
 from .pages import MIME as PAGE_MIME
 from .ribbon import Ribbon
+from .setup_dialogs import Installer, confirm_install
 from .status_bar import StatusBar
 from .theme import ThemeManager, ThemeMode
 
@@ -66,7 +68,7 @@ class MainWindow(QMainWindow):
         self._quitting = False
         self._opening: set[Path] = set()
         self.setWindowTitle(APP_NAME)
-        self.setWindowIcon(icon("file-text", "accent"))
+        self.setWindowIcon(icon("app"))
         self.resize(1280, 860)
         self.setMinimumSize(640, 480)
         self.setAcceptDrops(True)
@@ -156,6 +158,10 @@ class MainWindow(QMainWindow):
             group.addAction(action)
             modes.addAction(action)
             self._mode_actions[mode] = action
+        if setup.portable_root() and not setup.runs_installed():
+            file.addAction(self.tr("Auf diesem Computer einrichten …")).triggered.connect(
+                self._setup
+            )
         fill(file, None, "close_tab", "quit")
 
         self._pages_menu = QMenu(self)
@@ -962,6 +968,37 @@ class MainWindow(QMainWindow):
             "error",
             self.tr("Die PDF-Verarbeitung startet nicht mehr. Bitte PDF Studio neu öffnen."),
         )
+
+    # ------------------------------------------------------------ setup
+    def offer_setup(self) -> None:
+        """Once, and only in the downloaded portable folder."""
+        if setup.portable_root() and not setup.is_installed() and not self._settings["asked"]:
+            self._settings["asked"] = True
+            self.message.show_message(
+                "info",
+                self.tr("PDF Studio im Startmenü und unter «Öffnen mit» anzeigen?"),
+                (self.tr("Einrichten …"), self._setup),
+            )
+
+    def _setup(self) -> None:
+        root = setup.portable_root()
+        if not root or not confirm_install(self):
+            return
+
+        def finished(problem: str) -> None:
+            if problem:
+                self.message.show_message("error", problem)
+                return
+            self.message.show_message(
+                "success",
+                self.tr("Eingerichtet. Sie finden PDF Studio jetzt im Startmenü."),
+                (self.tr("Als Standard wählen …"),
+                 lambda: QDesktopServices.openUrl(QUrl("ms-settings:defaultapps"))),
+            )  # fmt: skip
+
+        installer = Installer(self, root)
+        installer.finished.connect(finished)
+        installer.start()
 
     # ------------------------------------------------------------ state
     _tool = "select"

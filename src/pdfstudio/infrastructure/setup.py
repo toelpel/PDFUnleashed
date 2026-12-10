@@ -166,7 +166,7 @@ def remove_folder_later(places: Places | None = None) -> None:
     target = (places or Places()).target.resolve()
     if target.name != NAME or not (target / _STARTER).is_file() or '"' in str(target):
         return
-    system = Path(os.environ["SystemRoot"]) / "System32"
+    system = Path(os.environ["SYSTEMROOT"]) / "System32"
     subprocess.Popen(
         f'"{system / "cmd.exe"}" /d /c "{system / "PING.EXE"}" -n 4 127.0.0.1 >nul '
         f'& rd /s /q "{target}"',
