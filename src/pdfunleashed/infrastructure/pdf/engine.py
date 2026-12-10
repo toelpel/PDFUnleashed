@@ -7,16 +7,23 @@ from pathlib import Path
 
 import pymupdf
 
+from pdfunleashed.domain import sensitive
 from pdfunleashed.domain.search import find
 from pdfunleashed.domain.text_selection import PageText
 
-from . import annotations, export, page_edit, page_layout, text_flow, text_layer
+from . import annotations, export, page_edit, page_layout, redaction, text_flow, text_layer
 from .document import PdfDocument, open_pdf
 from .errors import PdfError
 from .text_edit import EditRefused
 
 MAX_RENDER_PIXELS = 40_000_000
 OCR_DPI, MAX_OCR_PIXELS = 300, 36_000_000
+
+
+def _ink(rect) -> list[float]:
+    """A line of text without the empty space above and below its letters."""
+    x0, y0, x1, y1 = rect
+    return [x0, y0 + 0.08 * (y1 - y0), x1, y1 - 0.04 * (y1 - y0)]
 
 
 class PdfEngine:
@@ -79,6 +86,8 @@ class PdfEngine:
             case "replace":
                 answers = doc.replace(**args, progress=self.progress)
                 return {**doc.describe(), "select": None, "answers": answers}
+            case "mark":
+                doc.mark(**args)
             case "crop":
                 doc.crop(**args)
             case "resize":
@@ -178,6 +187,28 @@ class PdfEngine:
             if spans:
                 out.append([n, [text.rects(*span) for span in spans]])
         return out
+
+    def sensitive(self, session: str, query: str, kinds: list[str], case: bool, words: bool):
+        """Where a text or personal data stands: ``[[page, [[rects], text], ...], ...]``."""
+        out = []
+        for n in range(self._doc(session).doc.page_count):
+            text = PageText(self.text(session, n))
+            spans = set(find(text, query, case=case, words=words)) if query.strip() else set()
+            spans |= set(sensitive.find(text, kinds))
+            if spans:
+                out.append([n, [
+                    [[_ink(r) for r in text.rects(a, b)], " ".join(text.text(a, b).split())]
+                    for a, b in sorted(spans)
+                ]])  # fmt: skip
+        return out
+
+    def redaction(self, session: str) -> dict:
+        """What is marked, and what else applying would remove."""
+        return redaction.overview(self._doc(session).doc)
+
+    def redact(self, session: str, path: str) -> dict:
+        self._display_list = None
+        return self._doc(session).redact(Path(path), self.progress)
 
     def hits(self, session: str, query: str, pages: list[int], case: bool, words: bool):
         """Matches with what stands around them, for replacing them."""

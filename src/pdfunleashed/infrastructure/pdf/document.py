@@ -14,7 +14,7 @@ import pymupdf
 
 from pdfunleashed.infrastructure.storage.working_copy import WorkingCopy, unchanged
 
-from . import page_edit, page_layout, text_layer
+from . import page_edit, page_layout, redaction, text_layer
 from .errors import PdfError
 
 _DAMAGED = "Die Datei ist kein gültiges PDF oder stark beschädigt."
@@ -447,6 +447,45 @@ class PdfDocument:
     def _bump(self, xrefs: Sequence[int]) -> None:
         for xref in xrefs:
             self._revs[xref] = self._revs.get(xref, 0) + 1
+
+    # ------------------------------------------------------------ redaction
+    def mark(self, pages: list[list]) -> None:
+        """Mark places on several pages for redaction as one step: ``[[page, rects], ...]``."""
+        self._checked([n for n, _ in pages])
+
+        def apply(doc):
+            for n, rects in pages:
+                redaction.add_marks(doc[n], rects)
+
+        self._change("Zum Schwärzen markieren", apply, [n for n, _ in pages])
+
+    def redact(self, target: Path, progress: Callable[[int], None] | None = None) -> dict:
+        """Write a new file without what is marked. This document stays as it is."""
+        if reason := self.blocked():
+            raise PdfError("protected", reason)
+        if os.path.normcase(target) == os.path.normcase(self.copy.state.source):
+            raise PdfError("bad_target", "Das Original wird nicht überschrieben.")
+        tmp = target.with_name(f".{target.stem[:40]}-{uuid.uuid4().hex[:8]}.tmp")
+        doc, _ = open_pdf(self.copy.path, self.password)
+        try:
+            with doc:
+                made = redaction.apply(doc, tmp, progress)
+            with open_pdf(tmp, self.password)[0] as written:
+                report = redaction.check(written, made)
+            with tmp.open("rb+") as f:
+                os.fsync(f.fileno())
+            _replace(tmp, target)
+            return report
+        except PermissionError as exc:
+            raise PdfError(
+                "locked", "Die Datei ist schreibgeschützt oder in einem anderen Programm geöffnet."
+            ) from exc
+        except OSError as exc:
+            raise PdfError("io", "Die Datei konnte nicht geschrieben werden.") from exc
+        except (RuntimeError, ValueError, IndexError) as exc:
+            raise PdfError("failed", "Dieses PDF lässt sich nicht sicher schwärzen.") from exc
+        finally:
+            tmp.unlink(missing_ok=True)
 
     # ------------------------------------------------------------ history
     def undo(self) -> None:

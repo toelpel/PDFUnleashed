@@ -58,7 +58,7 @@ def run(conn: Connection) -> None:
                     | "extract" | "create" | "merge" | "export_image" | "export_text" | "margins"
                     | "looks_scanned"
                     | "paragraph"
-                    | "hits"
+                    | "hits" | "sensitive" | "redaction" | "redact"
                 ):  # fmt: skip
                     reply["result"] = getattr(engine, op)(**args)
                 case _:
