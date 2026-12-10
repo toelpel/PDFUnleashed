@@ -9,7 +9,7 @@ import pymupdf
 from pdfstudio.domain.search import find
 from pdfstudio.domain.text_selection import PageText
 
-from . import annotations, page_edit
+from . import annotations, export, page_edit, page_layout
 from .document import PdfDocument, open_pdf
 from .errors import PdfError
 
@@ -72,6 +72,12 @@ class PdfEngine:
             case "edit":
                 made = doc.edit(args["page"], args["action"], args["args"])
                 return {**doc.describe(), "select": None, "made": made}
+            case "crop":
+                doc.crop(**args)
+            case "resize":
+                doc.resize(**args)
+            case "repeat":
+                doc.repeat(**args)
             case "undo":
                 doc.undo()
             case "redo":
@@ -87,6 +93,25 @@ class PdfEngine:
         twin, _ = open_pdf(doc.copy.path, doc.password)  # a document cannot import from itself
         with twin:
             return doc.insert_from(at, twin, pages)
+
+    # ------------------------------------------------------------ new files
+    def extract(self, session: str, pages: list[int], path: str) -> dict:
+        export.extract(self._doc(session), pages, Path(path))
+        return {"path": path}
+
+    def merge(self, items: list[dict], path: str) -> dict:
+        return {"path": path, "count": export.merge(items, Path(path))}
+
+    def export_image(self, session: str, page: int, path: str, dpi: int) -> dict:
+        export.picture(self._doc(session), page, Path(path), dpi)
+        return {"path": path}
+
+    def export_text(self, session: str, pages: list[int], path: str) -> dict:
+        return {"path": path, "chars": export.plain_text(self._doc(session), pages, Path(path))}
+
+    def margins(self, session: str, page: int) -> dict:
+        """White border around what is on a page."""
+        return {"margins": page_layout.content_margins(self._page(session, page))}
 
     # ------------------------------------------------------------ reading
     def _doc(self, session: str) -> PdfDocument:

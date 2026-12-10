@@ -33,7 +33,10 @@ def run(conn: Connection) -> None:
                     reply["result"], payload = engine.preview(**args)
                 case "text":
                     reply["result"] = engine.reading(**args)
-                case "contents" | "inspect" | "save" | "change" | "outline" | "search":
+                case (
+                    "contents" | "inspect" | "save" | "change" | "outline" | "search"
+                    | "extract" | "merge" | "export_image" | "export_text" | "margins"
+                ):  # fmt: skip
                     reply["result"] = getattr(engine, op)(**args)
                 case _:
                     raise PdfError("unknown_op", "Unbekannte Anfrage.")

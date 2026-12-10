@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import ClassVar
 
@@ -112,6 +113,7 @@ class MessageBar(QFrame):
         "error": "circle-alert",
         "warning": "triangle-alert",
         "info": "info",
+        "success": "check",
     }
 
     def __init__(self, parent: QWidget | None = None):
@@ -125,11 +127,25 @@ class MessageBar(QFrame):
         self._close.clicked.connect(self.hide)
         row.addWidget(self._icon)
         row.addWidget(self._text, 1)
+        self._action = QPushButton()
+        self._action.clicked.connect(self._act)
+        row.addWidget(self._action)
         row.addWidget(self._close)
+        self._then: Callable[[], None] | None = None
         self._severity = "info"
         self.hide()
 
-    def show_message(self, severity: str, text: str) -> None:
+    def _act(self) -> None:
+        self.hide()
+        if self._then:
+            self._then()
+
+    def show_message(
+        self, severity: str, text: str, action: tuple[str, Callable[[], None]] | None = None
+    ) -> None:
+        self._action.setVisible(action is not None)
+        self._action.setText(action[0] if action else "")
+        self._then = action[1] if action else None
         self._severity = severity
         self.setProperty("severity", severity)
         self.style().polish(self)
@@ -142,7 +158,9 @@ class MessageBar(QFrame):
         return self._text.text()
 
     def refresh_icons(self) -> None:
-        role = {"error": "error", "warning": "warning"}.get(self._severity, "accent")
+        role = {"error": "error", "warning": "warning", "success": "success"}.get(
+            self._severity, "accent"
+        )
         size = QSize(theme.ICON_M, theme.ICON_M)
         self._icon.setPixmap(
             icon(self._ICONS[self._severity], role).pixmap(size, self.devicePixelRatioF())

@@ -597,6 +597,19 @@ class PageCanvas(QAbstractScrollArea):
         spans = ((n, self._span_on(n)) for n in range(first, last + 1))
         return "\n".join(self._pages[n].text.text(*span) for n, span in spans if span)
 
+    def text_in(self, n: int, box: list[float]) -> str:
+        """Text inside a rectangle of a page as it is seen."""
+        p = self._pages[n]
+        if p.text is None:
+            return ""
+        x0, y0, x1, y1 = p.to_display.inverted().apply_rect(tuple(box))
+        lines: dict[int, str] = {}
+        for c in p.text.chars:
+            a, b, c_, d = c.rect
+            if x0 <= (a + c_) / 2 <= x1 and y0 <= (b + d) / 2 <= y1:
+                lines[c.line] = lines.get(c.line, "") + c.text
+        return "\n".join(t.strip() for t in lines.values() if t.strip())
+
     def copy_selection(self) -> None:
         if text := self.selected_text():
             QGuiApplication.clipboard().setText(text)

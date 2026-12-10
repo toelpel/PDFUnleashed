@@ -26,7 +26,7 @@ from .canvas import PageCanvas
 from .components import label
 from .pages import PageList, PageModel
 from .search_bar import SearchBar
-from .style_bar import SelectionBubble, StyleBar
+from .style_bar import AreaBubble, SelectionBubble, StyleBar
 
 _session_ids = itertools.count(1)
 CHANGE_TIMEOUT_MS = 120_000
@@ -139,7 +139,7 @@ class DocumentView(QWidget):
         self.session = f"s{next(_session_ids)}"
         self.password: str | None = None  # kept in memory only, to reopen after a worker crash
         self.state: dict = {"dirty": False, "undo": None, "redo": None, "blocked": None,
-                            "signed": False}  # fmt: skip
+                            "signed": False, "printable": True}  # fmt: skip
         self.signature_confirmed = False
         self.busy = ""  # what is being done right now, empty if nothing
 
@@ -161,6 +161,7 @@ class DocumentView(QWidget):
         self.style_bar = StyleBar(self.layer, actions)
         box.insertWidget(0, self.style_bar)
         self.bubble = SelectionBubble(self.canvas, actions)
+        self.area_bubble = AreaBubble(self.layer)
         self.layer.edit_requested.connect(
             lambda page, action, args, then: self.edit(page, action, args, then)
         )

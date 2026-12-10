@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 
 SHAPES = ("rect", "ellipse", "line", "arrow")
 PLACING = ("add_text", "add_image", "sign", "note", "stamp")
-TOOLS = ("edit", *PLACING, *SHAPES, "ink")
+TOOLS = ("edit", *PLACING, *SHAPES, "ink", "area")
 HANDLE, GRAB, SNAP = 8, 7, 6  # logical pixels
 MIN_BOX = 4.0  # points
 
@@ -76,6 +76,7 @@ class EditLayer(QObject):
     selection_changed = Signal()
     tool_finished = Signal()  # a placing tool has done its work
     image_wanted = Signal(object)  # callback that takes a path
+    area_changed = Signal()  # a part of a page was marked, or no longer is
 
     def __init__(self, canvas: PageCanvas, worker: WorkerClient, session: str):
         super().__init__(canvas)
@@ -92,6 +93,8 @@ class EditLayer(QObject):
         self._ghosts: list[_Ghost] = []
         self._guides: list[tuple[QPointF, QPointF]] = []
         self._preview: tuple[tuple, QRectF, QPixmap] | None = None
+        self.area: tuple[int, list[float]] | None = None  # page, rectangle as the page is seen
+        self.cropping = False  # the handles of the selected image cut it instead of scaling it
         self._nudge = QPointF()
         self._nudge_timer = QTimer(self, singleShot=True, interval=350)
         self._nudge_timer.timeout.connect(self._apply_nudge)
@@ -111,6 +114,7 @@ class EditLayer(QObject):
         if self.tool not in PLACING:  # what a placing tool has just opened stays open
             self.close_editor(apply=True, force=True)
         self.tool = tool
+        self.set_area(None)
         self._drag = self._hover = None
         self._guides = []
         if tool != "edit":
@@ -142,6 +146,7 @@ class EditLayer(QObject):
         self._worker.cancel(self._group)
         self._wanted.clear()
         self._hover = self._drag = None
+        self.set_area(None)
         if self.editor and (
             self.editor.page >= self.canvas.page_count
             or self.canvas.page_key(self.editor.page) != self.editor.key
@@ -189,8 +194,27 @@ class EditLayer(QObject):
         self.canvas.viewport().update()
 
     # ------------------------------------------------------------ selection
+    def set_area(self, area: tuple[int, list[float]] | None) -> None:
+        if area != self.area:
+            self.area = area
+            self.area_changed.emit()
+            self._repaint()
+
+    def set_cropping(self, on: bool) -> None:
+        if on != self.cropping:
+            self.cropping = on
+            self.selection_changed.emit()
+            self._repaint()
+
+    def area_rect(self) -> QRectF:
+        """The marked area in viewport coordinates."""
+        n, (x0, y0, x1, y1) = self.area
+        r, s = self.canvas.page_rect(n), zoom_to_scale(self.canvas.zoom)
+        return QRectF(r.x() + x0 * s, r.y() + y0 * s, (x1 - x0) * s, (y1 - y0) * s)
+
     def select(self, refs: list[Ref]) -> None:
         if refs != self.selection:
+            self.cropping = False
             self.selection = refs
             self.selection_changed.emit()
             self._repaint()
@@ -245,6 +269,10 @@ class EditLayer(QObject):
         if data.get("type") in ("line", "arrow"):
             stroke = self._points(ref.page, data)[0]
             return {"p0": stroke[0], "p1": stroke[-1]}
+        if any(abs(v) > 1e-3 for v in data.get("frame", (1, 0))[:2]) and all(
+            abs(v) > 1e-3 for v in data["frame"][:4]
+        ):
+            return {}  # slanted
         r = self._quad(ref, data)
         c = r.center()
         corners = {"nw": r.topLeft(), "ne": r.topRight(), "sw": r.bottomLeft(),
@@ -253,7 +281,7 @@ class EditLayer(QObject):
                  "w": QPointF(r.left(), c.y()), "e": QPointF(r.right(), c.y())}  # fmt: skip
         if data.get("type") == "text":
             return {k: sides[k] for k in ("w", "e")}
-        if data.get("type", "image") == "image":
+        if data.get("type", "image") == "image" and not self.cropping:
             return corners
         return corners | sides
 
@@ -266,6 +294,10 @@ class EditLayer(QObject):
 
     def _hits_object(self, n: int, obj: dict, pos: QPointF) -> bool:
         r = self._quad(Ref(n, "object", obj["id"]), obj)
+        if obj.get("role") == "watermark":
+            p = self._frame(n, obj).inverted().apply(pos.x(), pos.y())
+            x0, y0, x1, y1 = obj["box"]
+            return x0 <= p[0] <= x1 and y0 <= p[1] <= y1
         if not r.adjusted(-GRAB, -GRAB, GRAB, GRAB).contains(pos):
             return False
         if obj["type"] in ("line", "arrow", "ink"):
@@ -290,8 +322,11 @@ class EditLayer(QObject):
         found = self.contents(n) if n is not None else None
         if not found:
             return None
-        for obj in reversed(found["objects"]):
-            if self._hits_object(n, obj, pos):
+        # A watermark covers the page: everything else goes first.
+        objects = sorted(reversed(found["objects"]), key=lambda o: o.get("role") == "watermark")
+        marks = [o for o in objects if o.get("role") == "watermark"]
+        for obj in objects:
+            if obj not in marks and self._hits_object(n, obj, pos):
                 return n, "object", Ref(n, "object", obj["id"])
         p = self._to_page(n, pos)
 
@@ -310,6 +345,9 @@ class EditLayer(QObject):
         for image in reversed(found["images"]):
             if inside(image["rect"]):
                 return n, "image", Ref(n, "image", image["index"])
+        for obj in marks:
+            if self._hits_object(n, obj, pos):
+                return n, "object", Ref(n, "object", obj["id"])
         return None
 
     def annot_at(self, pos: QPointF) -> tuple[Ref, dict] | None:
@@ -340,6 +378,9 @@ class EditLayer(QObject):
             self._drag = _Drag("ink", n, pos, pos, stroke=[pos])
         elif self.tool in ("note", "stamp"):
             self._place_annot(n, pos)
+        elif self.tool == "area":
+            self.set_area(None)
+            self._drag = _Drag("area", n, pos, pos)
         else:
             self._drag = _Drag("draw", n, pos, pos)
 
@@ -447,6 +488,14 @@ class EditLayer(QObject):
                 self._commit_resize(drag)
             case "marquee" if drag.moved:
                 self.select(self._inside(drag.page, QRectF(drag.start, drag.pos).normalized()))
+            case "area" if drag.moved:
+                a, b = (
+                    self._to_display(drag.page, drag.start),
+                    self._to_display(drag.page, drag.pos),
+                )
+                box = QRectF(a, b).normalized()
+                if min(box.width(), box.height()) >= MIN_BOX:
+                    self.set_area((drag.page, list(box.getCoords())))
             case "draw":
                 self._commit_draw(drag)
             case "ink":
@@ -519,6 +568,10 @@ class EditLayer(QObject):
                 self._drag = None
                 self._guides = []
                 self._repaint()
+            elif self.area:
+                self.set_area(None)
+            elif self.cropping:
+                self.set_cropping(False)
             elif self.tool != "edit":
                 self.tool_finished.emit()
             elif self.selection:
@@ -601,6 +654,9 @@ class EditLayer(QObject):
             top = min(top + d.y(), bottom - low)
         if "s" in h:
             bottom = max(bottom + d.y(), top + low)
+        if self.cropping:
+            new = QRectF(QPointF(left, top), QPointF(right, bottom))
+            return new.intersected(self._full_image(ref, data))
         if data.get("type", "image") in ("image", "ink") and len(h) == 2 and drag.keep_ratio:
             ratio = r.width() / max(1e-6, r.height())
             w, ht = right - left, bottom - top
@@ -628,6 +684,9 @@ class EditLayer(QObject):
             return
         r = self._resized(drag, ref, data)
         corners = (r.left(), r.top(), r.right(), r.bottom())
+        if self.cropping:
+            self._crop_image(ref, data, r)
+            return
         self._ghost(ref.page, lambda p: self._paint_boxes(p, [r]))
         if ref.kind == "image":
             rect = self._m(ref.page).inverted().apply_rect(corners)
@@ -638,6 +697,44 @@ class EditLayer(QObject):
         if data["type"] == "text":
             values["fit"] = False
         self.ask(ref.page, "update", {"id": ref.key, "values": values})
+
+    def _full_box(self, data: dict) -> list[float]:
+        """Where the whole image would lie, in the frame of the object."""
+        x0, y0, x1, y1 = data["box"]
+        left, top, right, bottom = data["crop"]
+        w, h = (x1 - x0) / (right - left), (y1 - y0) / (bottom - top)
+        return [x0 - left * w, y0 - top * h, x0 + (1 - left) * w, y0 + (1 - top) * h]
+
+    def _full_image(self, ref: Ref, data: dict) -> QRectF:
+        if ref.kind == "image":
+            return self._quad(ref, data)
+        x0, y0, x1, y1 = self._frame(ref.page, data).apply_rect(tuple(self._full_box(data)))
+        return QRectF(x0, y0, x1 - x0, y1 - y0)
+
+    def _crop_image(self, ref: Ref, data: dict, r: QRectF) -> None:
+        def within(box, full) -> list[float]:
+            w, h = full[2] - full[0], full[3] - full[1]
+            parts = ((box[0] - full[0]) / w, (box[1] - full[1]) / h,
+                     (box[2] - full[0]) / w, (box[3] - full[1]) / h)  # fmt: skip
+            return [min(1.0, max(0.0, v)) for v in parts]
+
+        corners = r.getCoords()
+        self._ghost(ref.page, lambda p: self._paint_boxes(p, [r]))
+        if ref.kind == "image":
+            rect = self._m(ref.page).inverted().apply_rect(corners)
+            crop = within(corners, self._quad(ref, data).getCoords())
+
+            def then(made: dict) -> None:
+                self._select_made(ref.page)(made)
+                self.set_cropping(True)
+
+            self.ask(ref.page, "crop_picture",
+                     {"index": ref.key, "crop": crop, "box": list(rect)}, then)  # fmt: skip
+            return
+        box = list(self._frame(ref.page, data).inverted().apply_rect(corners))
+        values = {"box": box, "crop": within(box, self._full_box(data))}
+        self.ask(ref.page, "update", {"id": ref.key, "values": values,
+                                      "label": "Bild zuschneiden"})  # fmt: skip
 
     def _line_ends(self, drag: _Drag, ref: Ref, data: dict) -> tuple[QPointF, QPointF]:
         stroke = self._points(ref.page, data)[0]
@@ -965,6 +1062,11 @@ class EditLayer(QObject):
         for ref, data in self.selected():
             if ref.page == n and not dragging and not self.editor:
                 self._paint_selected(painter, ref, data, accent)
+        if self.area and self.area[0] == n:
+            tint = QColor(accent)
+            tint.setAlpha(30)
+            painter.fillRect(self.area_rect(), tint)
+            self._paint_boxes(painter, [self.area_rect()])
         if self._drag and self._drag.page == n:
             self._paint_drag(painter, self._drag, accent)
             for a, b in self._guides:
@@ -1053,7 +1155,7 @@ class EditLayer(QObject):
         elif drag.kind == "draw":
             path = self._shape_path(self.tool, drag.start, drag.pos)
             self._paint_path(painter, path, self.tool, self.style)
-        elif drag.kind == "marquee":
+        elif drag.kind in ("marquee", "area"):
             area = QRectF(drag.start, drag.pos).normalized()
             tint = QColor(accent)
             tint.setAlpha(30)

@@ -56,14 +56,15 @@ def describe(doc: pymupdf.Document, pno: int) -> dict:
         "objects": objects,
         "images": pictures,
         "annots": annotations.listing(page),
-        "runs": _text_runs(page, [o["rect"] for o in objects if o["type"] == "text"]),
+        "runs": _text_runs(page, [o for o in objects if o["type"] == "text"]),
     }
 
 
-def _text_runs(page: pymupdf.Page, own: list[list[float]]) -> list[dict]:
+def _text_runs(page: pymupdf.Page, own: list[dict]) -> list[dict]:
     """Pieces of one line in one style: what a click offers for editing."""
     flags = pymupdf.TEXT_PRESERVE_WHITESPACE | pymupdf.TEXT_MEDIABOX_CLIP
-    mine = [pymupdf.Rect(r) for r in own]
+    # Slanted text (watermarks) lies across other text: there only slanted runs are its own.
+    mine = [(pymupdf.Rect(o["rect"]), all(abs(v) > 1e-3 for v in o["frame"][:4])) for o in own]
     out = []
     for block in page.get_text("rawdict", flags=flags)["blocks"]:
         for line in block.get("lines", ()):
@@ -89,7 +90,8 @@ def _text_runs(page: pymupdf.Page, own: list[list[float]]) -> list[dict]:
         for c in chars[1:]:
             rect |= pymupdf.Rect(c["bbox"])
         middle = (rect.tl + rect.br) / 2
-        if any(r.contains(middle) for r in mine):
+        slanted = all(abs(v) > 1e-3 for v in run["dir"])
+        if any(r.contains(middle) and slanted == s for r, s in mine):
             continue  # text objects are edited as objects
         font, size, colour = run["style"]
         runs.append({
@@ -127,19 +129,21 @@ def _replace_text(doc, pno, needle, replacement, x, y, code="", substitute=False
     return {"rects": [list(r) for r in rects]}
 
 
-def _snapshot(doc, pno) -> pymupdf.Pixmap:
+def _snapshot(doc, pno, pixels: int = CHECK_PIXELS) -> pymupdf.Pixmap:
     page = doc[pno]
     area = max(1.0, page.rect.width * page.rect.height)
-    scale = min(1.5, (CHECK_PIXELS / area) ** 0.5)
+    scale = min(1.5, (pixels / area) ** 0.5)
     return page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False)
 
 
-def _guarded(doc, pno, content: PageContent, change: Callable[[], list]):
+def _guarded(
+    doc, pno, content: PageContent, change: Callable[[], list], pixels: int = CHECK_PIXELS
+):
     """Store what ``change`` did and prove that only the areas it returns look different."""
-    before = _snapshot(doc, pno)
+    before = _snapshot(doc, pno, pixels)
     areas = change()
     content.store()
-    after = _snapshot(doc, pno)
+    after = _snapshot(doc, pno, pixels)
     page = doc[pno]
     scale = before.width / max(1.0, page.rect.width)
     masks = []
@@ -415,6 +419,18 @@ def _annot_colour(doc, pno, xref, colour):
     return {"annot": xref}
 
 
+def _repeated(doc, pno, role, items, values):
+    from .page_layout import put_repeated
+
+    return put_repeated(doc, pno, role, items, values)
+
+
+def _crop_page(doc, pno, margins):
+    from .page_layout import crop
+
+    crop(doc, pno, margins)
+
+
 _ACTIONS = {
     "text": _replace_text,
     "add": _add,
@@ -431,4 +447,6 @@ _ACTIONS = {
     "stamp": _stamp,
     "annot_text": _annot_text,
     "annot_colour": _annot_colour,
+    "repeated": _repeated,
+    "crop_page": _crop_page,
 }

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
+from importlib import resources
 from string import Template
 
 from PySide6.QtCore import QObject, Qt, Signal
@@ -114,8 +115,9 @@ QPushButton:pressed { background: $pressed; }
 QPushButton:focus { border: 2px solid $accent; padding: 0px 15px; }
 QPushButton:disabled { color: $text_disabled; border-color: $border; }
 QPushButton[role="primary"], QPushButton:default {
-    background: $accent; color: $on_accent; border: 1px solid $accent; font-weight: 600;
+    background: $accent; color: $on_accent; border: 1px solid $accent;
 }
+QPushButton[role="primary"] { font-weight: 600; }
 QPushButton[role="primary"]:hover, QPushButton:default:hover { background: $accent_hover; }
 QPushButton[role="primary"]:pressed, QPushButton:default:pressed { background: $accent_pressed; }
 QPushButton[role="primary"]:focus { border: 2px solid $text; }
@@ -144,8 +146,10 @@ QComboBox {
     background: $panel; color: $text; border: 1px solid $border_control; border-radius: 4px;
     padding: 0px 8px; min-height: 24px; min-width: 64px;
 }
-QComboBox::drop-down { border: none; width: 18px; }
+QComboBox::drop-down { border: none; width: 22px; }
+QComboBox::down-arrow { image: url("$chevron"); width: 14px; height: 14px; }
 QComboBox:focus { border: 2px solid $accent; }
+QDialog QComboBox { min-height: 30px; }
 QComboBox QAbstractItemView { background: $panel; border: 1px solid $border; }
 QToolButton[role="icon"]:checked { background: $selection; }
 QWidget#tabRow { background: $app_bg; border-bottom: 1px solid $border; }
@@ -188,6 +192,7 @@ QFrame#messageBar {
     border: 1px solid $border; border-radius: ${radius}px; background: $panel; margin: 8px 12px;
 }
 QFrame#messageBar[severity="error"] { background: $error_bg; border-color: $error; }
+QFrame#messageBar[severity="success"] { border-color: $success; }
 QFrame#messageBar[severity="warning"] { background: $warning_bg; border-color: $warning; }
 
 QFrame#dropZone {
@@ -248,6 +253,10 @@ def stylesheet(t: Tokens) -> str:
     values = {name: getattr(t, name) for name in Tokens.__dataclass_fields__}
     return _QSS.substitute(
         values, font_px=FONT_PX, title_px=FONT_TITLE_PX, heading_px=FONT_HEADING_PX, radius=RADIUS,
+        chevron=(
+            resources.files("pdfstudio") / "resources" / "icons"
+            / f"combo-{'dark' if t is DARK else 'light'}.svg"
+        ).as_posix(),
         icon_button=CONTROL_HEIGHT - 2, control_inner=CONTROL_HEIGHT - 2,
     )  # fmt: skip
 

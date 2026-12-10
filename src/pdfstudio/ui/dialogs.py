@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QDoubleSpinBox,
     QFormLayout,
     QFrame,
+    QHBoxLayout,
     QInputDialog,
     QLineEdit,
     QMessageBox,
@@ -36,7 +37,7 @@ def tr(text: str) -> str:
 
 
 class _Form(QDialog):
-    def __init__(self, parent: QWidget, title: str, ok: str):
+    def __init__(self, parent: QWidget, title: str, ok: str, beside: QWidget | None = None):
         super().__init__(parent)
         self.setWindowTitle(title)
         box = QVBoxLayout(self)
@@ -45,7 +46,16 @@ class _Form(QDialog):
         self.form = QFormLayout()
         self.form.setVerticalSpacing(theme.SPACE_S)
         self.form.setHorizontalSpacing(theme.SPACE_L)
-        box.addLayout(self.form)
+        if beside:
+            body, column = QHBoxLayout(), QVBoxLayout()
+            body.setSpacing(theme.SPACE_L)
+            body.addWidget(beside, 1)
+            column.addLayout(self.form)
+            column.addStretch()
+            body.addLayout(column)
+            box.addLayout(body, 1)
+        else:
+            box.addLayout(self.form)
         self.error = label("", "error")
         self.error.setWordWrap(True)
         self.error.hide()
@@ -65,6 +75,17 @@ class _Form(QDialog):
         widget.setMinimumHeight(theme.CONTROL_HEIGHT)
         widget.setAccessibleName(text.rstrip(":"))
         return widget
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        for button in self.findChildren(QPushButton):  # Enter always means the main button
+            button.setAutoDefault(button is self.ok)
+        self.ok.setDefault(True)
+        for i in range(self.form.rowCount()):
+            item = self.form.itemAt(i, QFormLayout.ItemRole.FieldRole)
+            if item and item.widget() and item.widget().focusPolicy() != Qt.FocusPolicy.NoFocus:
+                item.widget().setFocus()
+                return
 
     def show_error(self, text: str) -> None:
         self.error.setText(text)
@@ -209,6 +230,14 @@ def confirm_link(parent: QWidget, url: str) -> bool:
         parent, tr("Link öffnen?"),
         tr("Dieser Link führt zu einer Adresse ausserhalb des Dokuments:"),
         url, tr("Im Browser öffnen"), tr("Abbrechen"),
+    )  # fmt: skip
+
+
+def confirm_replace(parent: QWidget, names: list[str]) -> bool:
+    shown = names[:8] + ["…"] * (len(names) > 8)
+    return not _choose(
+        parent, tr("Dateien ersetzen?"), tr("Diese Dateien gibt es dort schon:"),
+        "\n".join(shown), tr("Ersetzen"), tr("Abbrechen"),
     )  # fmt: skip
 
 

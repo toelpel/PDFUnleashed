@@ -28,7 +28,7 @@ from .icons import icon
 
 TABS: dict[str, tuple[str, tuple[tuple[str, ...], ...]]] = {
     "start": ("&Start", (
-        ("open", "save", "print"), ("select", "hand"), ("fit_page", "fit_width"),
+        ("open", "save", "print"), ("select", "hand", "area"), ("fit_page", "fit_width"),
         ("find",), ("sidebar",),
     )),
     "edit": ("&Bearbeiten", (
@@ -40,14 +40,18 @@ TABS: dict[str, tuple[str, tuple[tuple[str, ...], ...]]] = {
     )),
     "pages": ("S&eiten", (
         ("rotate_left", "rotate_right"), ("duplicate", "delete_pages"),
-        ("insert_blank", "insert_pdf", "insert_images"), ("crop", "page_text"),
-        ("export_pages", "split"),
+        ("insert_pages", "page_text"), ("crop", "page_size"),
+        ("export", "split", "merge"),
     )),
     "view": ("&Ansicht", (
         ("zoom_in", "zoom_out", "zoom_100"), ("fit_page", "fit_width"),
         ("continuous", "sidebar"), ("fullscreen", "theme"),
     )),
 }  # fmt: skip
+
+
+# Buttons that only open a menu.
+MENUS = {"insert_pages", "page_text"}
 
 
 class CommandSearch(QLineEdit):
@@ -74,7 +78,7 @@ class CommandSearch(QLineEdit):
         self._found = {}
         for name in self._actions.names():
             action = self._actions[name]
-            if action.isEnabled():
+            if action.isEnabled() and name not in MENUS:
                 keys = action.shortcut().toString(action.shortcut().SequenceFormat.NativeText)
                 text = action.text().removesuffix(" …")
                 self._found[f"{text}   {keys}" if keys else text] = action
@@ -174,11 +178,12 @@ class Ribbon(QWidget):
         self.tabs.setVisible(is_open)
         self.stack.setVisible(is_open)
 
-    def add_menu(self, command: str, menu: QMenu) -> None:
-        """Give a command on the ribbon an arrow with choices."""
+    def add_menu(self, command: str, menu: QMenu, *, only: bool = False) -> None:
+        """Give a command on the ribbon an arrow with choices; ``only``: it is just the choices."""
+        mode = QToolButton.ToolButtonPopupMode
         for bar in self.bars.values():
             for action in bar.actions():
                 if action.objectName() == command:
                     button = bar.widgetForAction(action)
                     button.setMenu(menu)
-                    button.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
+                    button.setPopupMode(mode.InstantPopup if only else mode.MenuButtonPopup)

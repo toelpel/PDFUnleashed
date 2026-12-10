@@ -8,7 +8,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from PySide6.QtCore import QMimeData, Qt, QTimer, QUrl
-from PySide6.QtGui import QAction, QActionGroup, QDesktopServices, QGuiApplication
+from PySide6.QtGui import QAction, QActionGroup, QDesktopServices, QGuiApplication, QImage
 from PySide6.QtWidgets import (
     QDialog,
     QFileDialog,
@@ -26,12 +26,13 @@ from pdfstudio.infrastructure.storage.sessions import Orphan, SessionStore
 from pdfstudio.infrastructure.storage.settings import Settings
 from pdfstudio.infrastructure.worker.client import WorkerClient
 
-from . import dialogs, theme
+from . import dialogs, page_dialogs, theme
 from .actions import ActionRegistry
 from .components import EmptyState, IconButton, MessageBar
 from .document_view import DocumentView
 from .edit_layer import SHAPES, STAMPS
 from .icons import icon
+from .jobs import JobRun
 from .pages import IMAGE_SUFFIXES, PageList, decode_pages, encode_pages
 from .pages import MIME as PAGE_MIME
 from .ribbon import Ribbon
@@ -41,7 +42,7 @@ from .theme import ThemeManager, ThemeMode
 APP_NAME = "PDF Studio"
 OBJECT_MIME = "application/x-pdfstudio-objects"
 EDIT_TOOLS = ("edit", "add_text", "add_image", "sign", *SHAPES, "ink")
-_READ_TOOLS = ("select", "hand")
+_READ_TOOLS = ("select", "hand", "area")
 TAB_TOOLS = {
     "start": _READ_TOOLS, "view": _READ_TOOLS, "pages": _READ_TOOLS,
     "edit": (*EDIT_TOOLS, "hand"), "comment": (*_READ_TOOLS, "note", "stamp", "ink"),
@@ -49,7 +50,8 @@ TAB_TOOLS = {
 _PDF_FILTER = "PDF-Dateien (*.pdf)"
 _PAGE_ACTIONS = (
     "rotate_left", "rotate_right", "duplicate", "delete_pages", "paste_pages",
-    "insert_blank", "insert_pdf", "insert_images",
+    "insert_blank", "insert_pdf", "insert_images", "insert_pages", "crop", "page_size",
+    "page_text", "page_numbers", "header_footer", "watermark",
 )  # fmt: skip
 
 
@@ -135,7 +137,7 @@ class MainWindow(QMainWindow):
         file = self._file_menu
         fill(file, "open")
         self._recent_menu = file.addMenu(self.tr("Zuletzt verwendet"))
-        fill(file, None, "save", "save_as", None)
+        fill(file, None, "save", "save_as", "export", None, "print", None, "merge", "split", None)
         modes = file.addMenu(icon("palette"), self.tr("Design"))
         group = QActionGroup(self)
         self._mode_actions: dict[ThemeMode, QAction] = {}
@@ -155,6 +157,13 @@ class MainWindow(QMainWindow):
         fill(self._pages_menu, "organize", None, "rotate_left", "rotate_right", "duplicate",
              "delete_pages", None, "copy_pages", "paste_pages", None, "insert_blank",
              "insert_pdf", "insert_images")  # fmt: skip
+
+        inserting = QMenu(self)
+        fill(inserting, "insert_blank", "insert_pdf", "insert_images", None, "paste_pages")
+        self.ribbon.add_menu("insert_pages", inserting, only=True)
+        lettering = QMenu(self)
+        fill(lettering, "page_numbers", "header_footer", "watermark")
+        self.ribbon.add_menu("page_text", lettering, only=True)
 
         stamps = QMenu(self)
         for name in STAMPS:
@@ -183,7 +192,8 @@ class MainWindow(QMainWindow):
         a["quit"].triggered.connect(self.close)
         a["next_tab"].triggered.connect(lambda: self._cycle(1))
         a["prev_tab"].triggered.connect(lambda: self._cycle(-1))
-        for name in ("select", "hand", "add_text", "add_image", *SHAPES, "ink", "note", "stamp"):
+        for name in ("select", "hand", "add_text", "add_image", *SHAPES, "ink", "note", "stamp",
+                     "area"):  # fmt: skip
             a[name].triggered.connect(lambda _=False, name=name: self._pick_tool(name))
         a["edit_tool"].triggered.connect(lambda: self._pick_tool("edit"))
         a["sign"].triggered.connect(self._sign)
@@ -193,7 +203,19 @@ class MainWindow(QMainWindow):
         on_view("to_front", lambda v: v.layer.order(True))
         on_view("to_back", lambda v: v.layer.order(False))
         on_view("image_replace", self._replace_image)
+        a["crop_image"].triggered.connect(
+            lambda on: self._with_view(lambda v: v.layer.set_cropping(on))
+        )
         on_view("paste", self._paste)
+        on_view("print", self._print)
+        on_view("crop", self._crop)
+        on_view("page_size", self._page_size)
+        on_view("page_numbers", lambda v: self._repeat(v, "number"))
+        on_view("header_footer", lambda v: self._repeat(v, "header"))
+        on_view("watermark", lambda v: self._repeat(v, "watermark"))
+        on_view("export", self._export)
+        on_view("split", self._split)
+        a["merge"].triggered.connect(lambda: self.merge())
         a["search_command"].triggered.connect(self.ribbon.search.setFocus)
         self.ribbon.tab_changed.connect(self._ribbon_changed)
         a["theme"].triggered.connect(self._toggle_theme)
@@ -349,8 +371,15 @@ class MainWindow(QMainWindow):
             )
         view.layer.tool_finished.connect(self._base_tool)
         view.layer.selection_changed.connect(self._sync)
+        view.layer.area_changed.connect(self._sync)
         view.layer.image_wanted.connect(lambda place: self._choose_image(view, place))
         view.layer.signature = self._signature()
+        bubble = view.area_bubble
+        bubble.text_wanted.connect(lambda: self._copy_area_text(view))
+        bubble.image_wanted.connect(
+            lambda: self._area_image(view, QGuiApplication.clipboard().setImage)
+        )
+        bubble.save_wanted.connect(lambda: self._save_area(view))
         view.grid.doubleClicked.connect(lambda _i: self.ribbon.set_tab("start"))
         view.style_bar.set_tab(self.ribbon.tab)
         c.set_tool(self._tool)
@@ -556,6 +585,202 @@ class MainWindow(QMainWindow):
         menu.exec(pages.viewport().mapToGlobal(pos))
         menu.deleteLater()
 
+    # ------------------------------------------------------------ page layout
+    def _ask(self, dialog: QDialog) -> bool:
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, False)
+        dialog.finished.connect(dialog.deleteLater)
+        return dialog.exec() == QDialog.DialogCode.Accepted
+
+    def _crop(self, view: DocumentView) -> None:
+        dialog = page_dialogs.CropDialog(view)
+        if self._ask(dialog):
+            view.change("crop", pages=dialog.chosen, margins=dialog.margins)
+
+    def _page_size(self, view: DocumentView) -> None:
+        dialog = page_dialogs.PageSizeDialog(view)
+        if self._ask(dialog):
+            view.change("resize", pages=dialog.chosen, **dialog.value())
+
+    def _repeat(self, view: DocumentView, role: str) -> None:
+        dialog = page_dialogs.RepeatDialog(view, role)
+        if self._ask(dialog):
+            view.change("repeat", pages=dialog.chosen, role=role, items=dialog.items,
+                        start=dialog.start.value())  # fmt: skip
+
+    # ------------------------------------------------------------ print and export
+    def _print(self, view: DocumentView) -> None:
+        from .printing import PrintDialog
+
+        dialog = PrintDialog(view)
+        if self._ask(dialog):
+            dialog.run(
+                lambda: self.message.show_message(
+                    "success",
+                    self.tr("«{0}» wurde an den Drucker gesendet.").format(view.path.name),
+                ),
+                self._job_failed,
+            )
+
+    def _job_failed(self, _code: str, message: str) -> None:
+        self.message.show_message("error", message)
+
+    def _made(self, text: str, folder: Path) -> None:
+        self.message.show_message("success", text, (
+            self.tr("Ordner öffnen"),
+            lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder))),
+        ))  # fmt: skip
+
+    def _target(self, title: str, name: Path, kinds: str) -> Path | None:
+        """Where to write a new file; never over a document that is open."""
+        chosen, _ = QFileDialog.getSaveFileName(self, title, str(name), kinds)
+        if not chosen:
+            return None
+        path = Path(chosen).resolve()
+        if path.suffix.lower() != name.suffix:
+            path = path.with_name(path.name + name.suffix)
+        return None if self._is_open([path]) else path
+
+    def _is_open(self, paths: list[Path]) -> bool:
+        taken = {v.path for v in self.views()} & set(paths)
+        for path in taken:
+            self.message.show_message(
+                "error", self.tr("{0} ist geöffnet und wird nicht überschrieben.").format(path.name)
+            )
+        return bool(taken)
+
+    def _folder_for(self, view: DocumentView, names: list[str]) -> list[Path] | None:
+        """Paths in a folder the user picks, after asking about files that exist."""
+        folder = QFileDialog.getExistingDirectory(
+            self, self.tr("Ordner für die neuen Dateien"), str(view.path.parent)
+        )
+        if not folder:
+            return None
+        paths = [(Path(folder) / n).resolve() for n in names]
+        if self._is_open(paths):
+            return None
+        there = [p for p in paths if p.exists()]
+        if there and not dialogs.confirm_replace(self, [p.name for p in there]):
+            return None
+        return paths
+
+    def _run_jobs(self, title: str, jobs: list, done: Callable[[list], None]) -> None:
+        JobRun(self, self._worker, title, jobs, done, self._job_failed)
+
+    def _export(self, view: DocumentView) -> None:
+        dialog = page_dialogs.ExportDialog(view)
+        if not self._ask(dialog):
+            return
+        kind, pages, stem = dialog.kind, dialog.chosen, view.path.stem
+        if kind in ("pdf", "txt"):
+            name = f"{stem} {self.tr('Auszug')}.pdf" if kind == "pdf" else f"{stem}.txt"
+            filters = _PDF_FILTER if kind == "pdf" else self.tr("Textdateien (*.txt)")
+            path = self._target(self.tr("Exportieren"), view.path.with_name(name), filters)
+            if not path:
+                return
+            op = "extract" if kind == "pdf" else "export_text"
+
+            def written(results: list) -> None:
+                if kind == "txt" and not results[0]["chars"]:
+                    self.message.show_message(
+                        "warning", self.tr("Diese Seiten enthalten keinen Text, nur Bilder.")
+                    )
+                else:
+                    self._made(self.tr("Exportiert: {0}").format(path.name), path.parent)
+
+            jobs = [(op, {"session": view.session, "pages": pages, "path": str(path)})]
+            self._run_jobs(self.tr("Wird exportiert …"), jobs, written)
+            return
+        digits = len(str(len(view.model.pages)))
+        names = [f"{stem} {n + 1:0{digits}}.{kind}" for n in pages]
+        if paths := self._folder_for(view, names):
+            jobs = [
+                ("export_image", {"session": view.session, "page": n, "path": str(p),
+                                  "dpi": dialog.dpi.currentData()})
+                for n, p in zip(pages, paths, strict=True)
+            ]  # fmt: skip
+            self._run_jobs(
+                self.tr("Wird exportiert …"), jobs,
+                lambda r: self._made(
+                    self.tr("{0} Bilder exportiert.").format(len(r)), paths[0].parent
+                ),
+            )  # fmt: skip
+
+    def _split(self, view: DocumentView) -> None:
+        def ask(outline: list, _payload) -> None:
+            dialog = page_dialogs.SplitDialog(view, outline)
+            if not self._ask(dialog):
+                return
+            if paths := self._folder_for(view, [f"{name}.pdf" for name, _ in dialog.parts]):
+                jobs = [
+                    ("extract", {"session": view.session, "pages": pages, "path": str(p)})
+                    for (_, pages), p in zip(dialog.parts, paths, strict=True)
+                ]
+                self._run_jobs(
+                    self.tr("Wird aufgeteilt …"), jobs,
+                    lambda r: self._made(
+                        self.tr("{0} Dateien erstellt.").format(len(r)), paths[0].parent
+                    ),
+                )  # fmt: skip
+
+        self._worker.request("outline", {"session": view.session}, ask, self._job_failed)
+
+    def merge(self, paths: list[Path] | None = None) -> None:
+        """Join PDFs into a new file and open it."""
+        if paths is None:
+            paths = [v.path for v in self.views() if not v.state["dirty"]]
+        if not paths:
+            names, _ = QFileDialog.getOpenFileNames(
+                self, self.tr("PDFs zum Zusammenführen wählen"), "", _PDF_FILTER
+            )
+            paths = [Path(n) for n in names]
+            if not paths:
+                return
+        dialog = page_dialogs.MergeDialog(self, paths)
+        if not self._ask(dialog):
+            return
+        chosen = dialog.paths()
+        name = chosen[0].with_name(self.tr("Zusammengeführt") + ".pdf")
+        path = self._target(self.tr("Speichern unter"), name, _PDF_FILTER)
+        if not path or path in chosen:
+            return
+        job = ("merge", {"items": [{"path": str(p)} for p in chosen], "path": str(path)})
+        self._run_jobs(self.tr("Wird zusammengeführt …"), [job], lambda _r: self.open_path(path))
+
+    # ------------------------------------------------------------ marked area
+    def _copy_area_text(self, view: DocumentView) -> None:
+        text = view.canvas.text_in(*view.layer.area)
+        if text:
+            QGuiApplication.clipboard().setText(text)
+        else:
+            self.message.show_message("info", self.tr("In diesem Bereich ist kein Text."))
+
+    def _area_image(self, view: DocumentView, use: Callable[[QImage], None]) -> None:
+        n, box = view.layer.area
+        dpi = 200
+        clip = [round(v * dpi / 72) for v in box]
+
+        def ready(info: dict, data) -> None:
+            use(QImage(data, info["w"], info["h"], info["stride"],
+                       QImage.Format.Format_RGB888).copy())  # fmt: skip
+
+        self._worker.request(
+            "render", {"session": view.session, "page": n, "scale": dpi / 72, "clip": clip},
+            ready, self._job_failed, priority=2,
+        )  # fmt: skip
+
+    def _save_area(self, view: DocumentView) -> None:
+        name = view.path.with_name(f"{view.path.stem} {self.tr('Ausschnitt')}.png")
+        path = self._target(self.tr("Ausschnitt speichern"), name, self.tr("PNG-Bild (*.png)"))
+
+        def save(image: QImage) -> None:
+            if image.save(str(path)):
+                self._made(self.tr("Gespeichert: {0}").format(path.name), path.parent)
+            else:
+                self._job_failed("io", self.tr("Die Datei konnte nicht geschrieben werden."))
+
+        if path and view.layer.area:
+            self._area_image(view, save)
+
     # ------------------------------------------------------------ editing
     def _mark(self, view: DocumentView, kind: str) -> None:
         if not view.layer.mark(kind):
@@ -581,6 +806,8 @@ class MainWindow(QMainWindow):
             mime = QMimeData()
             mime.setData(OBJECT_MIME, json.dumps([view.session, objects]).encode())
             QGuiApplication.clipboard().setMimeData(mime)
+        elif view.layer.area:
+            self._copy_area_text(view)
         else:
             view.canvas.copy_selection()
 
@@ -843,7 +1070,9 @@ class MainWindow(QMainWindow):
         layer = view.layer
         kinds = layer.selected_kinds()
         objects = bool(kinds - {"annot"})
-        a["copy"].setEnabled((c.has_selection() or objects) and not organizing)
+        a["copy"].setEnabled(
+            (c.has_selection() or objects or layer.area is not None) and not organizing
+        )
         a["paste"].setEnabled(editable)
         for name in ("edit_tool", "add_text", "add_image", "sign", *SHAPES, "ink", "note", "stamp"):
             a[name].setEnabled(editable or (view.busy != "" and not state["blocked"]))
@@ -852,6 +1081,11 @@ class MainWindow(QMainWindow):
         a["delete_object"].setEnabled(bool(kinds) and editable)
         for name in ("to_front", "to_back"):
             a[name].setEnabled(objects and "picture" not in kinds and editable)
+        a["crop_image"].setEnabled(a["delete_object"].isEnabled())
+        a["crop_image"].setChecked(layer.cropping)
+        a["print"].setEnabled(ready and state["printable"])
+        for name in ("export", "split"):
+            a[name].setEnabled(ready)
         a["image_replace"].setEnabled(
             editable and len(layer.selection) == 1 and bool(kinds & {"image", "picture"})
         )

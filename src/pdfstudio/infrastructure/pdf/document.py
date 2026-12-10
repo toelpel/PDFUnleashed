@@ -14,7 +14,7 @@ import pymupdf
 
 from pdfstudio.infrastructure.storage.working_copy import WorkingCopy, unchanged
 
-from . import page_edit
+from . import page_edit, page_layout
 from .errors import PdfError
 
 _DAMAGED = "Die Datei ist kein gültiges PDF oder stark beschädigt."
@@ -117,6 +117,8 @@ class PdfDocument:
             "blocked": self.blocked(),
             "signed": self.doc.get_sigflags() > 0,
             "repaired": bool(self.doc.is_repaired),
+            "printable": not self._restricted
+            or bool(self.doc.permissions & (pymupdf.PDF_PERM_PRINT | pymupdf.PDF_PERM_PRINT_HQ)),
         }
 
     def outline(self) -> list[dict]:
@@ -330,6 +332,62 @@ class PdfDocument:
                 page.insert_image(page.rect, stream=data, rotate=turn)
 
         return self._inserting(at, "Bilder einfügen", insert)
+
+    # ------------------------------------------------------------ page layout
+    def crop(self, pages: Sequence[int], margins: Sequence[float] | None) -> None:
+        """Crop by margins as the pages are seen; None shows them completely again."""
+        chosen = self._checked(pages)
+
+        def apply(doc):
+            for n in chosen:
+                if margins is None:
+                    page_layout.uncrop(doc, n)
+                else:
+                    page_layout.crop(doc, n, list(margins))
+
+        label = "Seiten zuschneiden" if margins else "Zuschnitt aufheben"
+        self._change(label, apply, chosen)
+
+    def resize(self, pages: Sequence[int], size: Sequence[float], scale: bool, turn: bool) -> None:
+        """New paper size; with ``turn`` each page keeps its orientation."""
+        chosen = self._checked(pages)
+
+        def apply(doc):
+            for n in chosen:
+                w, h = size
+                wide = doc[n].rect.width > doc[n].rect.height
+                if turn and wide != (w > h):
+                    w, h = h, w
+                page_layout.resize(doc, n, w, h, scale)
+
+        self._change("Seitengrösse ändern", apply, chosen)
+
+    def repeat(self, pages: Sequence[int], role: str, items: list[dict], start: int = 1) -> None:
+        """Page numbers, headers or a watermark; what was there of this kind is replaced.
+
+        Without items it is removed, also from pages that are not listed.
+        """
+        chosen = self._checked(pages)
+        if not items:
+            chosen = [
+                n for n in range(self.doc.page_count) if page_layout.has_role(self.doc, n, role)
+            ]
+            if not chosen:
+                raise PdfError("nothing", "Davon ist in diesem Dokument nichts vorhanden.")
+
+        def apply(doc):
+            for k, n in enumerate(chosen):
+                values = self.placeholders(start + k, start + len(chosen) - 1)
+                page_layout.put_repeated(doc, n, role, items, values)
+
+        name = {"number": "Seitenzahlen", "header": "Kopf-/Fusszeile"}.get(role, "Wasserzeichen")
+        self._change(f"{name} {'einfügen' if items else 'entfernen'}", apply, chosen)
+
+    def placeholders(self, number: int, count: int) -> dict[str, str]:
+        return {
+            "seite": str(number), "seiten": str(count),
+            "datum": time.strftime("%d.%m.%Y"), "datei": Path(self.copy.state.source).stem,
+        }  # fmt: skip
 
     # ------------------------------------------------------------ page content
     def edit(self, page: int, action: str, args: dict) -> dict:

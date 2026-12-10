@@ -186,7 +186,7 @@ class StyleBar(QWidget):
         self._row.addStretch()
         self.buttons = {
             n: IconButton(actions[n])
-            for n in ("image_replace", "to_front", "to_back", "delete_object")
+            for n in ("crop_image", "image_replace", "to_front", "to_back", "delete_object")
             if n in actions.names()
         }
         for b in self.buttons.values():
@@ -266,6 +266,7 @@ class StyleBar(QWidget):
             self.buttons["to_back"].setVisible(own)
             image = len(chosen) == 1 and bool(kinds & {"image", "picture"})
             self.buttons["image_replace"].setVisible(image)
+            self.buttons["crop_image"].setVisible(image)
         self._load(style)
         self.hint.setText(self._hint(tool, bool(chosen), typing))
         self.hint.setVisible(bool(self.hint.text()))
@@ -289,6 +290,8 @@ class StyleBar(QWidget):
     def _hint(self, tool: str, chosen: bool, typing: bool) -> str:
         if typing:
             return ""
+        if self._layer.cropping:
+            return self.tr("Am Rahmen ziehen, um das Bild zuzuschneiden. Esc beendet.")
         if chosen:
             count = len(self._layer.selected())
             return self.tr("{0} Objekte").format(count) if count > 1 else ""
@@ -342,5 +345,53 @@ class SelectionBubble(QFrame):
             at.setY(round(last.top()) - 8 - self.height())
         at.setX(max(4, min(at.x(), view.width() - self.width() - 4)))
         self.move(at)
+        self.show()
+        self.raise_()
+
+
+class AreaBubble(QFrame):
+    """What can be done with a marked part of a page."""
+
+    text_wanted = Signal()
+    image_wanted = Signal()
+    save_wanted = Signal()
+
+    def __init__(self, layer: EditLayer):
+        super().__init__(layer.canvas.viewport())
+        self._layer = layer
+        self.setObjectName("bubble")
+        self.row = QHBoxLayout(self)
+        self.row.setContentsMargins(*[theme.SPACE_XS] * 4)
+        self.row.setSpacing(2)
+        for text, signal in (
+            (self.tr("Text kopieren"), self.text_wanted),
+            (self.tr("Bild kopieren"), self.image_wanted),
+            (self.tr("Als Bild speichern …"), self.save_wanted),
+        ):
+            self.add(text, signal.emit)
+        self.hide()
+        layer.area_changed.connect(self.place)
+        layer.canvas.zoom_changed.connect(lambda _z: self.place())
+        for bar in (layer.canvas.verticalScrollBar(), layer.canvas.horizontalScrollBar()):
+            bar.valueChanged.connect(lambda _v: self.place())
+
+    def add(self, text: str, fn: Callable[[], None]) -> None:
+        button = QToolButton(text=text)
+        button.setProperty("role", "text")
+        button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        button.clicked.connect(fn)
+        self.row.addWidget(button)
+
+    def place(self) -> None:
+        if not self._layer.area:
+            self.hide()
+            return
+        area, view = self._layer.area_rect(), self._layer.canvas.viewport().rect()
+        self.adjustSize()
+        y = round(area.bottom()) + 8
+        if y + self.height() > view.height():
+            y = max(4, round(area.top()) - 8 - self.height())
+        x = round(area.center().x() - self.width() / 2)
+        self.move(max(4, min(x, view.width() - self.width() - 4)), y)
         self.show()
         self.raise_()
