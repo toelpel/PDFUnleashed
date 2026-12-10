@@ -443,7 +443,9 @@ def test_a_hit_across_two_lines(engine):
     e = engine(paragraph())
     lines = rows(e._doc("s").doc)
     query = f"{lines[0].split()[-1]} {lines[1].split()[0]}"
-    e.change("s", "replace", pages=all_hits(e, query), replacement="X Y")
+    hits = all_hits(e, query)
+    assert hits[0][1][0]["before"].endswith(" ") and hits[0][1][0]["after"].startswith(" ")
+    e.change("s", "replace", pages=hits, replacement="X Y")
     assert "X Y" in " ".join(rows(e._doc("s").doc))
 
 

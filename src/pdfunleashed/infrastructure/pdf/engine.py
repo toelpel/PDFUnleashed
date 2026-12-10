@@ -187,10 +187,13 @@ class PdfEngine:
             found = []
             for start, end in find(text, query, case=case, words=words):
                 x0, y0, _, y1 = text.chars[start].rect
+                chars = text.chars
+                new_line = start > 0 and chars[start - 1].line != chars[start].line
+                ends = end < len(chars) and chars[end].line != chars[end - 1].line
                 found.append({
                     "x": x0 + 0.1, "y": y1 - 0.25 * (y1 - y0), "text": text.text(start, end),
-                    "before": " ".join(text.text(start - 40, start).split("\n")),
-                    "after": " ".join(text.text(end, end + 40).split("\n")),
+                    "before": " ".join(text.text(max(0, start - 40), start).split("\n")) + " " * new_line,
+                    "after": " " * ends + " ".join(text.text(end, end + 40).split("\n")),
                     "rects": text.rects(start, end),
                 })  # fmt: skip
             if found:

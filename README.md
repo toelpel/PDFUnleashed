@@ -1,7 +1,7 @@
 # PDF Unleashed
 
-Local, offline PDF editor for Windows: view, edit, comment, organise and print PDFs.
-No account, no cloud, no telemetry. Requirements: `PRD.md`. Status: `docs/phase-3-report.md`.
+Local, offline PDF editor for Windows: view, edit, comment, organise, recognise and print PDFs.
+No account, no cloud, no telemetry. Requirements: `PRD.md`. Status: `docs/phase-4-report.md`.
 
 ## Use
 Unzip `PDFUnleashed-win-x64.zip` and start **PDF Unleashed.cmd**. The app then offers to add itself

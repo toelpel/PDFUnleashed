@@ -23,6 +23,7 @@ radii come only from `ui/theme.py`. Light and dark both complete.
 | OCR: language, mode and preprocessing sliders | None; recognition starts with one click | One model reads all languages; measured, no slider improved the result reliably |
 | OCR: per-word percentages, layout score | Words are green, amber or red | The scores are not probabilities, so numbers would mislead |
 | OCR: pages change at once | Only after "Durchsuchbar machen" | Nothing unreviewed enters the document |
+| Text editing inside a frame on the page | Bubble below the paragraph; the page shows the real result while typing | What is seen is what is saved |
 | "Größe" | "Grösse" | de-CH |
 
 ## Found by looking at screenshots, then fixed

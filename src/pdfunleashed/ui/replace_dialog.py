@@ -27,6 +27,15 @@ ROLE = Qt.ItemDataRole.UserRole
 MAX_HITS = 5000
 
 
+def _tail(text: str, room: int = 30) -> str:
+    """The last words of a text."""
+    return text if len(text) <= room else "… " + text[-room:].partition(" ")[2]
+
+
+def _head(text: str, room: int = 30) -> str:
+    return text if len(text) <= room else text[:room].rpartition(" ")[0] + " …"
+
+
 class _Rich(QStyledItemDelegate):
     """Draws HTML beside the check box."""
 
@@ -216,10 +225,10 @@ class ReplaceDialog(_Form):
         hit, new = data["hit"], self.field.text()
         old = " ".join(hit["text"].split())
         text = (
-            f"<span style='color:{t.text}'>{html.escape(hit['before'][-30:])}"
+            f"<span style='color:{t.text}'>{html.escape(_tail(hit['before']))}"
             f"<s style='color:{t.error}'>{html.escape(old)}</s>"
             f"<b style='color:{t.success}'>{html.escape(new)}</b>"
-            f"{html.escape(hit['after'][:30])}</span>"
+            f"{html.escape(_head(hit['after']))}</span>"
         )
         small = f"<span style='color:{t.text_secondary}'>{tr('Seite {0}').format(data['page'] + 1)}"
         if data["problem"]:

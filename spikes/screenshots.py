@@ -68,6 +68,38 @@ def scan(path: Path) -> None:
     doc.save(path)
 
 
+def smart_edit(win, view, wait, shot, out: Path) -> None:
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QApplication
+
+    win.ribbon.set_tab("edit")
+    wait(lambda: view.layer.contents(0) is not None, 5)
+    run = next(r for r in view.layer.contents(0)["runs"] if "Meilensteine" in r["text"])
+    view.layer.edit_paragraph(0, run)
+    wait(lambda: view.layer.editor is not None, 5)
+    editor = view.layer.editor
+    editor.replace_first("Meilensteine", "Meilensteine, der Kosten und Risiken")
+    wait(lambda: editor.state == "ok", 10)
+    shot("paragraph-light")
+    view.layer.close_editor(apply=False, force=True)
+    win.actions_["replace"].trigger()
+    view.search.field.setText("Meilensteine")
+    view.search.replacement.setText("Etappenziele")
+    wait(seconds=1.5)
+    shot("replace-light")
+
+    def look() -> None:
+        dialog = QApplication.activeModalWidget()
+        wait(lambda: dialog.ok.isEnabled() and dialog.preview._picture is not None, 15)
+        wait(seconds=0.5)
+        dialog.grab().save(str(out / "dialog-replace-light.png"))
+        dialog.reject()
+
+    QTimer.singleShot(100, look)
+    view.search.every.click()
+    view.search.close_search()
+
+
 def main() -> int:
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "docs" / "design" / "screenshots"
     out.mkdir(parents=True, exist_ok=True)
@@ -115,6 +147,7 @@ def main() -> int:
         shot("comment-light")
         win.actions_["undo"].trigger()
         wait(lambda: not view.busy, 5)
+        smart_edit(win, view, wait, shot, out)
         win.ribbon.set_tab("start")
         win.actions_["find"].trigger()
         view.search.field.setText("meilensteine")
