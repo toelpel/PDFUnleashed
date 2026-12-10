@@ -24,7 +24,7 @@ from .ocr_review import OcrReview
 from .pages import PageList, PageModel
 from .recognition import Recognition
 from .search_bar import SearchBar
-from .side_panel import COMMENTS, SidePanel
+from .side_panel import ATTACHMENTS, COMMENTS, SidePanel
 from .style_bar import AreaBubble, SelectionBubble, StyleBar
 
 _session_ids = itertools.count(1)
@@ -313,8 +313,14 @@ class DocumentView(QWidget):
                 lambda found, _: self.side.comments.set_entries(found), priority=8, group=group,
             )  # fmt: skip
 
+        if self.side.current == ATTACHMENTS:
+            self._worker.request(
+                "attachments", {"session": self.session},
+                lambda found, _: self.side.attachments.set_entries(found), priority=8, group=group,
+            )  # fmt: skip
+
     def _side_shown(self, n: int) -> None:
-        if n == COMMENTS:
+        if n in (COMMENTS, ATTACHMENTS):
             self._read_side()
 
     def _set_bookmarks(self, entries: list[dict]) -> None:

@@ -21,12 +21,12 @@ from PySide6.QtWidgets import (
 )
 
 from . import theme
-from .components import label
+from .components import IconButton, label
 from .icons import icon
 from .pages import PageList
 
 _DATA = Qt.ItemDataRole.UserRole
-PAGES, BOOKMARKS, COMMENTS = range(3)
+PAGES, BOOKMARKS, COMMENTS, ATTACHMENTS = range(4)
 
 
 def _hint(text: str) -> QWidget:
@@ -330,6 +330,76 @@ class Comments(QWidget):
         menu.deleteLater()
 
 
+class Attachments(QWidget):
+    """Files inside the document."""
+
+    add_wanted = Signal()
+    save_wanted = Signal(dict)
+    delete_wanted = Signal(dict)
+
+    def __init__(self):
+        super().__init__()
+        self.list = QListWidget()
+        self.list.setObjectName("doubts")
+        self.list.setWordWrap(True)
+        self.list.setAccessibleName(self.tr("Anhänge"))
+        self.list.setIconSize(QSize(theme.ICON_S, theme.ICON_S))
+        self.list.itemActivated.connect(lambda i: self.save_wanted.emit(i.data(_DATA)))
+        self.list.currentItemChanged.connect(lambda *_: self._sync())
+        self._stack = QStackedWidget()
+        self._stack.addWidget(_hint(self.tr("Dieses Dokument enthält keine angehängten Dateien.")))
+        self._stack.addWidget(self.list)
+        self.add = QPushButton(icon("plus"), self.tr("Datei"))
+        self.add.setAccessibleName(self.tr("Datei anhängen"))
+        self.add.clicked.connect(self.add_wanted)
+        self.save = IconButton(icon_=icon("download"), label=self.tr("Anhang speichern"))
+        self.save.clicked.connect(lambda: self._emit(self.save_wanted))
+        self.remove = IconButton(icon_=icon("trash-2"), label=self.tr("Anhang entfernen"))
+        self.remove.clicked.connect(lambda: self._emit(self.delete_wanted))
+        row = QHBoxLayout()
+        row.setContentsMargins(*[theme.SPACE_S] * 4)
+        row.setSpacing(theme.SPACE_XS)
+        row.addWidget(self.add)
+        row.addStretch()
+        row.addWidget(self.save)
+        row.addWidget(self.remove)
+        box = QVBoxLayout(self)
+        box.setContentsMargins(0, 0, 0, 0)
+        box.setSpacing(0)
+        box.addWidget(self._stack, 1)
+        box.addLayout(row)
+        self._editable = False
+        self._sync()
+
+    def set_entries(self, entries: list[dict]) -> None:
+        self.list.clear()
+        for e in entries:
+            size = e["size"]
+            foot = f"{size / 2**20:.1f} MB" if size >= 2**20 else f"{max(1, size // 1024)} kB"
+            if e["page"] >= 0:
+                foot += " · " + self.tr("Seite {0}").format(e["page"] + 1)
+            item = QListWidgetItem(icon("paperclip", "accent"), f"{e['name']}{chr(10)}{foot}")
+            item.setData(_DATA, e)
+            item.setToolTip(e["text"] or e["name"])
+            self.list.addItem(item)
+        self._stack.setCurrentIndex(1 if entries else 0)
+        self._sync()
+
+    def set_editable(self, on: bool) -> None:
+        self._editable = on
+        self._sync()
+
+    def _sync(self) -> None:
+        item = self.list.currentItem()
+        self.add.setEnabled(self._editable)
+        self.save.setEnabled(item is not None)
+        self.remove.setEnabled(bool(item and self._editable and item.data(_DATA)["page"] < 0))
+
+    def _emit(self, signal) -> None:
+        if item := self.list.currentItem():
+            signal.emit(item.data(_DATA))
+
+
 class SidePanel(QWidget):
     shown = Signal(int)
 
@@ -338,9 +408,10 @@ class SidePanel(QWidget):
         self.setObjectName("sidePanel")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         self.bookmarks, self.comments = Bookmarks(), Comments()
+        self.attachments = Attachments()
         self.outline = self.bookmarks.tree
         self._stack = QStackedWidget()
-        for w in (pages, self.bookmarks, self.comments):
+        for w in (pages, self.bookmarks, self.comments, self.attachments):
             self._stack.addWidget(w)
         head = QWidget(objectName="toolRow")
         head.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
@@ -350,7 +421,9 @@ class SidePanel(QWidget):
         self._pages_tab = self._tab(self.tr("Seiten"), "files", PAGES)
         self._outline_tab = self._tab(self.tr("Lesezeichen"), "bookmark", BOOKMARKS)
         self.comments_tab = self._tab(self.tr("Kommentare"), "message-square", COMMENTS)
-        for tab in (self._pages_tab, self._outline_tab, self.comments_tab):
+        self.attachments_tab = self._tab(self.tr("Anhänge"), "paperclip", ATTACHMENTS)
+        self._tabs = (self._pages_tab, self._outline_tab, self.comments_tab, self.attachments_tab)
+        for tab in self._tabs:
             row.addWidget(tab)
         row.addStretch()
         box = QVBoxLayout(self)
@@ -383,7 +456,7 @@ class SidePanel(QWidget):
         return self._stack.currentIndex()
 
     def select(self, n: int) -> None:
-        (self._pages_tab, self._outline_tab, self.comments_tab)[n].setChecked(True)
+        self._tabs[n].setChecked(True)
         self._stack.setCurrentIndex(n)
         self.shown.emit(n)
 
@@ -393,3 +466,4 @@ class SidePanel(QWidget):
     def set_editable(self, on: bool) -> None:
         self.bookmarks.set_editable(on)
         self.comments.editable = on
+        self.attachments.set_editable(on)

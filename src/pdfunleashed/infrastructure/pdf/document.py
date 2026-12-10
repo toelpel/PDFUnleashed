@@ -25,6 +25,7 @@ _INHERITED = ("MediaBox", "CropBox", "Rotate", "Resources")
 # MuPDF image orientation -> rotation for insert_image.
 _TURNS = {2: 90, 3: 180, 4: 270}
 MAX_IMAGE_PIXELS = 100_000_000
+MAX_ATTACHMENT = 100 * 2**20
 VALIDATE_SECONDS = 8.0
 
 Order = list[int | None]  # new page order; None marks a page that was not there before
@@ -152,6 +153,65 @@ class PdfDocument:
             doc.set_toc(new)
 
         self._change("Lesezeichen ändern", apply)
+
+    # ------------------------------------------------------------ files in the file
+    def attachments(self) -> list[dict]:
+        """Files kept in this document; ``key`` names one."""
+        out = []
+        for name in self.doc.embfile_names():
+            info = self.doc.embfile_info(name)
+            shown = info.get("ufilename") or info.get("filename") or name
+            out.append({"key": name, "name": shown, "size": info.get("size", 0), "page": -1,
+                        "text": info.get("description") or ""})  # fmt: skip
+        for page in self.doc:
+            for annot in page.annots(types=[pymupdf.PDF_ANNOT_FILE_ATTACHMENT]):
+                info = annot.file_info
+                out.append({"key": f"{page.number}:{annot.xref}", "name": info["filename"],
+                            "size": info.get("size", 0), "page": page.number,
+                            "text": annot.info.get("content", "")})  # fmt: skip
+        return out
+
+    def save_attachment(self, key: str, target: Path) -> None:
+        """Writes a file out. It is never opened."""
+        found = next((a for a in self.attachments() if a["key"] == key), None)
+        if found is None:
+            raise PdfError("not_found", "Diesen Anhang gibt es nicht mehr.")
+        if found["page"] < 0:
+            data = self.doc.embfile_get(key)
+        else:
+            page = self.doc[found["page"]]
+            data = page.load_annot(int(key.partition(":")[2])).get_file()
+        self._new_file(target, lambda tmp: tmp.write_bytes(data))
+
+    def attach(self, paths: list[str]) -> None:
+        files = []
+        for path in map(Path, paths):
+            try:
+                size = path.stat().st_size
+                if size > MAX_ATTACHMENT:
+                    raise PdfError("too_large", f"«{path.name}» ist zu gross zum Anhängen.")
+                files.append((path.name, path.read_bytes()))
+            except OSError as exc:
+                raise PdfError("io", f"«{path.name}» lässt sich nicht lesen.") from exc
+
+        def apply(doc):
+            taken = set(doc.embfile_names())
+            for name, data in files:
+                key, n = name, 2
+                while key in taken:
+                    key, n = f"{Path(name).stem} ({n}){Path(name).suffix}", n + 1
+                taken.add(key)
+                doc.embfile_add(key, data, filename=key, ufilename=key)
+
+        self._change("Datei anhängen", apply)
+
+    def detach(self, key: str) -> None:
+        def apply(doc):
+            if key not in doc.embfile_names():
+                raise PdfError("not_found", "Diesen Anhang gibt es nicht mehr.")
+            doc.embfile_del(key)
+
+        self._change("Anhang entfernen", apply)
 
     # ------------------------------------------------------------ changes
     def _change(
@@ -511,10 +571,13 @@ class PdfDocument:
         """What the document says about itself, and facts about it."""
         meta, doc = self.doc.metadata or {}, self.doc
         size = self.copy.path.stat().st_size
+        few = doc.page_count <= 500  # counting takes about a millisecond a page
+        words = sum(len(p.get_text("words")) for p in doc) if few else 0
         facts = [
             ("Datei", self.copy.state.source),
             ("Grösse", f"{size / 2**20:.1f} MB" if size >= 2**20 else f"{size / 1024:.0f} kB"),
             ("Seiten", str(doc.page_count)),
+            ("Wörter", str(words) if words else ""),
             ("PDF-Version", (meta.get("format") or "").removeprefix("PDF ")),
             ("Erstellt", _date(meta.get("creationDate"))),
             ("Geändert", _date(meta.get("modDate"))),

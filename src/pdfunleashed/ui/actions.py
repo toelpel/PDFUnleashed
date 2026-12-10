@@ -91,6 +91,7 @@ SPECS: dict[str, Spec] = {
     "shortcuts": Spec("Tastenkürzel und Hilfe", "keyboard", ("F1",), needs_document=False),
     "bookmark": Spec("Lesezeichen setzen", "bookmark", ("Ctrl+Shift+B",), short="Lesezeichen"),
     "comments": Spec("Kommentare anzeigen", "message-square", short="Alle zeigen"),
+    "attachments": Spec("Angehängte Dateien", "paperclip", short="Anhänge"),
     "organize": Spec("Seiten organisieren", "layout-grid", ("Ctrl+Shift+O",), checkable=True,
                      short="Seiten"),
     "rotate_left": Spec("Nach links drehen", "rotate-ccw", ("Ctrl+Shift+L",), short="Links drehen"),

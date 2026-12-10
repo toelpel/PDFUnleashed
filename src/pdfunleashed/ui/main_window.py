@@ -58,6 +58,7 @@ from .replace_dialog import ReplaceDialog
 from .ribbon import Ribbon
 from .setup_dialogs import Installer, confirm_install
 from .shrink_dialog import ShrinkDialog
+from .side_panel import ATTACHMENTS
 from .speech_bar import SpeechBar
 from .status_bar import StatusBar
 from .table_dialog import TableDialog
@@ -181,7 +182,7 @@ class MainWindow(QMainWindow):
         file = self._file_menu
         fill(file, "new", "open")
         self._recent_menu = file.addMenu(self.tr("Zuletzt verwendet"))
-        fill(file, None, "save", "save_as", "rename", "reveal", "export", "shrink", "rebuild", "compare", None, "print", "properties", None, "merge", "split", "batch",
+        fill(file, None, "save", "save_as", "rename", "reveal", "export", "shrink", "rebuild", "compare", None, "print", "properties", "attachments", None, "merge", "split", "batch",
              "images_to_pdf", None)  # fmt: skip
         modes = file.addMenu(icon("palette"), self.tr("Design"))
         group = QActionGroup(self)
@@ -362,6 +363,7 @@ class MainWindow(QMainWindow):
         on_document("clean_scan", self._clean_scan)
         on_view("bookmark", lambda v: v.add_bookmark())
         on_view("comments", self._show_comments)
+        on_view("attachments", self._show_attachments)
         on_view("back", lambda v: v.travel(-1))
         on_view("forward", lambda v: v.travel(1))
         a["present"].toggled.connect(self._present)
@@ -504,6 +506,10 @@ class MainWindow(QMainWindow):
             pages.customContextMenuRequested.connect(
                 lambda pos, pages=pages: self._page_menu(view, pages, pos)
             )
+        files = view.side.attachments
+        files.add_wanted.connect(lambda: self._attach(view))
+        files.save_wanted.connect(lambda e: self._save_attachment(view, e))
+        files.delete_wanted.connect(lambda e: view.change("detach", key=e["key"]))
         view.search.replace_all.connect(lambda *a: self._replace_all(view, *a))
         view.layer.tool_finished.connect(self._base_tool)
         view.layer.selection_changed.connect(self._sync)
@@ -857,7 +863,7 @@ class MainWindow(QMainWindow):
         if not chosen:
             return None
         path = Path(chosen).resolve()
-        if path.suffix.lower() != name.suffix:
+        if path.suffix.lower() != name.suffix.lower():
             path = path.with_name(path.name + name.suffix)
         return None if self._is_open([path]) else path
 
@@ -1434,6 +1440,30 @@ class MainWindow(QMainWindow):
     def _show_comments(self, view: DocumentView) -> None:
         self.actions_["sidebar"].setChecked(True)
         view.side.select(2)
+
+    def _show_attachments(self, view: DocumentView) -> None:
+        self.actions_["sidebar"].setChecked(True)
+        view.side.select(ATTACHMENTS)
+
+    def _attach(self, view: DocumentView) -> None:
+        names, _ = QFileDialog.getOpenFileNames(
+            self, self.tr("Dateien zum Anhängen wählen"), str(view.path.parent)
+        )
+        if names:
+            view.change("attach", paths=names)
+
+    def _save_attachment(self, view: DocumentView, entry: dict) -> None:
+        # The name comes from the document: only its last part counts.
+        last = entry["name"].replace(chr(92), "/").rpartition("/")[2]
+        start = view.path.with_name(page_dialogs.safe_name(last or "Anhang"))
+        path = self._target(self.tr("Anhang speichern"), start, self.tr("Alle Dateien (*)"))
+        if path:
+            args = {"session": view.session, "key": entry["key"], "path": str(path)}
+            self._worker.request(
+                "attachment_save", args,
+                lambda *_: self._made(self.tr("Gespeichert: {0}").format(path.name), path.parent),
+                self._job_failed,
+            )  # fmt: skip
 
     def _keep_place(self, view: DocumentView) -> None:
         if view.canvas.page_count:

@@ -111,6 +111,10 @@ class PdfEngine:
                 doc.set_properties(**args)
             case "bookmarks":
                 doc.set_outline(**args)
+            case "attach":
+                doc.attach(**args)
+            case "detach":
+                doc.detach(**args)
             case "flatten":
                 doc.flatten()
             case "mark":
@@ -217,6 +221,13 @@ class PdfEngine:
 
     def headings(self, session: str) -> list[dict]:
         return rebuild.headings(self._doc(session).doc)
+
+    def attachments(self, session: str) -> list[dict]:
+        return self._doc(session).attachments()
+
+    def attachment_save(self, session: str, key: str, path: str) -> dict:
+        self._doc(session).save_attachment(key, Path(path))
+        return {"path": path}
 
     def comments(self, session: str) -> list[dict]:
         return annotations.overview(self._doc(session).doc)
