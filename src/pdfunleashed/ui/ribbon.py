@@ -32,7 +32,7 @@ TABS: dict[str, tuple[str, tuple[tuple[str, ...], ...]]] = {
         ("find", "ocr_all"), ("sidebar",),
     )),
     "edit": ("&Bearbeiten", (
-        ("edit_tool", "replace"), ("add_text", "add_image", "sign"),
+        ("edit_tool", "replace"), ("add_text", "tick", "sign", "add_image"),
         ("rect", "ellipse", "line", "arrow", "ink"), ("fill", "flatten"),
     )),
     "comment": ("&Kommentieren", (

@@ -48,7 +48,8 @@ class BatchDialog(QDialog):
 
         self.what = QComboBox()
         names = (tr("Verkleinern"), tr("Text erkennen (OCR)"), tr("Drehen"), tr("Aufteilen"),
-                 tr("Als Bilder speichern"), tr("Als Text speichern"))  # fmt: skip
+                 tr("Als Bilder speichern"), tr("Als Text speichern"),
+                 tr("Als Word speichern"), tr("Nach dem Inhalt benennen"))  # fmt: skip
         for kind, name in zip(KINDS, names, strict=True):
             self.what.addItem(name, kind)
         self.level = self._box((tr("Ohne Verlust"), "exact"), (tr("Gut, zum Drucken"), "good"),

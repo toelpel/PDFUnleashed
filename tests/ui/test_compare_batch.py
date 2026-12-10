@@ -151,6 +151,7 @@ def test_split_and_report(qtbot, batch, tmp_path):
 @pytest.mark.parametrize(("kind", "options", "names"), [
     ("rotate", {"degrees": 90}, ["eins gedreht.pdf"]),
     ("text", {}, ["eins.txt"]),
+    ("word", {}, ["eins.docx"]),
     ("images", {"format": "png", "dpi": 96}, ["eins 1.png", "eins 2.png", "eins 3.png"]),
 ])  # fmt: skip
 def test_kinds(qtbot, batch, tmp_path, kind, options, names):
@@ -166,6 +167,26 @@ def test_kinds(qtbot, batch, tmp_path, kind, options, names):
     assert source.read_bytes() == before
     if kind == "rotate":
         assert [p.rotation for p in pymupdf.open(out / names[0])] == [90, 90, 90]
+
+
+def test_naming_after_the_content(qtbot, batch, tmp_path):
+    letter = pdf(tmp_path / "scan001.pdf", "Rechnung 17")
+    with pymupdf.open(letter) as doc:
+        doc[0].insert_text((60, 120), "Muster AG")
+        doc[0].insert_text((60, 160), "12.06.2026")
+        doc.save(tmp_path / "scan002.pdf")
+    blank = pdf(tmp_path / "leer.pdf", "")
+    before = (tmp_path / "scan002.pdf").read_bytes()
+    batch.add([tmp_path / "scan002.pdf", blank])
+    batch.set_kind("names", {})
+    checked(qtbot, batch)
+    assert "2026-06-12 Rechnung Muster AG.pdf" in batch.items[0].text
+    assert batch.items[1].state == REFUSED
+    out = tmp_path / "neu"
+    out.mkdir()
+    run(qtbot, batch, out)
+    made = out / "2026-06-12 Rechnung Muster AG.pdf"
+    assert list(out.iterdir()) == [made] and made.read_bytes() == before
 
 
 def test_existing_files_are_kept(qtbot, batch, tmp_path):

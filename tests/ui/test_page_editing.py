@@ -314,3 +314,31 @@ def test_protected_documents_cannot_be_edited(qtbot, win, page):  # noqa: F811
     assert not win.actions_["add_text"].isEnabled()
     page.edit(0, "add", {"objects": []})
     assert win.message.text().endswith("geschuetzt")
+
+
+def test_ticking_boxes(qtbot, win, page):  # noqa: F811
+    win.actions_["tick"].trigger()
+    for k, kind in enumerate(("check", "cross", "date")):
+        win._use_tick(kind)
+        click(page, 100, 600 + 30 * k)
+        ready(qtbot, win)
+        assert win._tool == "tick"  # the next one can follow
+    objects = page.layer.contents(0)["objects"]
+    assert [o["type"] for o in objects] == ["ink", "ink", "text"]
+    assert len(objects[0]["points"]) == 1 and len(objects[1]["points"]) == 2
+    assert objects[2]["text"].count(".") == 2
+    x0, y0, x1, y1 = objects[0]["box"]
+    assert abs((x0 + x1) / 2 - 100) < 2 and abs((y0 + y1) / 2 - 600) < 2 and x1 - x0 < 13
+    for _ in range(3):
+        win.actions_["undo"].trigger()
+        ready(qtbot, win)
+    assert page.layer.contents(0)["objects"] == []
+
+
+def test_ticking_quickly(qtbot, win, page):  # noqa: F811
+    win.actions_["tick"].trigger()
+    for k in range(4):
+        click(page, 100, 560 + 30 * k)
+    qtbot.waitUntil(
+        lambda: (c := page.layer.contents(0)) is not None and len(c["objects"]) == 4, timeout=10000
+    )

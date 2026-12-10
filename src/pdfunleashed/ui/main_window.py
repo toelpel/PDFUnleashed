@@ -65,7 +65,7 @@ from .theme import ThemeManager, ThemeMode
 
 APP_NAME = "PDF Unleashed"
 OBJECT_MIME = "application/x-pdfunleashed-objects"
-EDIT_TOOLS = ("edit", "add_text", "add_image", "sign", *SHAPES, "ink")
+EDIT_TOOLS = ("edit", "add_text", "add_image", "sign", "tick", *SHAPES, "ink")
 _READ_TOOLS = ("select", "hand", "area")
 TAB_TOOLS = {
     "start": _READ_TOOLS, "view": _READ_TOOLS, "pages": _READ_TOOLS, "extras": _READ_TOOLS,
@@ -220,6 +220,15 @@ class MainWindow(QMainWindow):
         stamps.addSeparator()
         stamps.addAction(self.tr("Eigener Text …")).triggered.connect(self._own_stamp)
         self.ribbon.add_menu("stamp", stamps)
+        ticks = QMenu(self)
+        for kind, text, name in (
+            ("check", self.tr("Häkchen"), "check"), ("cross", self.tr("Kreuz"), "x"),
+            ("date", self.tr("Heutiges Datum"), "clock"),
+        ):  # fmt: skip
+            ticks.addAction(icon(name), text).triggered.connect(
+                lambda _=False, k=kind: self._use_tick(k)
+            )
+        self.ribbon.add_menu("tick", ticks)
         signing = QMenu(self)
         signing.addAction(self.tr("Neue Unterschrift …")).triggered.connect(self._new_signature)
         self.ribbon.add_menu("sign", signing)
@@ -271,7 +280,7 @@ class MainWindow(QMainWindow):
         a["next_tab"].triggered.connect(lambda: self._cycle(1))
         a["prev_tab"].triggered.connect(lambda: self._cycle(-1))
         for name in ("select", "hand", "add_text", "add_image", *SHAPES, "ink", "note", "stamp",
-                     "area"):  # fmt: skip
+                     "area", "tick"):  # fmt: skip
             a[name].triggered.connect(lambda _=False, name=name: self._pick_tool(name))
         a["edit_tool"].triggered.connect(lambda: self._pick_tool("edit"))
         a["sign"].triggered.connect(self._sign)
@@ -1362,6 +1371,11 @@ class MainWindow(QMainWindow):
             view.layer.style["stamp"] = text
         self._set_tool("stamp")
 
+    def _use_tick(self, kind: str) -> None:
+        for view in self.views():
+            view.layer.style["tick"] = kind
+        self._set_tool("tick")
+
     def _own_stamp(self) -> None:
         text, ok = QInputDialog.getText(self, self.tr("Stempel"), self.tr("Text des Stempels:"))
         if ok and text.strip():
@@ -1731,7 +1745,17 @@ class MainWindow(QMainWindow):
             (c.has_selection() or objects or layer.area is not None) and not organizing
         )
         a["paste"].setEnabled(editable)
-        for name in ("edit_tool", "add_text", "add_image", "sign", *SHAPES, "ink", "note", "stamp"):
+        for name in (
+            "edit_tool",
+            "add_text",
+            "add_image",
+            "sign",
+            "tick",
+            *SHAPES,
+            "ink",
+            "note",
+            "stamp",
+        ):
             a[name].setEnabled(editable or (view.busy != "" and not state["blocked"]))
         for name in ("highlight", "underline", "strikeout"):
             a[name].setEnabled(editable and not organizing)

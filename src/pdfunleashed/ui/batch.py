@@ -16,11 +16,11 @@ from PySide6.QtCore import QObject, QTimer, Signal
 from pdfunleashed.domain.ocr import level
 from pdfunleashed.infrastructure.worker.client import WorkerClient
 
-from .page_dialogs import split_parts
+from .page_dialogs import safe_name, split_parts
 from .recognition import Recognition
 
 TIMEOUT_MS = 600_000
-KINDS = ("shrink", "ocr", "rotate", "split", "images", "text")
+KINDS = ("shrink", "ocr", "rotate", "split", "images", "text", "word", "names")
 NEW, CHECKING, READY, REFUSED, RUNNING, DONE, FAILED = range(7)
 
 
@@ -33,6 +33,7 @@ class Item:
     pages: list[dict] = field(default_factory=list)  # as the worker describes them
     signed: bool = False
     blocked: str = ""
+    name: str = ""  # suggested after the content
 
     @property
     def count(self) -> int:
@@ -106,8 +107,15 @@ class Batch(QObject):
         self._open(item, lambda: self._checked(item), lambda text: self._refuse(item, text))
 
     def _checked(self, item: Item) -> None:
-        self._judge(item)
-        self._close(self._check_next)
+        def done(names: list[str]) -> None:
+            item.name = safe_name(names[0]) if names else ""
+            self._judge(item)
+            self._close(self._check_next)
+
+        self._worker.request(
+            "names", {"session": self._session}, lambda names, _p: done(names),
+            lambda *_: done([]), priority=3, group=self, timeout_ms=60_000,
+        )  # fmt: skip
 
     def _refuse(self, item: Item, text: str) -> None:
         item.state, item.text = REFUSED, text
@@ -121,6 +129,11 @@ class Batch(QObject):
             problem = item.blocked
         elif self.kind in ("shrink", "ocr", "rotate") and item.signed:
             problem = self.tr("Digital signiert. Die Signatur würde ungültig.")
+        elif self.kind == "names":
+            if item.name:
+                pages = f"→ {item.name}.pdf"
+            else:
+                problem = self.tr("Kein Name gefunden. Bei Scans zuerst den Text erkennen.")
         elif self.kind == "split":
             try:
                 count = len(self._parts(item))
@@ -129,7 +142,8 @@ class Batch(QObject):
                 problem = str(exc)
         item.made = []
         item.state = REFUSED if problem else READY
-        item.text = problem or self.tr("Bereit, {0}").format(pages)
+        ready = pages if self.kind == "names" else self.tr("Bereit, {0}").format(pages)
+        item.text = problem or ready
 
     def ready(self) -> list[Item]:
         return [i for i in self.items if i.state == READY]
@@ -220,6 +234,14 @@ class Batch(QObject):
     def _run_text(self, item: Item) -> None:
         path = self._target(item, "", ".txt")
         self._save(item, "export_text", {"pages": list(range(item.count))}, path)
+
+    def _run_word(self, item: Item) -> None:
+        path = self._target(item, "", ".docx")
+        self._save(item, "export_word", {"pages": list(range(item.count))}, path)
+
+    def _run_names(self, item: Item) -> None:
+        path = free_name((self.folder or item.path.parent) / f"{item.name}.pdf", self._taken)
+        self._save(item, "save", {"overwrite": True}, path)
 
     def _run_images(self, item: Item) -> None:
         digits = len(str(item.count))

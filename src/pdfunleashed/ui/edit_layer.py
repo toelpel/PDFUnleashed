@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from itertools import pairwise
 from typing import TYPE_CHECKING, NamedTuple
 
-from PySide6.QtCore import QObject, QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QDate, QObject, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QCursor, QImage, QPainter, QPainterPath, QPen, QPixmap
 
 from pdfunleashed.domain.geometry import Matrix, zoom_to_scale
@@ -28,7 +28,7 @@ if TYPE_CHECKING:
     from .canvas import PageCanvas
 
 SHAPES = ("rect", "ellipse", "line", "arrow")
-PLACING = ("add_text", "add_image", "sign", "note", "stamp")
+PLACING = ("add_text", "add_image", "sign", "tick", "note", "stamp")
 TOOLS = ("edit", *PLACING, *SHAPES, "ink", "area", "redact")
 HANDLE, GRAB, SNAP = 8, 7, 6  # logical pixels
 MIN_BOX = 4.0  # points
@@ -36,10 +36,14 @@ MIN_BOX = 4.0  # points
 DEFAULT_STYLE = {
     "stroke": "#0866d9", "fill": None, "width": 2.0, "opacity": 1.0,
     "color": "#000000", "size": 12.0, "family": "sans", "bold": False, "italic": False,
-    "align": "left", "mark": "#ffe066", "stamp": "Genehmigt",
+    "align": "left", "mark": "#ffe066", "stamp": "Genehmigt", "tick": "check",
 }  # fmt: skip
 STAMPS = {"Genehmigt": "#167a42", "Entwurf": "#526174", "Vertraulich": "#b42318",
           "Bezahlt": "#0866d9", "Kopie": "#526174", "Dringend": "#b42318"}  # fmt: skip
+# What «Ankreuzen» draws, in a box of 1 x 1.
+TICKS = {"check": [[[0, 0.55], [0.36, 1], [1, 0]]], "cross": [[[0, 0], [1, 1]], [[1, 0], [0, 1]]]}
+TICK_SIZE = 10.0  # points
+PEN = "#10306e"
 SHAPE_STYLE = ("stroke", "fill", "width", "opacity")
 TEXT_STYLE = ("color", "size", "family", "bold", "italic", "align", "opacity")
 _LISTS = {"object": ("objects", "id"), "image": ("images", "index"), "annot": ("annots", "xref")}
@@ -777,6 +781,8 @@ class EditLayer(QObject):
             self._place_image(n, box)
         elif tool == "sign":
             self._place_signature(n, box, drag.moved and box[2] - box[0] > 20)
+        elif tool == "tick":
+            self._place_tick(n, box, drag.moved and box[3] - box[1] >= MIN_BOX)
         elif tool == "redact":
             if drag.moved and min(box[2] - box[0], box[3] - box[1]) >= MIN_BOX:
                 rect = QRectF(drag.start, drag.pos).normalized()
@@ -822,10 +828,29 @@ class EditLayer(QObject):
         x, y = (box[0], box[1]) if dragged else (box[0] - w / 2, box[1] - h / 2)
         x, y = min(max(0, x), max(0, page_w - w)), min(max(0, y), max(0, page_h - h))
         obj = {"type": "ink", "box": [x, y, x + w, y + h], "points": strokes,
-               "stroke": "#10306e", "width": max(0.8, w / 90)}  # fmt: skip
+               "stroke": PEN, "width": max(0.8, w / 90)}  # fmt: skip
         self.ask(n, "add", {"objects": [obj], "label": "Unterschrift einfügen"},
                  self._select_made(n))  # fmt: skip
         self.tool_finished.emit()
+
+    def _place_tick(self, n: int, box: list[float], dragged: bool) -> None:
+        """The tool stays: there is often more than one thing to tick."""
+        kind = self.style["tick"]
+        x, y = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+        if kind == "date":
+            size = min(40.0, box[3] - box[1]) if dragged else self.style["size"]
+            left, top = (box[0], box[1]) if dragged else (x, y - 0.6 * size)
+            text = QDate.currentDate().toString("dd.MM.yyyy")
+            right = min(left + 7 * size, self.canvas.page_size(n)[0])
+            obj = {**{k: self.style[k] for k in TEXT_STYLE}, "type": "text", "text": text,
+                   "color": PEN, "size": size, "box": [left, top, right, top + size],
+                   "fit": True}  # fmt: skip
+        else:
+            half = max(box[3] - box[1], box[2] - box[0]) / 2 if dragged else TICK_SIZE / 2
+            obj = {"type": "ink", "box": [x - half, y - half, x + half, y + half],
+                   "points": TICKS[kind], "stroke": PEN,
+                   "width": max(0.8, 0.28 * half)}  # fmt: skip
+        self.ask(n, "add", {"objects": [obj], "label": "Ankreuzen"})
 
     def _place_annot(self, n: int, pos: QPointF) -> None:
         if self.tool == "note":

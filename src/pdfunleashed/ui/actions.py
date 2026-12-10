@@ -53,6 +53,7 @@ SPECS: dict[str, Spec] = {
     "add_text": Spec("Text hinzufügen", "type", ("T",), group="tool", short="Text"),
     "add_image": Spec("Bild hinzufügen", "image", ("I",), group="tool", short="Bild"),
     "sign": Spec("Unterschrift einfügen", "signature", (), group="tool", short="Unterschrift"),
+    "tick": Spec("Ankreuzen", "check", ("K",), group="tool"),
     "rect": Spec("Rechteck", "square", ("R",), group="tool"),
     "ellipse": Spec("Ellipse", "circle", ("O",), group="tool"),
     "line": Spec("Linie", "slash", ("L",), group="tool"),
