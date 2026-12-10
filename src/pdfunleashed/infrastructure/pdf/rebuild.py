@@ -314,6 +314,15 @@ def _drop_repeated(source: Source) -> list[Line]:
     return gone
 
 
+def headings(doc: pymupdf.Document) -> list[dict]:
+    """Entries for a table of contents, from how the text looks."""
+    source, pages = Source(), []
+    for page in doc:
+        lines = [] if page.rotation else _lines(source, page)
+        pages.append([lines[i] for i in reading_order([x.rect for x in lines])])
+    return reflow.headings(pages, [page.rect.height for page in doc])
+
+
 # ------------------------------------------------------------------ writing
 def _write(doc, source: Source, parts: list[Piece], out: Path, size, scale: float) -> None:
     w, h = size

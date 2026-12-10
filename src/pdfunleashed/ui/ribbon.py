@@ -37,6 +37,7 @@ TABS: dict[str, tuple[str, tuple[tuple[str, ...], ...]]] = {
     )),
     "comment": ("&Kommentieren", (
         ("select",), ("highlight", "underline", "strikeout"), ("note", "stamp", "ink"),
+        ("comments",),
     )),
     "pages": ("S&eiten", (
         ("rotate_left", "rotate_right"), ("duplicate", "delete_pages"),

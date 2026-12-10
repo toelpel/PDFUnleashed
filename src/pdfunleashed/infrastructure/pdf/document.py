@@ -133,6 +133,24 @@ class PdfDocument:
                         "y": max(0.0, float(to.y)) if to else 0.0})  # fmt: skip
         return out
 
+    def set_outline(self, entries: list[dict]) -> None:
+        """New bookmarks; ``n`` in an entry means: leads where the present number n leads."""
+
+        def apply(doc):
+            old, new = doc.get_toc(simple=False), []
+            for e in entries:
+                level = min(max(1, e["level"]), new[-1][0] + 1 if new else 1)
+                title = " ".join(str(e["title"]).split())[:250] or "–"
+                if (n := e.get("n")) is not None and 0 <= n < len(old):
+                    new.append([level, title, *old[n][2:]])
+                    continue
+                page = self._checked([e["page"]])[0]
+                to = pymupdf.Point(0, max(0.0, float(e.get("y", 0))))
+                new.append([level, title, page + 1, {"kind": pymupdf.LINK_GOTO, "to": to}])
+            doc.set_toc(new)
+
+        self._change("Lesezeichen ändern", apply)
+
     # ------------------------------------------------------------ changes
     def _change(
         self,

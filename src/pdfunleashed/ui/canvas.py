@@ -129,6 +129,9 @@ class PageCanvas(QAbstractScrollArea):
         self.viewport().setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setAccessibleName(self.tr("PDF-Arbeitsfläche"))
+        self._flash: tuple[int, tuple] | None = None
+        self._flash_timer = QTimer(self, singleShot=True, interval=1600)
+        self._flash_timer.timeout.connect(self._unflash)
         self._request_timer = QTimer(self, singleShot=True, interval=30)
         self._request_timer.timeout.connect(self._request_visible)
         for bar in (self.verticalScrollBar(), self.horizontalScrollBar()):
@@ -453,6 +456,16 @@ class PageCanvas(QAbstractScrollArea):
             v.setValue(round(v.value() + box.y() - view.height() / 3))
             h.setValue(round(h.value() + box.center().x() - view.width() / 2))
 
+    def flash(self, n: int, rect) -> None:
+        """Show for a moment what is meant."""
+        self._flash = (n, tuple(rect))
+        self._flash_timer.start()
+        self.viewport().update()
+
+    def _unflash(self) -> None:
+        self._flash = None
+        self.viewport().update()
+
     def set_continuous(self, continuous: bool) -> None:
         n, self._continuous = self._current, continuous
         self._relayout()
@@ -588,6 +601,10 @@ class PageCanvas(QAbstractScrollArea):
             painter.setPen(QPen(QColor(t.border), 1))
             painter.drawRect(rect.adjusted(-0.5, -0.5, 0.5, 0.5))
             self.layer.paint(painter, n, rect)
+            if self._flash and self._flash[0] == n:
+                x0, y0, x1, y1 = self.page_matrix(n).apply_rect(self._flash[1])
+                painter.setPen(QPen(QColor(theme.LIGHT.accent), 3))
+                painter.drawRoundedRect(QRectF(x0 - 4, y0 - 4, x1 - x0 + 8, y1 - y0 + 8), 4, 4)
 
     def _tint(self, painter: QPainter, rect: QRectF) -> None:
         if self.layer.active or self._colours == "normal":

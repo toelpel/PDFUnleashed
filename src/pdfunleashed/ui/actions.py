@@ -82,6 +82,8 @@ SPECS: dict[str, Spec] = {
     "spread": Spec("Zwei Seiten", "book-open"),
     "colours": Spec("Seitenfarbe", "moon"),
     "present": Spec("Präsentieren", "presentation", ("F5",), checkable=True),
+    "bookmark": Spec("Lesezeichen setzen", "bookmark", ("Ctrl+Shift+B",), short="Lesezeichen"),
+    "comments": Spec("Kommentare anzeigen", "message-square", short="Alle zeigen"),
     "organize": Spec("Seiten organisieren", "layout-grid", ("Ctrl+Shift+O",), checkable=True,
                      short="Seiten"),
     "rotate_left": Spec("Nach links drehen", "rotate-ccw", ("Ctrl+Shift+L",), short="Links drehen"),

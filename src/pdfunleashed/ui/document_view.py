@@ -8,107 +8,28 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QHBoxLayout,
     QSplitter,
     QStackedWidget,
-    QToolButton,
-    QTreeWidget,
-    QTreeWidgetItem,
     QVBoxLayout,
     QWidget,
 )
 
 from pdfunleashed.infrastructure.worker.client import WorkerClient
 
-from . import dialogs, theme
+from . import dialogs
 from .actions import ActionRegistry
 from .canvas import PageCanvas
-from .components import label
+from .edit_layer import Ref
 from .ocr_review import OcrReview
 from .pages import PageList, PageModel
 from .recognition import Recognition
 from .search_bar import SearchBar
+from .side_panel import COMMENTS, SidePanel
 from .style_bar import AreaBubble, SelectionBubble, StyleBar
 
 _session_ids = itertools.count(1)
 CHANGE_TIMEOUT_MS = 600_000
 SAVE_TIMEOUT_MS = 600_000
-
-
-class OutlineTree(QTreeWidget):
-    target = Signal(int, float)
-
-    def __init__(self):
-        super().__init__()
-        self.setHeaderHidden(True)
-        self.setAccessibleName(self.tr("Lesezeichen"))
-        self.itemClicked.connect(self._go)
-        self.itemActivated.connect(self._go)
-
-    def set_entries(self, entries: list[dict]) -> None:
-        self.clear()
-        parents: list[tuple[int, QTreeWidgetItem]] = []
-        for e in entries:
-            while parents and parents[-1][0] >= e["level"]:
-                parents.pop()
-            item = QTreeWidgetItem(parents[-1][1] if parents else self, [e["title"]])
-            item.setToolTip(0, e["title"])
-            item.setData(0, Qt.ItemDataRole.UserRole, (e["page"], e["y"]))
-            item.setDisabled(e["page"] < 0)
-            parents.append((e["level"], item))
-        self.expandToDepth(0)
-
-    def _go(self, item: QTreeWidgetItem) -> None:
-        page, y = item.data(0, Qt.ItemDataRole.UserRole)
-        if page >= 0:
-            self.target.emit(page, y)
-
-
-class SidePanel(QWidget):
-    def __init__(self, pages: PageList, actions: ActionRegistry):
-        super().__init__()
-        self.setObjectName("sidePanel")
-        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
-        self.outline = OutlineTree()
-        self._no_outline = label(self.tr("Dieses Dokument hat keine Lesezeichen."), "secondary")
-        self._no_outline.setWordWrap(True)
-        self._no_outline.setAlignment(Qt.AlignmentFlag.AlignTop)
-        self._no_outline.setContentsMargins(*[theme.SPACE_M] * 4)
-        self._stack = QStackedWidget()
-        for w in (pages, self.outline, self._no_outline):
-            self._stack.addWidget(w)
-        head = QWidget(objectName="toolRow")
-        head.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
-        row = QHBoxLayout(head)
-        row.setContentsMargins(theme.SPACE_S, theme.SPACE_XS, theme.SPACE_S, theme.SPACE_XS)
-        row.setSpacing(theme.SPACE_XS)
-        self._pages_tab = self._tab(self.tr("Seiten"), 0)
-        self._outline_tab = self._tab(self.tr("Lesezeichen"), 1)
-        row.addWidget(self._pages_tab)
-        row.addWidget(self._outline_tab)
-        row.addStretch()
-        box = QVBoxLayout(self)
-        box.setContentsMargins(0, 0, 0, 0)
-        box.setSpacing(0)
-        box.addWidget(head)
-        box.addWidget(self._stack, 1)
-        self._has_outline = False
-        self._pages_tab.setChecked(True)
-
-    def _tab(self, text: str, n: int) -> QToolButton:
-        button = QToolButton(text=text, checkable=True, autoExclusive=True)
-        button.setProperty("role", "text")
-        button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-        button.clicked.connect(lambda: self._select(n))
-        return button
-
-    def _select(self, n: int) -> None:
-        self._stack.setCurrentIndex(n if n == 0 or self._has_outline else 2)
-
-    def set_outline(self, entries: list[dict]) -> None:
-        self._has_outline = bool(entries)
-        self.outline.set_entries(entries)
-        self._select(1 if self._outline_tab.isChecked() else 0)
 
 
 class Organizer(QWidget):
@@ -127,6 +48,7 @@ class DocumentView(QWidget):
     changed = Signal()  # anything the window shows about this document
     still_marked = Signal()  # saved, with places that are only marked for blacking out
     failed = Signal(str, str)  # error code, message
+    notice = Signal(str)
 
     def __init__(
         self,
@@ -154,7 +76,7 @@ class DocumentView(QWidget):
         self.thumbs = PageList(worker, self.session, self.model, grid=False)
         self.grid = PageList(worker, self.session, self.model, grid=True)
         self.search = SearchBar(worker, self.session, self.canvas, actions)
-        self.side = SidePanel(self.thumbs, actions)
+        self.side = SidePanel(self.thumbs)
         self.organizer = Organizer(self.grid)
 
         reader = QWidget()
@@ -186,8 +108,8 @@ class DocumentView(QWidget):
         self._splitter.addWidget(self._stack)
         self._splitter.setStretchFactor(1, 1)
         self._splitter.setCollapsible(1, False)
-        self.side.setMinimumWidth(170)
-        self._splitter.setSizes([190, 900])
+        self.side.setMinimumWidth(200)
+        self._splitter.setSizes([210, 880])
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(self._splitter)
@@ -203,6 +125,17 @@ class DocumentView(QWidget):
         self.review.page_changed.connect(self.changed)
         self.grid.doubleClicked.connect(lambda i: self._open_from_grid(i.row()))
         self.side.outline.target.connect(self.jump)
+        self._outline: list[dict] = []
+        self.side.outline.edited.connect(self._set_bookmarks)
+        self.side.bookmarks.add_wanted.connect(self.add_bookmark)
+        self.side.bookmarks.headings_wanted.connect(self.bookmark_headings)
+        self.side.shown.connect(self._side_shown)
+        comments = self.side.comments
+        comments.chosen.connect(self._show_comment)
+        comments.edit_wanted.connect(self._edit_comment)
+        comments.delete_wanted.connect(
+            lambda e: self.edit(e["page"], "remove", {"annots": [e["xref"]]})
+        )
         self.search.closed.connect(self.canvas.setFocus)
         self.search.change_wanted.connect(self._replace_hit)
         for pages in (self.thumbs, self.grid):
@@ -359,14 +292,70 @@ class DocumentView(QWidget):
             if self.reviewing:
                 self.review.show_page(self.review.page)
             self.search.restart()
-            self._worker.request(
-                "outline",
-                {"session": self.session},
-                lambda entries, _: self.side.set_outline(entries),
-                priority=8,
-                group=f"outline:{self.session}",
-            )
+        self.side.set_editable(not self.state["blocked"])
+        self._read_side()
         self.changed.emit()
+
+    # ------------------------------------------------------------ bookmarks and comments
+    def _read_side(self) -> None:
+        group = f"outline:{self.session}"
+        self._worker.cancel(group)
+
+        def outline(entries, _payload) -> None:
+            if entries != self._outline or not entries:
+                self._outline = entries
+                self.side.set_outline(entries)
+
+        self._worker.request("outline", {"session": self.session}, outline, priority=8, group=group)
+        if self.side.current == COMMENTS:
+            self._worker.request(
+                "comments", {"session": self.session},
+                lambda found, _: self.side.comments.set_entries(found), priority=8, group=group,
+            )  # fmt: skip
+
+    def _side_shown(self, n: int) -> None:
+        if n == COMMENTS:
+            self._read_side()
+
+    def _set_bookmarks(self, entries: list[dict]) -> None:
+        if self.busy:
+            self._outline = []  # show again what is really there
+            self._read_side()
+            return
+        self.change("bookmarks", entries=entries)
+
+    def add_bookmark(self) -> None:
+        """For what is selected, else for the page."""
+        page, y = self.page, 0.0
+        title = self.tr("Seite {0}").format(page + 1)
+        if areas := self.canvas.selected_areas():
+            page, rects = areas[0]
+            y = self.canvas.to_display(page).apply_rect(rects[0])[1]
+            title = " ".join(self.canvas.selected_text().split())[:100]
+        self.side.select(1)
+        self.side.outline.add(title, page, y)
+
+    def bookmark_headings(self) -> None:
+        def found(entries, _payload) -> None:
+            if not entries:
+                self.notice.emit(self.tr("In diesem Dokument wurden keine Überschriften gefunden."))
+            else:
+                self.change("bookmarks", entries=entries)
+
+        self._worker.request(
+            "headings", {"session": self.session}, found, self._failed, priority=2,
+            group=f"headings:{self.session}", timeout_ms=CHANGE_TIMEOUT_MS,
+        )  # fmt: skip
+
+    def _show_comment(self, e: dict) -> None:
+        self.remember()
+        self.canvas.show_area(e["page"], e["rect"])
+        self.canvas.flash(e["page"], e["rect"])
+
+    def _edit_comment(self, e: dict) -> None:
+        self.canvas.show_area(e["page"], e["rect"])
+        if not self.state["blocked"] and e["kind"] != "Redact":
+            self.layer.edit_note(Ref(e["page"], "annot", e["xref"]), e)
 
     def _looks_only(self, pages: list[dict]) -> bool:
         """Only what pages show has changed, not which pages there are or how they lie."""
@@ -384,6 +373,7 @@ class DocumentView(QWidget):
         self.thumbs.release()
         self.grid.release()
         self._worker.cancel(f"outline:{self.session}")
+        self._worker.cancel(f"headings:{self.session}")
 
     # ------------------------------------------------------------ changes
     def edit(self, page: int, action: str, args: dict, then=None) -> None:

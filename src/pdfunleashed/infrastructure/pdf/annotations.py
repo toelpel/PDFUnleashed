@@ -33,6 +33,35 @@ def listing(page: pymupdf.Page) -> list[dict]:
     return out
 
 
+def overview(doc: pymupdf.Document) -> list[dict]:
+    """All annotations of a document with what they are about, from top to bottom."""
+    out = []
+    for page in doc:
+        found = []
+        for annot in page.annots():
+            kind = annot.type[0]
+            if kind in _HIDDEN or annot.flags & pymupdf.PDF_ANNOT_IS_HIDDEN:
+                continue
+            about = ""
+            if kind in _MARKUP_TYPES:
+                points = annot.vertices or []
+                boxes = [pymupdf.Quad(points[i : i + 4]).rect for i in range(0, len(points) - 3, 4)]
+                parts = []
+                for r in boxes or [annot.rect]:
+                    inner = pymupdf.Rect(r.x0, r.y0 + r.height / 4, r.x1, r.y1 - r.height / 4)
+                    parts.append(page.get_text("text", clip=inner))
+                about = " ".join(" ".join(parts).split())
+            info = annot.info
+            found.append({
+                "page": page.number, "xref": annot.xref, "kind": annot.type[1],
+                "rect": [round(v, 2) for v in annot.rect], "about": about[:400],
+                "text": info.get("content", "").strip(), "author": info.get("title", ""),
+            })  # fmt: skip
+        seen = page.rotation_matrix
+        out += sorted(found, key=lambda a, m=seen: (pymupdf.Rect(a["rect"]) * m).y0)
+    return out
+
+
 def _find(page: pymupdf.Page, xref: int) -> pymupdf.Annot:
     for annot in page.annots():
         if annot.xref == xref:

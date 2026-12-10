@@ -98,9 +98,12 @@ def repeated(pages: Sequence[Sequence[Line]], heights: Sequence[float]) -> list[
     for n, (lines, height) in enumerate(zip(pages, heights, strict=True)):
         for line in lines:
             middle = (line.rect[1] + line.rect[3]) / 2
-            if 0.09 * height < middle < 0.91 * height or line.size >= 1.17 * body:
-                continue  # large letters: «1. Chapter», «2. Chapter» at the top of pages
-            key = re.sub(r"\d+", "#", " ".join(line.text.split())), round(middle / 6)
+            if 0.09 * height < middle < 0.91 * height:
+                continue
+            text = " ".join(line.text.split())
+            if line.size < 1.17 * body:  # «1. Chapter», «2. Chapter» in large letters are not
+                text = re.sub(r"[0-9]+", "#", text)
+            key = text, round(middle / 6)
             found.setdefault(key, {}).setdefault(n, line)
     least = max(3, len(pages) / 2)
     return [line for held in found.values() if len(held) >= least for line in held.values()]
@@ -275,3 +278,44 @@ def _wrapped(lines: Sequence[Line]) -> list[Run]:
                 runs.append(runs[-1]._replace(text=" ", raised=False, link=""))
         runs += new
     return [r for r in runs if r.text]
+
+
+# ------------------------------------------------------------------ headings
+_NUMBERED = re.compile(r"^(\d{1,2}(?:\.\d{1,2})*)\.?\s+[^\W\d]")
+_LEADER = re.compile(r"(\.\s?){3,}\s*\d+\s*$")  # a line of a table of contents
+MAX_HEADINGS = 400
+
+
+def headings(pages: Sequence[Sequence[Line]], heights: Sequence[float]) -> list[dict]:
+    """What looks like a heading: larger than the text, or short, bold and numbered."""
+    lines = [x for p in pages for x in p]
+    body = body_size(lines)
+    gone = {id(x) for x in repeated(pages, heights)}
+    found: list[tuple[Line, float, str]] = []
+    for page in pages:
+        last: Line | None = None
+        for line in page:
+            text = " ".join(line.text.split())
+            if id(line) in gone or not 2 <= len(text) <= 120 or _LEADER.search(text):
+                last = None
+                continue
+            numbered = _NUMBERED.match(text)
+            large = line.size >= 1.17 * body
+            if not any(c.isalpha() for c in text) or not (large or (numbered and line.bold)):
+                last = None
+                continue
+            near = last is not None and 0 < line.rect[1] - last.rect[1] < 1.6 * line.height
+            if near and large and not numbered and abs(last.size - line.size) < 0.6:
+                first, size, before = found[-1]  # a heading of two lines
+                found[-1] = (first, size, f"{before} {text}")
+            else:
+                found.append((line, line.size if large else body, text))
+            last = line
+    sizes = sorted({round(size) for _, size, _ in found}, reverse=True)
+    out: list[dict] = []
+    for line, size, text in found[:MAX_HEADINGS]:
+        numbered = _NUMBERED.match(text)
+        level = numbered[1].count(".") + 1 if numbered else sizes.index(round(size)) + 1
+        level = min(level, 4, out[-1]["level"] + 1 if out else 1)
+        out.append({"level": level, "title": text, "page": line.page, "y": line.rect[1]})
+    return out

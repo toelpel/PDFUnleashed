@@ -18,6 +18,7 @@ from . import (
     forms,
     page_edit,
     page_layout,
+    rebuild,
     redaction,
     tables,
     text_flow,
@@ -99,6 +100,8 @@ class PdfEngine:
                 return {**doc.describe(), "select": None, "answers": answers}
             case "properties":
                 doc.set_properties(**args)
+            case "bookmarks":
+                doc.set_outline(**args)
             case "flatten":
                 doc.flatten()
             case "mark":
@@ -192,6 +195,12 @@ class PdfEngine:
 
     def outline(self, session: str) -> list[dict]:
         return self._doc(session).outline()
+
+    def headings(self, session: str) -> list[dict]:
+        return rebuild.headings(self._doc(session).doc)
+
+    def comments(self, session: str) -> list[dict]:
+        return annotations.overview(self._doc(session).doc)
 
     def search(self, session: str, query: str, pages: list[int], case: bool, words: bool):
         """Matches per page: ``[[page, [[rect, ...], ...]], ...]`` in page space."""

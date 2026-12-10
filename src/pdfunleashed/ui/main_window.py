@@ -327,6 +327,8 @@ class MainWindow(QMainWindow):
         on_view("rotate_right", lambda v: self._rotate(v, 90))
         on_view("duplicate", lambda v: self._on_pages(v, "duplicate"))
         on_view("delete_pages", lambda v: self._on_pages(v, "delete"))
+        on_view("bookmark", lambda v: v.add_bookmark())
+        on_view("comments", self._show_comments)
         on_view("back", lambda v: v.travel(-1))
         on_view("forward", lambda v: v.travel(1))
         a["present"].toggled.connect(self._present)
@@ -483,6 +485,7 @@ class MainWindow(QMainWindow):
         bubble.save_wanted.connect(lambda: self._save_area(view))
         bubble.table_wanted.connect(lambda: self._table(view))
         bubble.cut_wanted.connect(lambda: self._cut_area(view))
+        view.notice.connect(lambda msg: self.message.show_message("info", msg))
         view.still_marked.connect(self.protection.remind)
         view.grid.doubleClicked.connect(lambda _i: self.ribbon.set_tab("start"))
         view.style_bar.set_tab(self.ribbon.tab)
@@ -1261,6 +1264,10 @@ class MainWindow(QMainWindow):
         elif dialogs.confirm_link(self, url.toString()):
             QDesktopServices.openUrl(url)
 
+    def _show_comments(self, view: DocumentView) -> None:
+        self.actions_["sidebar"].setChecked(True)
+        view.side.select(2)
+
     def _keep_place(self, view: DocumentView) -> None:
         if view.canvas.page_count:
             page, y = view.canvas.place()
@@ -1575,6 +1582,7 @@ class MainWindow(QMainWindow):
         for name in ("highlight", "underline", "strikeout"):
             a[name].setEnabled(editable and not organizing)
         a["fill"].setEnabled(ready and state["form"] and not state["unfillable"])
+        a["bookmark"].setEnabled(editable and not organizing)
         a["flatten"].setEnabled(editable and state["form"])
         for name in ("redact", "redact_find", "redact_apply"):
             a[name].setEnabled(editable)
