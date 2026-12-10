@@ -1,0 +1,377 @@
+"""The tab «Schützen»: blacking out, passwords, document properties."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from PySide6.QtCore import QCoreApplication, QObject, Qt
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QListWidgetItem,
+    QPushButton,
+    QWidget,
+)
+
+from pdfunleashed.domain.sensitive import KINDS
+
+from .components import label
+from .dialogs import _Form
+
+if TYPE_CHECKING:
+    from .document_view import DocumentView
+    from .main_window import MainWindow
+
+_PDF_FILTER = "PDF-Dateien (*.pdf)"
+MAX_WORDS = 40
+ROLE = Qt.ItemDataRole.UserRole
+
+
+def tr(text: str) -> str:
+    return QCoreApplication.translate("Protect", text)
+
+
+def _note(text: str, role: str = "secondary") -> QLabel:
+    out = label(text, role)
+    out.setWordWrap(True)
+    return out
+
+
+def _password_field(dialog: _Form, text: str) -> QLineEdit:
+    field = dialog.row(text, QLineEdit())
+    field.setEchoMode(QLineEdit.EchoMode.Password)
+    return field
+
+
+class FindDialog(_Form):
+    """What to look for and mark: a text, or personal data by its pattern."""
+
+    def __init__(self, parent: QWidget):
+        super().__init__(parent, tr("Suchen und markieren"), tr("Markieren"))
+        self.setMinimumWidth(420)
+        self.field = self.row(tr("Text:"), QLineEdit())
+        self.words = QCheckBox(tr("Nur ganze Wörter"))
+        self.form.addRow("", self.words)
+        self.kinds: dict[str, QCheckBox] = {}
+        names = (tr("E-Mail-Adressen"), tr("Telefonnummern"), tr("IBAN"), tr("AHV-Nummern"),
+                 tr("Kreditkarten"))  # fmt: skip
+        for n, (kind, text) in enumerate(zip(KINDS, names, strict=True)):
+            self.kinds[kind] = QCheckBox(text)
+            self.form.addRow(tr("Angaben:") if n == 0 else "", self.kinds[kind])
+            self.kinds[kind].toggled.connect(self._sync)
+        self.form.addRow(
+            _note(
+                tr(
+                    "Alles wird zuerst nur markiert. Bitte prüfen: "
+                    "Die Suche kann Stellen übersehen."
+                )
+            )
+        )
+        self.field.textChanged.connect(self._sync)
+        self._sync()
+
+    def chosen(self) -> list[str]:
+        return [k for k, box in self.kinds.items() if box.isChecked()]
+
+    def _sync(self, *_args) -> None:
+        self.ok.setEnabled(bool(self.field.text().strip() or self.chosen()))
+
+
+class RedactDialog(_Form):
+    """The last look before blacking out."""
+
+    def __init__(self, parent: QWidget, found: dict):
+        super().__init__(parent, tr("Schwärzen"), tr("Geschwärzte Kopie erstellen …"))
+        self.setMinimumWidth(480)
+        self.more: list[str] = []  # words to mark first
+        places, pages = sum(n for _, n in found["marks"]), len(found["marks"])
+        text = tr("1 Stelle wird") if places == 1 else tr("{0} Stellen werden").format(places)
+        where = tr("auf 1 Seite") if pages == 1 else tr("auf {0} Seiten").format(pages)
+        self.form.addRow(label(tr("{0} {1} endgültig entfernt.").format(text, where)))
+        rest = [
+            t
+            for on, t in (
+                (found["metadata"], tr("Titel, Autor und andere Angaben zum Dokument")),
+                (found["comments"], tr("Kommentare")),
+                (found["fields"], tr("Formularfelder (die Eingaben bleiben sichtbar)")),
+                (found["attachments"], tr("Angehängte Dateien")),
+                (found["signed"], tr("Die digitale Signatur")),
+            )
+            if on
+        ]
+        if rest:
+            self.form.addRow(_note("\n• ".join([tr("Auch entfernt werden:"), *rest])))
+        self.list = QListWidget()
+        words = sorted(found["elsewhere"].items(), key=lambda w: (w[1], w[0]))[:MAX_WORDS]
+        if words:
+            self.form.addRow(
+                _note(
+                    tr(
+                        "Diese Wörter stehen auch an Stellen, die nicht markiert sind. Auch entfernen?"
+                    )
+                )
+            )
+            for word, count in words:
+                item = QListWidgetItem(f"{word} ({count})")
+                item.setData(ROLE, word)
+                item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsUserCheckable)
+                item.setCheckState(Qt.CheckState.Unchecked)
+                self.list.addItem(item)
+            self.list.setObjectName("doubts")
+            self.list.setAccessibleName(tr("Wörter, die noch vorkommen"))
+            self.list.setFixedHeight(12 + 34 * min(4, len(words)))
+            self.list.itemChanged.connect(lambda _i: self._sync())
+            self.form.addRow(self.list)
+        self.form.addRow(
+            _note(
+                tr(
+                    "Das Original behält seinen ganzen Inhalt. Geben Sie nur die neue Datei weiter "
+                    "und prüfen Sie sie vorher."
+                )
+            )
+        )
+        if found["problem"]:
+            self.show_error(found["problem"])
+            self.ok.setEnabled(False)
+
+    def _sync(self) -> None:
+        items = [self.list.item(i) for i in range(self.list.count())]
+        self.more = [i.data(ROLE) for i in items if i.checkState() == Qt.CheckState.Checked]
+        create = tr("Geschwärzte Kopie erstellen …")
+        self.ok.setText(tr("Auch markieren") if self.more else create)
+
+
+class PasswordDialog(_Form):
+    """``values()``: the password to open, and what is allowed without the other one."""
+
+    RIGHTS = ("print", "copy", "change")
+
+    def __init__(self, parent: QWidget):
+        super().__init__(parent, tr("Mit Passwort schützen"), tr("Geschützte Kopie erstellen …"))
+        self.setMinimumWidth(440)
+        self.first = _password_field(self, tr("Passwort zum Öffnen:"))
+        self.second = _password_field(self, tr("Wiederholen:"))
+        self.reveal = QCheckBox(tr("Passwort anzeigen"))
+        self.reveal.toggled.connect(self._reveal)
+        self.form.addRow("", self.reveal)
+        self.allow = self.row(tr("Erlauben:"), QComboBox())
+        for text, rights in (
+            (tr("Alles"), self.RIGHTS),
+            (tr("Lesen, drucken und kopieren"), ("print", "copy")),
+            (tr("Lesen und drucken"), ("print",)),
+            (tr("Nur lesen"), ()),
+        ):
+            self.allow.addItem(text, list(rights))
+        self.owner = _password_field(self, tr("Besitzerpasswort:"))
+        self.form.addRow(
+            _note(
+                tr(
+                    "Ohne Passwort lässt sich die Datei nicht mehr öffnen. "
+                    "Niemand kann es wiederherstellen."
+                )
+            )
+        )
+        for field in (self.first, self.second, self.owner):
+            field.textChanged.connect(self._sync)
+        self.allow.currentIndexChanged.connect(self._sync)
+        self._sync()
+
+    @property
+    def _limited(self) -> bool:
+        return len(self.allow.currentData()) < len(self.RIGHTS)
+
+    def _reveal(self, on: bool) -> None:
+        mode = QLineEdit.EchoMode.Normal if on else QLineEdit.EchoMode.Password
+        for field in (self.first, self.second, self.owner):
+            field.setEchoMode(mode)
+
+    def _sync(self, *_args) -> None:
+        self.form.setRowVisible(self.owner, self._limited)
+        ready = self.first.text() and self.second.text()
+        self.ok.setEnabled(bool(ready and (not self._limited or self.owner.text())))
+        self.error.hide()
+
+    def accept(self) -> None:
+        if self.first.text() != self.second.text():
+            self.show_error(tr("Die Passwörter stimmen nicht überein."))
+        elif len(self.first.text()) < 6:
+            self.show_error(tr("Das Passwort braucht mindestens 6 Zeichen."))
+        elif self._limited and self.owner.text() == self.first.text():
+            self.show_error(tr("Das Besitzerpasswort muss ein anderes sein."))
+        else:
+            super().accept()
+
+    def values(self) -> dict:
+        return {
+            "user": self.first.text(),
+            "owner": self.owner.text() if self._limited else "",
+            "rights": list(self.allow.currentData()),
+        }
+
+
+class PropertiesDialog(_Form):
+    FIELDS = ("title", "author", "subject", "keywords")
+
+    def __init__(self, parent: QWidget, found: dict, editable: bool):
+        super().__init__(parent, tr("Dokumenteigenschaften"), tr("Übernehmen"))
+        self.setMinimumWidth(520)
+        self.fields: dict[str, QLineEdit] = {}
+        self._before = {k: found[k] for k in self.FIELDS}
+        names = (tr("Titel:"), tr("Autor:"), tr("Thema:"), tr("Stichwörter:"))
+        for key, text in zip(self.FIELDS, names, strict=True):
+            self.fields[key] = self.row(text, QLineEdit(found[key]))
+            self.fields[key].setReadOnly(not editable)
+            self.fields[key].textChanged.connect(self._sync)
+        clear = QPushButton(tr("Alle leeren"))
+        clear.clicked.connect(lambda: [f.clear() for f in self.fields.values()])
+        clear.setVisible(editable)
+        self.form.addRow("", clear)
+        for text, value in found["facts"]:
+            shown = QLabel(value, wordWrap=True)
+            shown.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            self.form.addRow(text + ":", shown)
+        self._sync()
+
+    def values(self) -> dict:
+        return {k: f.text().strip() for k, f in self.fields.items()}
+
+    def _sync(self, *_args) -> None:
+        self.ok.setEnabled(self.values() != {k: v.strip() for k, v in self._before.items()})
+
+
+class Protection(QObject):
+    """Runs the commands of the tab for a window."""
+
+    def __init__(self, window: MainWindow):
+        super().__init__(window)
+        self._w = window
+
+    def _request(self, view: DocumentView, op: str, args: dict, use) -> None:
+        self._w._worker.request(
+            op, {"session": view.session, **args}, lambda found, _: use(found), self._w._job_failed
+        )
+
+    def _copy_of(self, view: DocumentView, suffix: str) -> Path | None:
+        name = view.path.with_name(f"{view.path.stem} {suffix}.pdf")
+        return self._w._target(tr("Neue Datei speichern"), name, _PDF_FILTER)
+
+    # ------------------------------------------------------------ blacking out
+    def mark(self, view: DocumentView) -> None:
+        """Mark the selected text, or start marking with the mouse."""
+        areas = view.canvas.selected_areas()
+        self._w._pick_tool("redact")
+        if areas:
+            view.change("mark", pages=[[n, [list(r) for r in rects]] for n, rects in areas])
+
+    def find(self, view: DocumentView) -> None:
+        dialog = FindDialog(self._w)
+        if self._w._ask(dialog):
+            self._w._pick_tool("redact")
+            args = {
+                "query": dialog.field.text(), "kinds": dialog.chosen(), "case": False,
+                "words": dialog.words.isChecked(),
+            }  # fmt: skip
+            self._request(view, "sensitive", args, lambda found: self._mark_found(view, found))
+
+    def _mark_found(self, view: DocumentView, found: list, then=None) -> None:
+        pages = [[n, [r for rects, _ in hits for r in rects]] for n, hits in found]
+        count = sum(len(hits) for _, hits in found)
+        if not count:
+            self._w.message.show_message("info", tr("Nichts gefunden."))
+            return
+
+        def done(_result: dict) -> None:
+            if then:
+                then()
+                return
+            view.show_page(pages[0][0])
+            text = tr("1 Stelle markiert.")
+            if count > 1:
+                text = tr("{0} Stellen markiert.").format(count)
+            self._w.message.show_message(
+                "info", text + " " + tr("Entfernt wird erst mit «Schwärzen»."),
+                (tr("Rückgängig"), lambda: view.change("undo")),
+            )  # fmt: skip
+
+        view.change("mark", pages=pages, then=done)
+
+    def apply(self, view: DocumentView) -> None:
+        def look(found: dict) -> None:
+            if not found["marks"]:
+                self._w._pick_tool("redact")
+                self._w.message.show_message(
+                    "info", tr("Markieren Sie zuerst mit der Maus, was entfernt werden soll.")
+                )
+                return
+            dialog = RedactDialog(self._w, found)
+            if not self._w._ask(dialog):
+                return
+            if dialog.more:
+                self._mark_words(view, dialog.more)
+            elif path := self._copy_of(view, tr("geschwärzt")):
+                jobs = [("redact", {"session": view.session, "path": str(path)})]
+                self._w._run_jobs(
+                    tr("Wird geschwärzt …"), jobs, lambda r: self._redacted(path, r[0])
+                )
+
+        self._request(view, "redaction", {}, look)
+
+    def _mark_words(self, view: DocumentView, words: list[str]) -> None:
+        """Mark these too, then show the question again."""
+        word, *rest = words
+
+        def then() -> None:
+            if rest:
+                self._mark_words(view, rest)
+            else:
+                self.apply(view)
+
+        args = {"query": word, "kinds": [], "case": False, "words": True}
+        self._request(view, "sensitive", args, lambda found: self._mark_found(view, found, then))
+
+    def remind(self) -> None:
+        """A document was saved while something is marked."""
+        self._w.message.show_message(
+            "warning",
+            tr("Gespeichert. Die markierten Stellen sind noch lesbar, bis Sie sie schwärzen."),
+            (tr("Schwärzen …"), self._w.actions_["redact_apply"].trigger),
+        )
+
+    def _redacted(self, path: Path, report: dict) -> None:
+        self._w.open_path(path)
+        text = tr("Geschwärzt und geprüft: {0}").format(path.name)
+        if report["changed"]:
+            pages = ", ".join(str(n + 1) for n in report["changed"][:10])
+            more = tr("Auf Seite {0} ist mehr verschwunden als markiert. Bitte prüfen.")
+            text += ". " + more.format(pages)
+        self._w.message.show_message("warning" if report["changed"] else "success", text)
+
+    # ------------------------------------------------------------ password
+    def set_password(self, view: DocumentView) -> None:
+        dialog = PasswordDialog(self._w)
+        if self._w._ask(dialog) and (path := self._copy_of(view, tr("geschützt"))):
+            self._protect(view, path, dialog.values(), tr("Mit Passwort gespeichert: {0}"))
+
+    def remove_password(self, view: DocumentView) -> None:
+        if path := self._copy_of(view, tr("ohne Passwort")):
+            self._protect(view, path, None, tr("Ohne Passwort gespeichert: {0}"))
+
+    def _protect(self, view: DocumentView, path: Path, values: dict | None, text: str) -> None:
+        jobs = [("protect", {"session": view.session, "path": str(path), "values": values})]
+        self._w._run_jobs(
+            tr("Wird gespeichert …"), jobs,
+            lambda _r: self._w._made(text.format(path.name), path.parent),
+        )  # fmt: skip
+
+    # ------------------------------------------------------------ properties
+    def properties(self, view: DocumentView) -> None:
+        def look(found: dict) -> None:
+            dialog = PropertiesDialog(self._w, found, not view.state["blocked"])
+            if self._w._ask(dialog):
+                view.change("properties", values=dialog.values())
+
+        self._request(view, "properties", {}, look)

@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 
 SHAPES = ("rect", "ellipse", "line", "arrow")
 PLACING = ("add_text", "add_image", "sign", "note", "stamp")
-TOOLS = ("edit", *PLACING, *SHAPES, "ink", "area")
+TOOLS = ("edit", *PLACING, *SHAPES, "ink", "area", "redact")
 HANDLE, GRAB, SNAP = 8, 7, 6  # logical pixels
 MIN_BOX = 4.0  # points
 
@@ -381,8 +381,16 @@ class EditLayer(QObject):
         elif self.tool == "area":
             self.set_area(None)
             self._drag = _Drag("area", n, pos, pos)
+        elif self.tool == "redact" and (mark := self._mark_at(pos)):
+            self.select([mark])
         else:
+            self.select([])
             self._drag = _Drag("draw", n, pos, pos)
+
+    def _mark_at(self, pos: QPointF) -> Ref | None:
+        """The place marked for redaction under the mouse."""
+        found = self.annot_at(pos)
+        return found[0] if found and found[1]["kind"] == "Redact" else None
 
     def _press_edit(self, event, n: int, pos: QPointF) -> None:
         if handle := self._handle_at(pos):
@@ -553,6 +561,8 @@ class EditLayer(QObject):
                 shape = Qt.CursorShape.IBeamCursor if text else Qt.CursorShape.SizeAllCursor
             else:
                 shape = Qt.CursorShape.ArrowCursor
+        elif self.tool == "redact" and self._mark_at(pos):
+            shape = Qt.CursorShape.PointingHandCursor
         elif self.tool == "add_text":
             shape = Qt.CursorShape.IBeamCursor
         self.canvas.viewport().setCursor(QCursor(shape))
@@ -758,6 +768,12 @@ class EditLayer(QObject):
             self._place_image(n, box)
         elif tool == "sign":
             self._place_signature(n, box, drag.moved and box[2] - box[0] > 20)
+        elif tool == "redact":
+            if drag.moved and min(box[2] - box[0], box[3] - box[1]) >= MIN_BOX:
+                rect = QRectF(drag.start, drag.pos).normalized()
+                self._ghost(n, lambda p: self._paint_mark(p, rect))
+                inside = self.canvas.to_display(n).inverted().apply_rect(tuple(box))
+                self.ask(n, "redact", {"rects": [list(inside)]})
         elif drag.moved and max(box[2] - box[0], box[3] - box[1]) >= MIN_BOX:
             obj = {"type": tool, "box": box, **{k: self.style[k] for k in SHAPE_STYLE}}
             if tool in ("line", "arrow"):
@@ -1165,7 +1181,17 @@ class EditLayer(QObject):
             path.addRect(r)
         return path
 
+    @staticmethod
+    def _paint_mark(painter, rect: QRectF) -> None:
+        painter.fillRect(rect, QColor(0, 0, 0, 90))
+        painter.setPen(QPen(QColor("#d0182a"), 1.5))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawRect(rect)
+
     def _paint_path(self, painter, path: QPainterPath, tool: str, style: dict) -> None:
+        if tool == "redact":
+            self._paint_mark(painter, path.boundingRect())
+            return
         if tool not in (*SHAPES, "ink"):
             self._paint_boxes(painter, [path.boundingRect()])
             return

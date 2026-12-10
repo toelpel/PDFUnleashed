@@ -222,7 +222,7 @@ class StyleBar(QWidget):
         self.refresh()
 
     def refresh(self) -> None:
-        self.setVisible(self._tab in ("edit", "comment"))
+        self.setVisible(self._tab in ("edit", "comment", "protect"))
         layer, style = self._layer, dict(self._layer.style)
         tool, chosen = layer.tool, layer.selected()
         groups: set[str] = set()
@@ -305,7 +305,13 @@ class StyleBar(QWidget):
                 self._layer.style["stamp"]
             ),
             "ink": self.tr("Mit gedrückter Maustaste zeichnen. Esc beendet."),
-            "select": self.tr("Text mit der Maus auswählen, dann markieren."),
+            "select": self.tr("Text auswählen, dann «Markieren» wählen.")
+            if self._tab == "protect"
+            else self.tr("Text mit der Maus auswählen, dann markieren."),
+            "redact": self.tr(
+                "Aufziehen, was entfernt werden soll. Auf eine Markierung klicken und "
+                "Entf drücken hebt sie auf."
+            ),
             "hand": self.tr("Die Hand verschiebt die Ansicht."),
         }.get(tool, self.tr("Mit gedrückter Maustaste aufziehen. Umschalt hält es regelmässig."))
 
@@ -355,6 +361,7 @@ class AreaBubble(QFrame):
     text_wanted = Signal()
     image_wanted = Signal()
     save_wanted = Signal()
+    cut_wanted = Signal()
 
     def __init__(self, layer: EditLayer):
         super().__init__(layer.canvas.viewport())
@@ -367,6 +374,7 @@ class AreaBubble(QFrame):
             (self.tr("Text kopieren"), self.text_wanted),
             (self.tr("Bild kopieren"), self.image_wanted),
             (self.tr("Als Bild speichern …"), self.save_wanted),
+            (self.tr("Ausschneiden …"), self.cut_wanted),
         ):
             self.add(text, signal.emit)
         self.hide()

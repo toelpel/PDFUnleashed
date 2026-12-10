@@ -7,7 +7,8 @@ import time
 from pathlib import Path
 from typing import ClassVar
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QRectF, Qt, Signal
+from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -122,6 +123,43 @@ class _PagesForm(_Scoped):
 
     def add_scope(self) -> None:
         self.form.addRow(tr("Seiten:"), self.scope)
+
+
+class _CutView(PageView):
+    box: list[float]
+
+    def paint_over(self, painter: QPainter) -> None:
+        r, (w, h) = self.page_rect(), self.page_size()
+        x0, y0, x1, y1 = self.box
+        sx, sy = r.width() / w, r.height() / h
+        painter.setPen(QPen(QColor(theme.LIGHT.accent), 1.5, Qt.PenStyle.DashLine))
+        painter.drawRect(QRectF(r.x() + x0 * sx, r.y() + y0 * sy, (x1 - x0) * sx, (y1 - y0) * sy))
+
+
+class CutDialog(_Form):
+    """Shows the page without the part; ``box`` is it as seen, ``rect`` in page space."""
+
+    def __init__(self, view: DocumentView, page: int, box: list[float], rect: list[float]):
+        self.picture = _CutView(view._worker, view.session, view.model.pages, page)
+        self.picture.box = box
+        super().__init__(view, tr("Bereich ausschneiden"), tr("Ausschneiden"), self.picture)
+        self.resize(820, 620)
+        for text in (
+            tr("So sieht die Seite danach aus."),
+            tr(
+                "Der Bereich kommt als Bild und, falls vorhanden, als Text in die Zwischenablage. "
+                "Text, Bilder und Linien darin werden von der Seite entfernt."
+            ),
+            tr("Für vertrauliche Inhalte gibt es «Schwärzen» im Register «Schützen»."),
+        ):
+            hint = label(text, "secondary")
+            hint.setWordWrap(True)
+            hint.setFixedWidth(260)
+            self.form.addRow(hint)
+        self.ok.setEnabled(False)  # until the picture is there
+        self.picture.settled.connect(self.ok.setEnabled)
+        self.picture.set_change("cut", {"rect": rect})
+        self.finished.connect(self.picture.release)
 
 
 class CropDialog(_PagesForm):

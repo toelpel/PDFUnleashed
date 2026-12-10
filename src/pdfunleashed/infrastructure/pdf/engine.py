@@ -53,7 +53,7 @@ class PdfEngine:
     def save(self, session: str, path: str, overwrite: bool = False) -> dict:
         doc = self._doc(session)
         doc.save(Path(path), overwrite=overwrite)
-        return {**doc.describe(), "path": path}
+        return {**doc.describe(), "path": path, "marked": redaction.has_marks(doc.doc)}
 
     # ------------------------------------------------------------ changes
     def change(self, session: str, kind: str, **args) -> dict:
@@ -86,6 +86,8 @@ class PdfEngine:
             case "replace":
                 answers = doc.replace(**args, progress=self.progress)
                 return {**doc.describe(), "select": None, "answers": answers}
+            case "properties":
+                doc.set_properties(**args)
             case "mark":
                 doc.mark(**args)
             case "crop":
@@ -201,6 +203,13 @@ class PdfEngine:
                     for a, b in sorted(spans)
                 ]])  # fmt: skip
         return out
+
+    def properties(self, session: str) -> dict:
+        return self._doc(session).properties()
+
+    def protect(self, session: str, path: str, values: dict | None) -> None:
+        self._display_list = None
+        self._doc(session).protect(Path(path), values)
 
     def redaction(self, session: str) -> dict:
         """What is marked, and what else applying would remove."""

@@ -100,6 +100,13 @@ SPECS: dict[str, Spec] = {
     "ocr_all": Spec("Text erkennen", "scan-search", ("Ctrl+Shift+T",)),
     "ocr_page": Spec("Text dieser Seite erkennen", "scan-text", short="Nur diese Seite"),
     "ocr_remove": Spec("Erkannten Text entfernen", "eraser", short="Text entfernen"),
+    "redact": Spec("Zum Schwärzen markieren", "redact", ("B",), group="tool", short="Markieren"),
+    "redact_find": Spec("Suchen und zum Schwärzen markieren …", "scan-search",
+                        short="Suchen"),
+    "redact_apply": Spec("Markiertes schwärzen …", "shield", short="Schwärzen"),
+    "protect": Spec("Mit Passwort schützen …", "lock", short="Passwort"),
+    "unprotect": Spec("Passwort entfernen …", "lock-open", short="Ohne Passwort"),
+    "properties": Spec("Dokumenteigenschaften …", "info", short="Eigenschaften"),
     "theme": Spec("Hell/Dunkel umschalten", "sun-moon", ("Ctrl+Shift+D",), needs_document=False,
                   short="Hell/Dunkel"),
 }  # fmt: skip

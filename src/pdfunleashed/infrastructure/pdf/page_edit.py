@@ -31,6 +31,7 @@ LABELS = {
     "order": "Objekt anordnen",
     "image_replace": "Bild ersetzen",
     "markup": "Text markieren",
+    "cut": "Bereich ausschneiden",
     "redact": "Zum Schwärzen markieren",
     "note": "Kommentar hinzufügen",
     "stamp": "Stempel hinzufügen",
@@ -468,6 +469,10 @@ def _redact(doc, pno, rects):
     return {"annots": redaction.add_marks(doc[pno], rects)}
 
 
+def _cut(doc, pno, rect):
+    redaction.cut(doc, pno, rect)
+
+
 def _note(doc, pno, x, y, text):
     return {"annot": annotations.add_note(doc[pno], x, y, text)}
 
@@ -513,6 +518,7 @@ _ACTIONS = {
     "order": _order,
     "image_replace": _image_replace,
     "markup": _markup,
+    "cut": _cut,
     "redact": _redact,
     "note": _note,
     "stamp": _stamp,

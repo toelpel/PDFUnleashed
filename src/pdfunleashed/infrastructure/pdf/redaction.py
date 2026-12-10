@@ -64,6 +64,11 @@ def marks(doc: pymupdf.Document) -> Areas:
     return out
 
 
+def has_marks(doc: pymupdf.Document) -> bool:
+    kinds = (a[1] for n in range(doc.page_count) for a in doc.page_annot_xrefs(n))
+    return pymupdf.PDF_ANNOT_REDACT in kinds
+
+
 def _areas(annot: pymupdf.Annot) -> list[pymupdf.Rect]:
     """A mark from another program may consist of several quadrilaterals."""
     points = annot.vertices or []
@@ -83,8 +88,22 @@ def overview(doc: pymupdf.Document) -> dict:
         "marks": [[n, len(rects)] for n, rects in marks(doc).items()],
         "comments": comments, "fields": fields, "attachments": doc.embfile_count(),
         "metadata": any(meta.get(k) for k in ("title", "author", "subject", "keywords")),
-        "signed": doc.get_sigflags() > 0, "problem": problem(doc) or "",
+        "elsewhere": _unmarked(doc), "signed": doc.get_sigflags() > 0, "problem": problem(doc) or "",
     }  # fmt: skip
+
+
+def _unmarked(doc: pymupdf.Document) -> dict[str, int]:
+    """Words under the marks that also stand where nothing is marked: how often."""
+    areas = marks(doc)
+    words = {w for n, rects in areas.items() for w in _words_in(doc[n], rects)}
+    found: Counter = Counter()
+    for page in doc if words else ():
+        rects = areas.get(page.number, [])
+        for x0, y0, x1, y1, word, *_ in page.get_text("words"):
+            core = _core(pymupdf.Rect(x0, y0, x1, y1))
+            if _fold(word) in words and not any(core.intersects(r) for r in rects):
+                found[_fold(word)] += 1
+    return dict(found)
 
 
 def problem(doc: pymupdf.Document) -> str | None:
@@ -157,8 +176,19 @@ def _flatten(doc: pymupdf.Document) -> None:
         doc.bake(annots=True, widgets=True)
 
 
-def _clear_page(doc: pymupdf.Document, n: int, rects: list[pymupdf.Rect]) -> bool:
-    """Whether nothing at all is left under the marks; lines that only cross them may be."""
+def cut(doc: pymupdf.Document, n: int, rect: list[float]) -> None:
+    """Remove what lies in a part of a page. An ordinary edit: the rest of the file stays."""
+    if any(annot.type[0] == pymupdf.PDF_ANNOT_REDACT for annot in doc[n].annots()):
+        raise PdfError(
+            "refused", "Auf dieser Seite ist etwas zum Schwärzen markiert. Bitte zuerst aufheben."
+        )
+    before = doc[n].get_pixmap(dpi=36).samples
+    _empty_page(doc, n, [pymupdf.Rect(rect)])
+    if doc[n].get_pixmap(dpi=36).samples == before:
+        raise PdfError("nothing", "In diesem Bereich ist nichts, das sich entfernen lässt.")
+
+
+def _empty_page(doc: pymupdf.Document, n: int, rects: list[pymupdf.Rect]) -> pymupdf.Page:
     doc.xref_set_key(doc.page_xref(n), "PDFStudioObjects", "null")
     _drop_descriptions(doc, doc[n])  # first: they may stand in for the real letters
     page = doc[n]
@@ -189,6 +219,12 @@ def _clear_page(doc: pymupdf.Document, n: int, rects: list[pymupdf.Rect]) -> boo
             "refused",
             f"Auf Seite {n + 1} liess sich Text nicht sicher entfernen ({text[:20]!r}).",
         )
+    return page
+
+
+def _clear_page(doc: pymupdf.Document, n: int, rects: list[pymupdf.Rect]) -> bool:
+    """Whether nothing at all is left under the marks; lines that only cross them may be."""
+    page = _empty_page(doc, n, rects)
     pix = page.get_pixmap(dpi=DPI, alpha=False)
     plain = all(_plain(pix, _pixels(page, r, pix, inset=2)) for r in rects)
     page.wrap_contents()

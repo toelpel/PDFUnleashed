@@ -38,6 +38,7 @@ from .icons import icon
 from .jobs import JobRun
 from .pages import IMAGE_SUFFIXES, PageList, decode_pages, encode_pages
 from .pages import MIME as PAGE_MIME
+from .protect import Protection
 from .replace_dialog import ReplaceDialog
 from .ribbon import Ribbon
 from .setup_dialogs import Installer, confirm_install
@@ -50,7 +51,7 @@ EDIT_TOOLS = ("edit", "add_text", "add_image", "sign", *SHAPES, "ink")
 _READ_TOOLS = ("select", "hand", "area")
 TAB_TOOLS = {
     "start": _READ_TOOLS, "view": _READ_TOOLS, "pages": _READ_TOOLS,
-    "ocr": _READ_TOOLS, "edit": (*EDIT_TOOLS, "hand"), "comment": (*_READ_TOOLS, "note", "stamp", "ink"),
+    "ocr": _READ_TOOLS, "protect": (*_READ_TOOLS, "redact"), "edit": (*EDIT_TOOLS, "hand"), "comment": (*_READ_TOOLS, "note", "stamp", "ink"),
 }  # fmt: skip
 _PDF_FILTER = "PDF-Dateien (*.pdf)"
 _PAGE_ACTIONS = (
@@ -77,6 +78,7 @@ class MainWindow(QMainWindow):
         self.setAcceptDrops(True)
         self.actions_ = ActionRegistry(self)
         self._build()
+        self.protection = Protection(self)
         self._build_menus()
         self._connect()
         a = self.actions_
@@ -146,7 +148,7 @@ class MainWindow(QMainWindow):
         file = self._file_menu
         fill(file, "new", "open")
         self._recent_menu = file.addMenu(self.tr("Zuletzt verwendet"))
-        fill(file, None, "save", "save_as", "export", None, "print", None, "merge", "split",
+        fill(file, None, "save", "save_as", "export", None, "print", "properties", None, "merge", "split",
              "images_to_pdf", None)  # fmt: skip
         modes = file.addMenu(icon("palette"), self.tr("Design"))
         group = QActionGroup(self)
@@ -232,6 +234,12 @@ class MainWindow(QMainWindow):
         on_view("ocr_all", lambda v: self._recognise(v, v.model.pages))
         on_view("ocr_page", lambda v: self._recognise(v, [v.model.pages[v.page]]))
         on_view("ocr_remove", self._remove_ocr)
+        on_view("redact", self.protection.mark)
+        on_view("redact_find", self.protection.find)
+        on_view("redact_apply", self.protection.apply)
+        on_view("protect", self.protection.set_password)
+        on_view("unprotect", self.protection.remove_password)
+        on_view("properties", self.protection.properties)
         a["merge"].triggered.connect(lambda: self.merge())
         a["search_command"].triggered.connect(self.ribbon.focus_search)
         self.ribbon.tab_changed.connect(self._ribbon_changed)
@@ -409,6 +417,8 @@ class MainWindow(QMainWindow):
             lambda: self._area_image(view, QGuiApplication.clipboard().setImage)
         )
         bubble.save_wanted.connect(lambda: self._save_area(view))
+        bubble.cut_wanted.connect(lambda: self._cut_area(view))
+        view.still_marked.connect(self.protection.remind)
         view.grid.doubleClicked.connect(lambda _i: self.ribbon.set_tab("start"))
         view.style_bar.set_tab(self.ribbon.tab)
         c.set_tool(self._tool)
@@ -929,6 +939,30 @@ class MainWindow(QMainWindow):
         if path and view.layer.area:
             self._area_image(view, save)
 
+    def _cut_area(self, view: DocumentView) -> None:
+        if not view.layer.area or view.busy:
+            return
+        if view.state["blocked"]:
+            self._job_failed("protected", view.state["blocked"])
+            return
+        n, box = view.layer.area
+        text = view.canvas.text_in(n, box)
+        rect = view.canvas.to_display(n).inverted().apply_rect(tuple(box))
+        dialog = page_dialogs.CutDialog(view, n, list(box), list(rect))
+        if not self._ask(dialog):
+            return
+
+        def use(image: QImage) -> None:  # copied first: it is gone afterwards
+            mime = QMimeData()
+            mime.setImageData(image)
+            if text:
+                mime.setText(text)
+            QGuiApplication.clipboard().setMimeData(mime)
+            view.layer.ask(n, "cut", {"rect": list(rect)})
+
+        self._area_image(view, use)
+        view.layer.set_area(None)
+
     # ------------------------------------------------------------ editing
     def _mark(self, view: DocumentView, kind: str) -> None:
         if not view.layer.mark(kind):
@@ -1118,7 +1152,7 @@ class MainWindow(QMainWindow):
         self._tool = tool
         self.actions_["edit_tool" if tool == "edit" else tool].setChecked(True)
         if tool not in TAB_TOOLS[self.ribbon.tab]:
-            tabs = ("start", "edit", "comment")
+            tabs = ("start", "edit", "comment", "protect")
             self.ribbon.set_tab(next(t for t in tabs if tool in TAB_TOOLS[t]))
         for view in self.views():
             view.canvas.set_tool(tool)
@@ -1290,6 +1324,11 @@ class MainWindow(QMainWindow):
             a[name].setEnabled(editable or (view.busy != "" and not state["blocked"]))
         for name in ("highlight", "underline", "strikeout"):
             a[name].setEnabled(editable and not organizing)
+        for name in ("redact", "redact_find", "redact_apply"):
+            a[name].setEnabled(editable)
+        for name in ("protect", "properties"):
+            a[name].setEnabled(ready)
+        a["unprotect"].setEnabled(ready and state["encrypted"])
         a["delete_object"].setEnabled(bool(kinds) and editable)
         for name in ("to_front", "to_back"):
             a[name].setEnabled(objects and "picture" not in kinds and editable)

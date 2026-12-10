@@ -117,6 +117,7 @@ class PdfDocument:
             "blocked": self.blocked(),
             "signed": self.doc.get_sigflags() > 0,
             "repaired": bool(self.doc.is_repaired),
+            "encrypted": is_encrypted(self.doc),
             "printable": not self._restricted
             or bool(self.doc.permissions & (pymupdf.PDF_PERM_PRINT | pymupdf.PDF_PERM_PRINT_HQ)),
         }
@@ -448,6 +449,100 @@ class PdfDocument:
         for xref in xrefs:
             self._revs[xref] = self._revs.get(xref, 0) + 1
 
+    # ------------------------------------------------------------ properties and passwords
+    def properties(self) -> dict:
+        """What the document says about itself, and facts about it."""
+        meta, doc = self.doc.metadata or {}, self.doc
+        size = self.copy.path.stat().st_size
+        facts = [
+            ("Datei", self.copy.state.source),
+            ("Grösse", f"{size / 2**20:.1f} MB" if size >= 2**20 else f"{size / 1024:.0f} kB"),
+            ("Seiten", str(doc.page_count)),
+            ("PDF-Version", (meta.get("format") or "").removeprefix("PDF ")),
+            ("Erstellt", _date(meta.get("creationDate"))),
+            ("Geändert", _date(meta.get("modDate"))),
+            ("Programm", " / ".join(v for k in ("creator", "producer") if (v := meta.get(k)))),
+            ("Schutz", "Mit Passwort" if is_encrypted(doc) else "Keiner"),
+        ]
+        return {
+            **{k: meta.get(k) or "" for k in ("title", "author", "subject", "keywords")},
+            "facts": [[a, b] for a, b in facts if b],
+        }  # fmt: skip
+
+    def set_properties(self, values: dict[str, str]) -> None:
+        def apply(doc):
+            kept = {
+                k: v for k, v in (doc.metadata or {}).items()
+                if v and k not in ("format", "encryption")
+            }  # fmt: skip
+            doc.set_metadata({**kept, **values, "modDate": pymupdf.get_pdf_now()})
+            doc.del_xml_metadata()  # it repeats the old values, and viewers prefer it
+
+        self._change("Dokumenteigenschaften ändern", apply)
+
+    def protect(self, target: Path, values: dict | None) -> None:
+        """Write a copy with a new password; None: with none at all."""
+        if self._restricted:
+            raise PdfError("protected", "Dafür braucht es das Besitzerpasswort dieses PDFs.")
+        if values is None and not is_encrypted(self.doc):
+            raise PdfError("nothing", "Dieses PDF hat kein Passwort.")
+        how: dict = {"encryption": pymupdf.PDF_ENCRYPT_NONE}
+        password = None
+        if values is not None:
+            password = values["user"]
+            may = {
+                "print": pymupdf.PDF_PERM_PRINT | pymupdf.PDF_PERM_PRINT_HQ,
+                "copy": pymupdf.PDF_PERM_COPY,
+                "change": pymupdf.PDF_PERM_MODIFY | pymupdf.PDF_PERM_ANNOTATE
+                | pymupdf.PDF_PERM_FORM | pymupdf.PDF_PERM_ASSEMBLE,
+            }  # fmt: skip
+            rights = pymupdf.PDF_PERM_ACCESSIBILITY
+            for name in values["rights"]:
+                rights |= may[name]
+            how = {
+                "encryption": pymupdf.PDF_ENCRYPT_AES_256, "user_pw": password,
+                "owner_pw": values["owner"] or password, "permissions": rights,
+            }  # fmt: skip
+        problem = PdfError("invalid", "Die gespeicherte Datei hat die Prüfung nicht bestanden.")
+
+        def write(tmp: Path) -> None:
+            with open_pdf(self.copy.path, self.password)[0] as doc:
+                _strip_unreachable_pages(doc)
+                doc.save(tmp, garbage=1, **how)
+            with open_pdf(tmp, password)[0] as doc:
+                if doc.page_count != self.doc.page_count or is_encrypted(doc) != bool(password):
+                    raise problem
+                end = time.monotonic() + VALIDATE_SECONDS
+                for n in _spread(doc.page_count):
+                    a, b = (d[n].get_pixmap(dpi=36).samples for d in (self.doc, doc))
+                    if a != b:
+                        raise problem
+                    if time.monotonic() > end:
+                        break
+
+        self._new_file(target, write)
+
+    def _new_file(self, target: Path, write: Callable[[Path], None]) -> None:
+        """Let ``write`` make a temporary neighbour of ``target``, then put it in its place."""
+        if os.path.normcase(target) == os.path.normcase(self.copy.state.source):
+            raise PdfError("bad_target", "Das Original wird nicht überschrieben.")
+        tmp = target.with_name(f".{target.stem[:40]}-{uuid.uuid4().hex[:8]}.tmp")
+        try:
+            write(tmp)
+            with tmp.open("rb+") as f:
+                os.fsync(f.fileno())
+            _replace(tmp, target)
+        except PermissionError as exc:
+            raise PdfError(
+                "locked", "Die Datei ist schreibgeschützt oder in einem anderen Programm geöffnet."
+            ) from exc
+        except OSError as exc:
+            raise PdfError("io", "Die Datei konnte nicht geschrieben werden.") from exc
+        except (RuntimeError, ValueError, IndexError) as exc:
+            raise PdfError("failed", "Das war bei diesem PDF nicht möglich.") from exc
+        finally:
+            tmp.unlink(missing_ok=True)
+
     # ------------------------------------------------------------ redaction
     def mark(self, pages: list[list]) -> None:
         """Mark places on several pages for redaction as one step: ``[[page, rects], ...]``."""
@@ -463,29 +558,16 @@ class PdfDocument:
         """Write a new file without what is marked. This document stays as it is."""
         if reason := self.blocked():
             raise PdfError("protected", reason)
-        if os.path.normcase(target) == os.path.normcase(self.copy.state.source):
-            raise PdfError("bad_target", "Das Original wird nicht überschrieben.")
-        tmp = target.with_name(f".{target.stem[:40]}-{uuid.uuid4().hex[:8]}.tmp")
-        doc, _ = open_pdf(self.copy.path, self.password)
-        try:
-            with doc:
+        report: dict = {}
+
+        def write(tmp: Path) -> None:
+            with open_pdf(self.copy.path, self.password)[0] as doc:
                 made = redaction.apply(doc, tmp, progress)
             with open_pdf(tmp, self.password)[0] as written:
-                report = redaction.check(written, made)
-            with tmp.open("rb+") as f:
-                os.fsync(f.fileno())
-            _replace(tmp, target)
-            return report
-        except PermissionError as exc:
-            raise PdfError(
-                "locked", "Die Datei ist schreibgeschützt oder in einem anderen Programm geöffnet."
-            ) from exc
-        except OSError as exc:
-            raise PdfError("io", "Die Datei konnte nicht geschrieben werden.") from exc
-        except (RuntimeError, ValueError, IndexError) as exc:
-            raise PdfError("failed", "Dieses PDF lässt sich nicht sicher schwärzen.") from exc
-        finally:
-            tmp.unlink(missing_ok=True)
+                report.update(redaction.check(written, made))
+
+        self._new_file(target, write)
+        return report
 
     # ------------------------------------------------------------ history
     def undo(self) -> None:
@@ -664,6 +746,15 @@ def _strip_unreachable_pages(doc: pymupdf.Document) -> None:
             for key in ("Contents", "Resources", "Annots", "Thumb"):
                 if doc.xref_get_key(xref, key)[0] != "null":
                     doc.xref_set_key(xref, key, "null")
+
+
+def _date(value: str | None) -> str:
+    """``D:20250131120000+01'00'`` as people write it."""
+    digits = "".join(c for c in (value or "")[:18] if c.isdigit())
+    if len(digits) < 8:
+        return ""
+    day = f"{digits[6:8]}.{digits[4:6]}.{digits[:4]}"
+    return f"{day}, {digits[8:10]}:{digits[10:12]}" if len(digits) >= 12 else day
 
 
 def _replace(tmp: Path, target: Path) -> None:

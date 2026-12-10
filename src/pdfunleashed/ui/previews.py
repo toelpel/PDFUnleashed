@@ -18,6 +18,8 @@ _PAD = 14
 class PageView(QWidget):
     """One page, as it is or as a change would make it look."""
 
+    settled = Signal(bool)  # whether the wanted picture could be made
+
     def __init__(self, worker: WorkerClient, session: str, pages: list[dict], page: int):
         super().__init__()
         self._worker, self._session, self._pages = worker, session, pages
@@ -68,10 +70,12 @@ class PageView(QWidget):
             img = QImage(data, info["w"], info["h"], info["stride"], QImage.Format.Format_RGB888)
             self._pixmap = QPixmap.fromImage(img)
             self.update()
+            self.settled.emit(True)
 
         def failed(_code: str, message: str) -> None:
             self._error = message
             self.update()
+            self.settled.emit(False)
 
         self._worker.request(op, args, ready, failed, priority=2, group=self._group)
 

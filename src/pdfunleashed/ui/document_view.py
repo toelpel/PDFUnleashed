@@ -125,6 +125,7 @@ class DocumentView(QWidget):
     """``session`` identifies the document in the worker, ``folder`` holds its working copy."""
 
     changed = Signal()  # anything the window shows about this document
+    still_marked = Signal()  # saved, with places that are only marked for blacking out
     failed = Signal(str, str)  # error code, message
 
     def __init__(
@@ -411,6 +412,8 @@ class DocumentView(QWidget):
             self.busy = ""
             self.path = Path(result["path"])
             self.apply(result)
+            if result["marked"]:
+                self.still_marked.emit()
             if then:
                 then()
 

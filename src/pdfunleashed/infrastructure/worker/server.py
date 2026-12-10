@@ -59,6 +59,7 @@ def run(conn: Connection) -> None:
                     | "looks_scanned"
                     | "paragraph"
                     | "hits" | "sensitive" | "redaction" | "redact"
+                    | "properties" | "protect"
                 ):  # fmt: skip
                     reply["result"] = getattr(engine, op)(**args)
                 case _:
