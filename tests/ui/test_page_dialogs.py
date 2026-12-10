@@ -278,6 +278,9 @@ def test_pinned_files_stay_on_top(qtbot, win, open_copy):  # noqa: F811
 
 
 # ------------------------------------------------------------------ print
+PLAIN = {"per": 1, "booklet": False, "scaling": "fit", "orientation": "auto"}
+
+
 def test_where_a_page_lands_on_paper():
     paper, area = QSizeF(595, 842), QRectF(12, 12, 571, 818)
     fit = printing.place((1190, 1684), paper, area, "fit")
@@ -295,7 +298,7 @@ def test_printing_gives_the_right_pages(qtbot, win, open_copy, tmp_path):  # noq
     printer.setOutputFormat(QPrinter.OutputFormat.PdfFormat)
     printer.setOutputFileName(str(tmp_path / "druck.pdf"))
     finished = []
-    printing.start_printing(win, win._worker, view, printer, [0, 4], "fit", "auto",
+    printing.start_printing(win, win._worker, view, printer, [0, 4], PLAIN,
                             lambda: finished.append(True),
                             lambda *e: finished.append(e))  # fmt: skip
     qtbot.waitUntil(lambda: bool(finished), timeout=30000)
@@ -320,7 +323,7 @@ def test_windows_printer(qtbot, win, open_copy, tmp_path):  # noqa: F811
     printer.setOutputFormat(QPrinter.OutputFormat.NativeFormat)
     finished = []
     count = min(2, view.canvas.page_count)
-    printing.start_printing(win, win._worker, view, printer, list(range(count)), "fit", "auto",
+    printing.start_printing(win, win._worker, view, printer, list(range(count)), PLAIN,
                             lambda: finished.append(True),
                             lambda *e: finished.append(e))  # fmt: skip
     qtbot.waitUntil(lambda: bool(finished), timeout=60000)
@@ -396,3 +399,52 @@ def test_crop_an_image(qtbot, win, page, tmp_path, monkeypatch):  # noqa: F811
     assert obj["box"] == pytest.approx([100, 500, 300, 600], abs=2)
     QTest.keyClick(page.canvas, Qt.Key.Key_Escape)
     assert not page.layer.cropping
+
+
+def test_which_pages_share_a_sheet():
+    assert printing.arrange([0, 1, 2], 2, False) == [[0, 1], [2]]
+    assert printing.arrange(list(range(8)), 2, True) == [[7, 0], [1, 6], [5, 2], [3, 4]]
+    assert printing.arrange([0, 1, 2], 2, True) == [[None, 0], [1, 2]]
+    assert printing.arrange([4], 2, True) == [[None, 4], [None, None]]
+
+
+def test_printing_several_pages_on_a_sheet(qtbot, win, open_copy, tmp_path):  # noqa: F811
+    view = open_copy("outline_50_pages")
+    for per, booklet, pages, sides in ((4, False, 6, 2), (2, True, 5, 4), (2, True, 1, 1)):
+        target = tmp_path / f"{per}{booklet}{pages}.pdf"
+        printer = QPrinter(QPrinter.PrinterMode.HighResolution)
+        printer.setOutputFormat(QPrinter.OutputFormat.PdfFormat)
+        printer.setOutputFileName(str(target))
+        finished = []
+        how = {**PLAIN, "per": per, "booklet": booklet}
+        printing.start_printing(win, win._worker, view, printer, list(range(pages)), how,
+                                lambda f=finished: f.append(True),
+                                lambda *e, f=finished: f.append(e))  # fmt: skip
+        qtbot.waitUntil(lambda f=finished: bool(f), timeout=30000)
+        assert finished == [True]
+        with pymupdf.open(target) as doc:
+            assert doc.page_count == sides
+            first = doc[0]
+            assert (first.rect.width > first.rect.height) == booklet
+            spots = sorted((round(i["bbox"][1]), round(i["bbox"][0])) for i in
+                           first.get_image_info())  # fmt: skip
+            if per == 4:
+                assert len(spots) == 4 and len({y for y, _ in spots}) == 2
+            else:  # the cover is on the right
+                assert len(spots) == 1 and spots[0][1] >= first.rect.width / 2
+
+
+def test_print_dialog_several_pages(qtbot, win, open_copy):  # noqa: F811
+    view = open_copy("outline_50_pages")
+    dialog = printing.PrintDialog(view)
+    dialog.show()
+    dialog.layout_.setCurrentIndex(2)
+    qtbot.waitUntil(lambda: len(dialog.picture._pictures) == 4, timeout=15000)
+    assert "1 von 13" in dialog.pane._text.text()
+    dialog.pane._next.click()
+    qtbot.waitUntil(lambda: 7 in dialog.picture._pictures, timeout=15000)
+    dialog.layout_.setCurrentIndex(5)
+    assert dialog.picture._cells() and dialog.note.isVisible() == (not dialog.duplex.currentIndex())
+    dialog.layout_.setCurrentIndex(0)
+    qtbot.waitUntil(lambda: dialog.pane._text.text().startswith("Seite"), timeout=5000)
+    dialog.reject()

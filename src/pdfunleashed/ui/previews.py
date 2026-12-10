@@ -114,11 +114,10 @@ class PageView(QWidget):
         p.drawRoundedRect(self.rect(), theme.RADIUS, theme.RADIUS)
         sheet, _ = self._sheet()
         p.fillRect(sheet, Qt.GlobalColor.white)
-        if self._pixmap:
-            p.save()
-            p.setClipRect(sheet)
-            p.drawPixmap(self.page_rect(), self._pixmap, QRectF(self._pixmap.rect()))
-            p.restore()
+        p.save()
+        p.setClipRect(sheet)
+        self.paint_pages(p)
+        p.restore()
         p.setPen(QPen(QColor(t.border), 1))
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawRect(sheet)
@@ -128,6 +127,14 @@ class PageView(QWidget):
             p.setPen(QColor(theme.LIGHT.error))
             flags = Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap
             p.drawText(sheet.adjusted(12, 12, -12, -12), flags, self._error)
+
+    def caption(self) -> str:
+        """What is shown, under the picture."""
+        return self.tr("Seite {0}").format(self.page + 1)
+
+    def paint_pages(self, painter: QPainter) -> None:
+        if self._pixmap:
+            painter.drawPixmap(self.page_rect(), self._pixmap, QRectF(self._pixmap.rect()))
 
     def paint_over(self, painter: QPainter) -> None:
         """For subclasses."""
@@ -274,4 +281,4 @@ class PreviewPane(QWidget):
         at = self._list.index(self.view.page)
         self._prev.setEnabled(at > 0)
         self._next.setEnabled(at < len(self._list) - 1)
-        self._text.setText(self.tr("Seite {0}").format(self.view.page + 1))
+        self._text.setText(self.view.caption())
