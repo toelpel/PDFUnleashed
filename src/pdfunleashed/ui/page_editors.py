@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 from PySide6.QtCore import QPoint, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPalette, QTextOption
 from PySide6.QtWidgets import (
+    QComboBox,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -159,6 +160,8 @@ class RunEditor(_Editor):
     def __init__(self, layer: EditLayer, page: int, run: dict):
         super().__init__(layer, page)
         self.run = run
+        self.scan = run.get("scan")  # the line, if this is recognised text of a scan
+        self.action = "text" if self.scan is None else "scan_text"
         self.state = "same"  # same | checking | ok | font | refused
         self._substitute = False
         self._finish = False  # apply as soon as the check has passed
@@ -189,10 +192,32 @@ class RunEditor(_Editor):
         self._timer = QTimer(self, singleShot=True, interval=300)
         self._timer.timeout.connect(self._check)
         self.field.textEdited.connect(self._typed)
+        if self.scan is not None:
+            row.insertWidget(1, self._build_look())
+            self._show("same", self.tr("Text eines Scans: Schrift und Papier werden nachgebildet."))
+            return
         self._show("same", self.tr("{0}, {1} pt. Die Seite zeigt das Ergebnis beim Tippen.")
                    .format(run["font"], f"{run['size']:g}"))  # fmt: skip
 
+    def _build_look(self) -> QComboBox:
+        self.look = QComboBox()
+        self.look.setAccessibleName(self.tr("Schrift"))
+        for text, look in (
+            (self.tr("Schrift: automatisch"), (None, None)),
+            (self.tr("Ohne Serifen"), ("sans", False)),
+            (self.tr("Ohne Serifen, fett"), ("sans", True)),
+            (self.tr("Mit Serifen"), ("serif", False)),
+            (self.tr("Mit Serifen, fett"), ("serif", True)),
+            (self.tr("Schreibmaschine"), ("mono", False)),
+        ):
+            self.look.addItem(text, look)
+        self.look.currentIndexChanged.connect(self._typed)
+        return self.look
+
     def _args(self) -> dict:
+        if self.scan is not None:
+            family, bold = self.look.currentData()
+            return {"line": self.scan, "text": self.field.text(), "family": family, "bold": bold}
         return {
             "needle": self.run["text"], "replacement": self.field.text(),
             "x": self.run["origin"][0], "y": self.run["origin"][1],
@@ -231,6 +256,8 @@ class RunEditor(_Editor):
     def _passed(self) -> None:
         if not self.field.text().strip():
             text = self.tr("Der Text wird gelöscht. Enter übernimmt.")
+        elif self.scan is not None:
+            text = self.tr("Nachgebildet, bitte prüfen. Enter übernimmt.")
         elif self._substitute:
             text = self.tr("Passt, mit ähnlicher Schrift. Enter übernimmt.")
         else:
@@ -261,7 +288,7 @@ class RunEditor(_Editor):
 
     def apply(self) -> None:
         if self.state == "ok":
-            self.layer.ask(self.page, "text", self._args())
+            self.layer.ask(self.page, self.action, self._args())
 
     def place(self) -> None:
         canvas = self.layer.canvas

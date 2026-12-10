@@ -1029,7 +1029,7 @@ class EditLayer(QObject):
 
         self._worker.request(
             "preview",
-            {"session": self._session, "page": n, "action": "text", "args": args,
+            {"session": self._session, "page": n, "action": editor.action, "args": args,
              "scale": zoom_to_scale(self.canvas.zoom) * dpr, "clip": clip},
             ready, wrong, priority=2, group=group, timeout_ms=60_000,
         )  # fmt: skip

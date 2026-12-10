@@ -144,6 +144,7 @@ class DocumentView(QWidget):
         self.state: dict = {"dirty": False, "undo": None, "redo": None, "blocked": None,
                             "signed": False, "printable": True}  # fmt: skip
         self.signature_confirmed = False
+        self.scanned = False  # only pictures so far
         self.busy = ""  # what is being done right now, empty if nothing
 
         self.canvas = PageCanvas(worker, self.session)

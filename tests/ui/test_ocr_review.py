@@ -2,7 +2,7 @@
 
 import pymupdf
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtTest import QTest
 from test_editing import data, open_copy, settle, win  # noqa: F401
@@ -163,3 +163,30 @@ def test_for_real(qtbot, win, open_copy):  # noqa: F811
     qtbot.waitUntil(lambda: not view.recognition.running, timeout=60000)
     assert any("Klimaschutz" in w["t"] for w in view.recognition.words())
     assert view.recognition.result(view.model.pages[0]).turn == 0
+
+
+def test_text_in_a_scan_is_changed_by_clicking_it(qtbot, win, open_copy):  # noqa: F811
+    view = open_copy("scan_page")
+    win.ribbon.set_tab("edit")
+    assert "Scan" in win.message.text()  # it has to be recognised first
+    win.message._act()
+    qtbot.waitUntil(lambda: not view.recognition.running, timeout=60000)
+    view.review.apply.click()
+    qtbot.waitUntil(lambda: not view.busy and not view.reviewing, timeout=20000)
+    win.ribbon.set_tab("edit")
+    qtbot.waitUntil(lambda: view.layer.contents(0) is not None, timeout=15000)
+    run = next(r for r in view.layer.contents(0)["runs"] if "Gescannter" in r["text"])
+    x, y = view.canvas.page_matrix(0).apply(
+        (run["rect"][0] + run["rect"][2]) / 2, (run["rect"][1] + run["rect"][3]) / 2
+    )
+    QTest.mouseClick(
+        view.canvas.viewport(), Qt.MouseButton.LeftButton, pos=QPoint(round(x), round(y))
+    )
+    editor = view.layer.editor
+    assert editor.field.text() == "Gescannter Brief"
+    editor.field.setText("Neuer Brief")
+    editor._typed()
+    qtbot.waitUntil(lambda: editor.state != "checking", timeout=20000)
+    assert editor.state == "ok", editor.status.text()
+    QTest.keyClick(editor.field, Qt.Key.Key_Return)
+    qtbot.waitUntil(lambda: view.state["undo"] == "Text im Scan ersetzen", timeout=15000)

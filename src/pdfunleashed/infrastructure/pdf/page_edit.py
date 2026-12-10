@@ -18,6 +18,7 @@ CHECK_PIXELS = 1_500_000
 
 LABELS = {
     "text": "Text ersetzen",
+    "scan_text": "Text im Scan ersetzen",
     "add": "Objekt hinzufügen",
     "update": "Objekt ändern",
     "style": "Aussehen ändern",
@@ -40,10 +41,11 @@ def describe(doc: pymupdf.Document, pno: int) -> dict:
     """Everything on a page that can be selected or edited, in page space."""
     page = doc[pno]
     content = PageContent.load(doc, pno)
-    objects = []
+    objects, scanned = [], []
     for obj in content.objects:
         if obj["type"] == "ocr":
-            continue  # invisible; handled by the review
+            scanned += _scan_lines(content, obj)
+            continue
         m = content.to_page(obj)
         objects.append({k: v for k, v in obj.items() if k not in ("_x", "m")} | {
             "frame": [m.a, m.b, m.c, m.d, m.e, m.f],
@@ -58,8 +60,31 @@ def describe(doc: pymupdf.Document, pno: int) -> dict:
         "objects": objects,
         "images": pictures,
         "annots": annotations.listing(page),
-        "runs": _text_runs(page, [o for o in objects if o["type"] == "text"]),
+        "runs": _text_runs(page, [o for o in objects if o["type"] == "text"]) + scanned,
     }
+
+
+def _scan_lines(content: PageContent, layer: dict) -> list[dict]:
+    """Recognised lines: they are clicked and edited like real text."""
+    from .scan_edit import lines, quad
+
+    m, out = content.to_page(layer), []
+    for number, words in lines(layer["words"]).items():
+        points = [m.apply(*p) for p in quad(words)]
+        xs, ys = [p[0] for p in points], [p[1] for p in points]
+        out.append({
+            "text": " ".join(w["t"] for w in words), "scan": number,
+            "rect": [round(v, 2) for v in (min(xs), min(ys), max(xs), max(ys))],
+            "origin": [round(v, 2) for v in points[3]], "size": 0, "font": "Scan",
+            "color": "#000000", "code": "helv", "dir": [1, 0],
+        })  # fmt: skip
+    return out
+
+
+def _scan_text(doc, pno, **args):
+    from .scan_edit import edit_line
+
+    return edit_line(doc, pno, **args)
 
 
 def _text_runs(page: pymupdf.Page, own: list[dict]) -> list[dict]:
@@ -150,8 +175,9 @@ def _snapshot(doc, pno, pixels: int = CHECK_PIXELS) -> pymupdf.Pixmap:
 
 
 def _guarded(
-    doc, pno, content: PageContent, change: Callable[[], list], pixels: int = CHECK_PIXELS
-):
+    doc, pno, content: PageContent, change: Callable[[], list], pixels: int = CHECK_PIXELS,
+    tolerance: int = 0,
+):  # fmt: skip
     """Store what ``change`` did and prove that only the areas it returns look different."""
     before = _snapshot(doc, pno, pixels)
     areas = change()
@@ -168,7 +194,7 @@ def _guarded(
             int(min(max(v, 0), limit))
             for v, limit in zip(box, (before.width, before.height) * 2, strict=True)
         ])  # fmt: skip
-    if strays(before, after, masks):
+    if strays(before, after, masks, tolerance):
         raise EditRefused("Andere Inhalte der Seite würden sich verändern.")
 
 
@@ -446,6 +472,7 @@ def _crop_page(doc, pno, margins):
 
 _ACTIONS = {
     "text": _replace_text,
+    "scan_text": _scan_text,
     "add": _add,
     "update": _update,
     "style": _style,

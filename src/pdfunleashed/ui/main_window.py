@@ -819,6 +819,7 @@ class MainWindow(QMainWindow):
 
     def _offer_ocr(self, view: DocumentView) -> None:
         def answer(found: dict, _payload) -> None:
+            view.scanned = found["scanned"]
             if found["scanned"] and view is self.current_view() and not self.message.isVisible():
                 self.message.show_message(
                     "info",
@@ -845,6 +846,7 @@ class MainWindow(QMainWindow):
             return
 
         def done(_result: dict) -> None:
+            view.scanned = False
             self._end_review(view)
             self.message.show_message(
                 "success", self.tr("Der Text lässt sich jetzt suchen, markieren und kopieren.")
@@ -1123,6 +1125,12 @@ class MainWindow(QMainWindow):
         if view := self.current_view():
             view.set_organizing(tab == "pages")
             view.set_reviewing(tab == "ocr" and view.recognition.active)
+            if tab == "edit" and view.scanned:
+                self.message.show_message(
+                    "info",
+                    self.tr("Das ist ein Scan. Um seinen Text zu ändern, wird er zuerst erkannt."),
+                    (self.tr("Text erkennen"), lambda: self._recognise(view, view.model.pages)),
+                )
             (view.grid if tab == "pages" else view.canvas).setFocus()
         self._sync()
 

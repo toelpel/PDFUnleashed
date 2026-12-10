@@ -107,11 +107,11 @@ def test_undo_and_repeating_never_double_the_text(fixtures, engine, ocr, tmp_pat
     assert not doc.doc[0].get_text().strip()
 
 
-def test_recognised_text_is_not_offered_for_editing(fixtures, engine, ocr, tmp_path):
+def test_recognised_text_is_edited_as_part_of_the_scan(fixtures, engine, ocr, tmp_path):
     engine.open("a", str(fixtures / "scan_page.pdf"), str(tmp_path / "w"))
     engine.change("a", "ocr", pages=[[0, recognise(engine, ocr)]])
     shown = describe(engine._doc("a").doc, 0)
-    assert not shown["runs"] and not shown["objects"]
+    assert all("scan" in r for r in shown["runs"]) and not shown["objects"]
 
 
 def test_a_page_with_real_text_is_left_alone(fixtures, engine, tmp_path):
