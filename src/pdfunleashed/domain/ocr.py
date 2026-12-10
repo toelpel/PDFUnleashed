@@ -63,6 +63,10 @@ def reading_order(rects: list[Rect]) -> list[int]:
 def _order(chosen: list[int], rects: list[Rect], height: float) -> list[int]:
     columns = _columns(chosen, rects, height)
     if not columns:
+        # Columns may take up only a part of the page: look between its gaps.
+        bands = _bands(chosen, rects, height)
+        if len(bands) > 1:
+            return [i for band in bands for i in _order(band, rects, height)]
         return _rows(chosen, rects)
     left, right, across = columns
 
@@ -82,6 +86,19 @@ def _order(chosen: list[int], rects: list[Rect], height: float) -> list[int]:
     return out
 
 
+def _bands(chosen: list[int], rects: list[Rect], height: float) -> list[list[int]]:
+    """Parts of the page with white space right across between them."""
+    bands: list[list[int]] = []
+    end = 0.0
+    for i in sorted(chosen, key=lambda i: rects[i][1]):
+        if bands and rects[i][1] - end < 0.3 * height:
+            bands[-1].append(i)
+        else:
+            bands.append([i])
+        end = max(end, rects[i][3]) if len(bands[-1]) > 1 else rects[i][3]
+    return bands
+
+
 def _columns(chosen: list[int], rects: list[Rect], height: float):
     """Lines left of, right of and across the white strip between columns of running text.
 
@@ -94,7 +111,9 @@ def _columns(chosen: list[int], rects: list[Rect], height: float):
         if len(left) + len(right) <= (best[0] if best else 0.6 * len(chosen)):
             continue
         if all(
-            len(side) >= 3 and median(rects[i][2] - rects[i][0] for i in side) >= 8 * height
+            len(side) >= 2
+            and median(rects[i][2] - rects[i][0] for i in side)
+            >= (8 if len(side) > 2 else 12) * height
             for side in (left, right)
         ):
             known = {*left, *right}

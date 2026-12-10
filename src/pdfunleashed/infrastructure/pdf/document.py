@@ -14,7 +14,7 @@ import pymupdf
 
 from pdfunleashed.infrastructure.storage.working_copy import WorkingCopy, unchanged
 
-from . import forms, optimise, page_edit, page_layout, redaction, text_layer
+from . import forms, optimise, page_edit, page_layout, rebuild, redaction, text_layer
 from .errors import PdfError
 
 _DAMAGED = "Die Datei ist kein gültiges PDF oder stark beschädigt."
@@ -592,6 +592,30 @@ class PdfDocument:
     def optimise_drop(self) -> None:
         for level in optimise.LEVELS:
             self._small(level).unlink(missing_ok=True)
+
+    # ------------------------------------------------------------ setting it anew
+    @property
+    def _rebuilt(self) -> Path:
+        return self.copy.folder / "rebuilt.pdf"
+
+    def rebuild(self, options: dict, progress: Callable[[int], None] | None = None) -> dict:
+        """Prepare a new PDF with the content of this one; what is in it and what is not."""
+        if self._restricted and not self.doc.permissions & pymupdf.PDF_PERM_COPY:
+            raise PdfError("protected", "Aus diesem PDF darf nichts kopiert werden.")
+        try:
+            with open_pdf(self.copy.path, self.password)[0] as doc:
+                return rebuild.make(doc, self._rebuilt, options, progress)
+        except (RuntimeError, ValueError, OSError) as exc:
+            raise PdfError("failed", "Das war bei diesem PDF nicht möglich.") from exc
+
+    def rebuilt(self) -> pymupdf.Document:
+        return open_pdf(self._rebuilt, None)[0]
+
+    def rebuild_save(self, target: Path) -> None:
+        self._new_file(target, lambda tmp: shutil.copyfile(self._rebuilt, tmp))
+
+    def rebuild_drop(self) -> None:
+        self._rebuilt.unlink(missing_ok=True)
 
     # ------------------------------------------------------------ redaction
     def mark(self, pages: list[list]) -> None:

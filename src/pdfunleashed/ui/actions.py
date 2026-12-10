@@ -110,6 +110,7 @@ SPECS: dict[str, Spec] = {
     "fill": Spec("Formular ausfüllen", "text-cursor-input", ("F4",), short="Ausfüllen"),
     "flatten": Spec("Formular abschliessen", "check", short="Abschliessen"),
     "shrink": Spec("Datei verkleinern …", "shrink", short="Verkleinern"),
+    "rebuild": Spec("Dokument neu aufbauen …", "wand-sparkles", short="Neu aufbauen"),
     "batch": Spec("Mehrere Dateien bearbeiten …", "layers", short="Stapel",
                   needs_document=False),
     "table": Spec("Tabelle übernehmen", "layout-grid", short="Tabelle"),

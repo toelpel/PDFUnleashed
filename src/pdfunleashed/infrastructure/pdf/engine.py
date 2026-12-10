@@ -238,6 +238,20 @@ class PdfEngine:
     def optimise_drop(self, session: str) -> None:
         self._doc(session).optimise_drop()
 
+    def rebuild(self, session: str, options: dict) -> dict:
+        return self._doc(session).rebuild(options, self.progress)
+
+    def rebuild_look(self, session: str, page: int, scale: float, clip=None):
+        """A page of the new PDF."""
+        with self._doc(session).rebuilt() as doc:
+            return self._pixels(doc[page].get_displaylist(), scale, clip)
+
+    def rebuild_save(self, session: str, path: str) -> None:
+        self._doc(session).rebuild_save(Path(path))
+
+    def rebuild_drop(self, session: str) -> None:
+        self._doc(session).rebuild_drop()
+
     def compare(self, a: str, b: str) -> list:
         """Which pages of two documents belong together."""
         return comparing.pages(self._doc(a).doc, self._doc(b).doc, self.progress)

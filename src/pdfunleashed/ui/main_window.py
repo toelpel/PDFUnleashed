@@ -42,6 +42,7 @@ from .jobs import JobRun
 from .pages import IMAGE_SUFFIXES, PageList, decode_pages, encode_pages
 from .pages import MIME as PAGE_MIME
 from .protect import Protection
+from .rebuild_dialog import RebuildDialog
 from .replace_dialog import ReplaceDialog
 from .ribbon import Ribbon
 from .setup_dialogs import Installer, confirm_install
@@ -155,7 +156,7 @@ class MainWindow(QMainWindow):
         file = self._file_menu
         fill(file, "new", "open")
         self._recent_menu = file.addMenu(self.tr("Zuletzt verwendet"))
-        fill(file, None, "save", "save_as", "export", "shrink", "compare", None, "print", "properties", None, "merge", "split", "batch",
+        fill(file, None, "save", "save_as", "export", "shrink", "rebuild", "compare", None, "print", "properties", None, "merge", "split", "batch",
              "images_to_pdf", None)  # fmt: skip
         modes = file.addMenu(icon("palette"), self.tr("Design"))
         group = QActionGroup(self)
@@ -246,6 +247,7 @@ class MainWindow(QMainWindow):
         on_view("ocr_page", lambda v: self._recognise(v, [v.model.pages[v.page]]))
         on_view("ocr_remove", self._remove_ocr)
         on_document("shrink", self._shrink)
+        on_document("rebuild", self._rebuild)
         on_document("compare", self._compare)
         on_document("table", self._table)
         on_view("fill", self._fill)
@@ -927,6 +929,20 @@ class MainWindow(QMainWindow):
             lambda _r: self._made(text, path.parent),
         )  # fmt: skip
 
+    def _rebuild(self, view: DocumentView) -> None:
+        name = view.path.with_name(f"{view.path.stem} {self.tr('neu')}.pdf")
+        drop = ("rebuild_drop", {"session": view.session})
+        if not self._ask(RebuildDialog(view)) or not (
+            path := self._target(self.tr("Neues PDF speichern"), name, _PDF_FILTER)
+        ):
+            self._worker.request(*drop, lambda *_: None)
+            return
+        save = {"session": view.session, "path": str(path)}
+        self._run_jobs(
+            self.tr("Wird gespeichert …"), [("rebuild_save", save), drop],
+            lambda _r: self.open_path(path),
+        )  # fmt: skip
+
     # ------------------------------------------------------------ many files
     def batch(self, paths: list[Path] = ()) -> None:
         work = Batch(self._worker, self._recogniser, self.store)
@@ -1429,7 +1445,7 @@ class MainWindow(QMainWindow):
         a["flatten"].setEnabled(editable and state["form"])
         for name in ("redact", "redact_find", "redact_apply"):
             a[name].setEnabled(editable)
-        for name in ("protect", "properties", "shrink", "compare", "table"):
+        for name in ("protect", "properties", "shrink", "rebuild", "compare", "table"):
             a[name].setEnabled(ready)
         a["unprotect"].setEnabled(ready and state["encrypted"])
         a["delete_object"].setEnabled(bool(kinds) and editable)
