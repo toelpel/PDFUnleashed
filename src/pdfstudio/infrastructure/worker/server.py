@@ -15,7 +15,7 @@ def run(conn: Connection) -> None:
     while True:
         try:
             header, _ = decode(conn.recv_bytes())
-        except (EOFError, OSError):
+        except EOFError, OSError:
             return  # the UI is gone
         except ProtocolError:
             continue

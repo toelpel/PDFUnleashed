@@ -2,7 +2,7 @@
 name = "pdfstudio"
 version = "0.1.0"
 description = "Lokaler Windows-PDF-Editor"
-requires-python = ">=3.13,<3.14"
+requires-python = ">=3.14,<3.15"
 license = "AGPL-3.0-only"
 dependencies = [
     "pyside6-essentials==6.12.1", # Qt Widgets/Svg; Addons omitted (size, GPL-only modules)
@@ -47,7 +47,7 @@ markers = ["ocr: needs the pinned OCR models in models/"]
 
 [tool.ruff]
 line-length = 100
-target-version = "py313"
+target-version = "py314"
 src = ["src", "tests", "spikes"]
 extend-exclude = ["build", "artifacts", "dist"]
 

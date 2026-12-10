@@ -46,7 +46,7 @@ def decode_pages(mime: QMimeData) -> tuple[str, list[int]] | None:
     try:
         data = json.loads(mime.data(MIME).data())
         session, pages = data["session"], data["pages"]
-    except (ValueError, KeyError, TypeError):
+    except ValueError, KeyError, TypeError:
         return None
     if not isinstance(session, str) or not all(type(p) is int for p in pages):
         return None

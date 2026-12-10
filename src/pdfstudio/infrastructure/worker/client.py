@@ -111,7 +111,7 @@ class WorkerClient(QObject):
                 # The pipe alone is not enough: a worker killed while starting leaves its end
                 # open in this process, and no EOF would ever arrive.
                 data = conn.recv_bytes() if conn in wait([conn, sentinel]) else None
-            except (EOFError, OSError):
+            except EOFError, OSError:
                 data = None
             try:
                 self._received.emit(generation, data)

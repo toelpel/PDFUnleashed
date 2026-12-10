@@ -21,8 +21,7 @@ get past it. The executable no longer exists; it was presumably quarantined.
 
 ## Consequences
 - Start with `PDF Studio.cmd`; a console window may flash briefly. Task Manager shows Python.
-- Python is **3.13.17** here and 3.13.18 in development. python.org publishes no Windows binaries
-  for 3.13.18, so the 3.13 package gets **no further security fixes**. Moving to 3.14, which still
-  gets binaries, should happen before the first release.
+- Python is 3.14.10, the same version as in development. It must stay on a release line for which
+  python.org still publishes Windows binaries; 3.13 no longer gets any.
 - The archive's SHA256 is pinned and the signature is checked on every build.
 - Still NOT RUN: a clean Windows 11 and Windows 10 22H2.

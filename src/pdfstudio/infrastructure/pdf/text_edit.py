@@ -147,7 +147,7 @@ def _slots(doc, page, ops) -> tuple[list[_Slot], dict[int, int]]:
             if name not in codecs:
                 try:
                     codecs[name] = FontCodec(doc, fonts[name])
-                except (FontUnsupported, KeyError, RuntimeError, ValueError):
+                except FontUnsupported, KeyError, RuntimeError, ValueError:
                     codecs[name] = None
             codec = codecs[name]
             if codec is None:

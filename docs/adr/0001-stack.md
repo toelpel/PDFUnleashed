@@ -7,7 +7,7 @@ The PRD stack holds, with the versions below pinned in `pyproject.toml` and `uv.
 
 | Component | Version | Licence | Note |
 |---|---|---|---|
-| Python (uv-managed) | 3.13 | PSF-2.0 | not the Microsoft Store build |
+| Python (uv-managed) | 3.14 | PSF-2.0 | not the Microsoft Store build |
 | PySide6-Essentials | 6.12.1 | LGPL-3.0 | Essentials only: smaller, no GPL-only modules |
 | PyMuPDF | **1.28.2** | AGPL-3.0 | deliberately not 2.x, see below |
 | RapidOCR | 3.10.1 | Apache-2.0 | optional extra `ocr` |

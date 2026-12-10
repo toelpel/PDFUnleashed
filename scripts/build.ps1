@@ -4,8 +4,8 @@
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 Set-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
-$PyVersion = '3.13.17'  # last 3.13 with Windows binaries on python.org
-$PySha256 = '9e35319bffedab8b36ad44d8f377cb4f1733bcec257a0b6d04d94f01486ddb38'
+$PyVersion = '3.14.10'
+$PySha256 = '90905e64a840557d8c1bc4f5b74db3d7ee85e3ffb217611cac1c7813acea4159'
 
 function Assert-Exit([string]$What) { if ($LASTEXITCODE) { throw "$What fehlgeschlagen (Code $LASTEXITCODE)." } }
 
@@ -19,19 +19,19 @@ if ((Get-FileHash -LiteralPath $archive).Hash -ne $PySha256) { throw 'Python-Arc
 $root = 'dist\PDFStudio'
 if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }
 Expand-Archive -LiteralPath $archive -DestinationPath "$root\runtime"
-foreach ($f in 'python.exe', 'pythonw.exe', 'python313.dll') {
+foreach ($f in 'python.exe', 'pythonw.exe', 'python314.dll') {
     $sig = Get-AuthenticodeSignature -LiteralPath "$root\runtime\$f"
     if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Python Software Foundation') {
         throw "$f ist nicht von der Python Software Foundation signiert."
     }
 }
 # No site-packages, no PYTHON* variables, nothing from the user's own Python.
-Set-Content -LiteralPath "$root\runtime\python313._pth" -Value 'python313.zip', '.', '..\app' -Encoding ascii
+Set-Content -LiteralPath "$root\runtime\python314._pth" -Value 'python314.zip', '.', '..\app' -Encoding ascii
 
 # --- locked dependencies and our code
 $req = 'build\portable\requirements.txt'
 uv export --locked --extra ocr --no-dev --no-emit-project --quiet --output-file $req; Assert-Exit 'uv export'
-uv pip install --target "$root\app" --python-version 3.13 --only-binary ':all:' --require-hashes --no-config --quiet -r $req; Assert-Exit 'uv pip install'
+uv pip install --target "$root\app" --python-version 3.14 --only-binary ':all:' --require-hashes --no-config --quiet -r $req; Assert-Exit 'uv pip install'
 Copy-Item -Recurse src\pdfstudio "$root\app\pdfstudio"
 Get-ChildItem -LiteralPath "$root\app" -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse -Force
 Remove-Item -Recurse -Force -LiteralPath "$root\app\bin" -ErrorAction SilentlyContinue  # unused launchers

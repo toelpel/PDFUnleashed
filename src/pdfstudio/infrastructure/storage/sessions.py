@@ -59,7 +59,7 @@ class SessionStore:
             for folder in (p for p in run.iterdir() if p.is_dir()):
                 try:
                     state = WorkingCopy.read_state(folder)
-                except (OSError, ValueError, KeyError, TypeError):
+                except OSError, ValueError, KeyError, TypeError:
                     continue
                 if state.pos != state.saved and (folder / "work.pdf").is_file():
                     here.append(Orphan(folder, Path(state.source)))
