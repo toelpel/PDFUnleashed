@@ -51,11 +51,14 @@ TABS: dict[str, tuple[str, tuple[tuple[str, ...], ...]]] = {
 
 
 # Buttons that only open a menu.
+NARROW = 780  # logical pixels
 MENUS = {"insert_pages", "page_text"}
 
 
 class CommandSearch(QLineEdit):
     """Finds a command by its name and runs it."""
+
+    left = Signal()  # the focus is elsewhere
 
     def __init__(self, actions: ActionRegistry):
         super().__init__()
@@ -83,6 +86,11 @@ class CommandSearch(QLineEdit):
                 text = action.text().removesuffix(" …")
                 self._found[f"{text}   {keys}" if keys else text] = action
         self._model.setStringList(sorted(self._found, key=str.casefold))
+
+    def focusOutEvent(self, event) -> None:
+        super().focusOutEvent(event)
+        if event.reason() != Qt.FocusReason.PopupFocusReason:
+            self.left.emit()
 
     def _run_first(self) -> None:
         completer = self.completer()
@@ -162,6 +170,7 @@ class Ribbon(QWidget):
         box.addWidget(self._head)
         box.addWidget(self.stack)
         self.tabs.currentChanged.connect(self._changed)
+        self.search.left.connect(self._make_room)
 
     @property
     def tab(self) -> str:
@@ -173,6 +182,18 @@ class Ribbon(QWidget):
     def _changed(self, index: int) -> None:
         self.stack.setCurrentIndex(index)
         self.tab_changed.emit(self.tab)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._make_room()
+
+    def focus_search(self) -> None:
+        self.search.show()
+        self.search.setFocus()
+
+    def _make_room(self) -> None:
+        """In a narrow window the tabs matter more; Ctrl+Q still brings the search back."""
+        self.search.setVisible(self.width() >= NARROW or self.search.hasFocus())
 
     def set_document_open(self, is_open: bool) -> None:
         self.tabs.setVisible(is_open)

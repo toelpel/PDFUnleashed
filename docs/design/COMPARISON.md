@@ -1,10 +1,10 @@
 # Implementation against the mockups
 
 Real Windows 11 captures: `screenshots/` (made by `spikes/screenshots.py`, 150 % scaling).
-References: `mockups/01`, `02` and `05`.
+References: `mockups/01` to `05`.
 
 ## Matches
-Command bar with icon above label, accent-tinted active tool, document tabs, thumbnails on the left,
+Task tabs, command bar with icon above label, accent-tinted active tool, document tabs, thumbnails on the left,
 grey canvas around a white page, status bar with page navigation and zoom. Page grid with
 multi-selection and an insertion line. Home with drop zone and recent files. Colours, spacing and
 radii come only from `ui/theme.py`. Light and dark both complete.
@@ -13,13 +13,12 @@ radii come only from `ui/theme.py`. Light and dark both complete.
 | Mockup | Implementation | Why |
 |---|---|---|
 | Custom title bar | Native Windows title bar | Snap layouts, accessibility, dark mode for free |
-| Ribbon tabs (Start, Seiten, OCR, …) | Ordinary menu bar, one command bar | Full keyboard access; empty tabs would be placeholders |
-| Icon rail on the left | Two tabs, Seiten and Lesezeichen | Comments, attachments and layers do not exist yet |
-| Properties panel on the right | Omitted | Phase 2 |
+| Datei as a ribbon tab | Blue button that opens a menu | A menu needs no page of its own |
+| OCR, Extras, Hilfe tabs | Omitted until they have content | Empty tabs would be placeholders |
+| Icon rail on the left | Two tabs, Seiten and Lesezeichen | Attachments and layers do not exist yet |
+| Properties panel on the right | Style bar above the page, only while something is selected | Keeps the page large; same settings |
 | Quick actions, documents list in the organiser | Omitted | Repeats the commands already visible |
-| Favourites, tools on Home | Omitted | Not in the PRD, or later phases |
-| Merge, split, extract | Omitted | Phase 2 (P03) |
-| Print, annotate | Omitted | Phase 2; nothing non-functional is shown |
+| Favourites on Home | Recent files can be pinned | Same use, one list |
 | Coloured icons, varying logos | Single-colour Lucide set | The mockups disagree with each other |
 | "Größe" | "Grösse" | de-CH |
 

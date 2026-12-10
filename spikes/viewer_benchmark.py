@@ -20,7 +20,7 @@ def big_document(path: Path, pages: int) -> None:
     import os
 
     doc = pymupdf.open()
-    para = "Der Ausbau erneuerbarer Energien ist ein zentraler Baustein. " * 60
+    para = "Der Ausbau erneuerbarer Energien ist ein zentraler Baustein. " * 45
     for i in range(pages):
         page = doc.new_page(width=595, height=842)
         page.insert_textbox(pymupdf.Rect(50, 50, 545, 500), f"Seite {i + 1}\n{para}", fontsize=10)

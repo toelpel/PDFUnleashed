@@ -15,6 +15,7 @@ import pymupdf
 
 from pdfunleashed.app import create
 from pdfunleashed.ui import dialogs
+from pdfunleashed.ui.edit_layer import Ref
 from pdfunleashed.ui.home import Recent
 from pdfunleashed.ui.theme import ThemeMode
 
@@ -82,6 +83,22 @@ def main() -> int:
         wait(lambda: canvas._rendered_once, 10)
         wait(seconds=1)
         shot("viewer-light")
+        win.ribbon.set_tab("edit")
+        view.edit(0, "add", {"objects": [
+            {"type": "rect", "box": [60, 450, 330, 520], "stroke": "#0757BA", "fill": "#DCEBFF"},
+            {"type": "text", "box": [75, 470, 320, 500], "text": "Entwurf zur Freigabe",
+             "size": 18, "bold": True},
+        ]})  # fmt: skip
+        wait(lambda: not view.busy and not view._edits, 10)
+        wait(lambda: canvas.layer.contents(0) is not None, 5)
+        canvas.set_zoom(0.9)
+        canvas.layer.select([Ref(0, "object", canvas.layer.contents(0)["objects"][1]["id"])])
+        shot("edit-light")
+        win.ribbon.set_tab("comment")
+        shot("comment-light")
+        win.actions_["undo"].trigger()
+        wait(lambda: not view.busy, 5)
+        win.ribbon.set_tab("start")
         win.actions_["find"].trigger()
         view.search.field.setText("meilensteine")
         wait(seconds=1.5)

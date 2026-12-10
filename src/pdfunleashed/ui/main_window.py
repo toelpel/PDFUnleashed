@@ -227,7 +227,7 @@ class MainWindow(QMainWindow):
         on_view("export", self._export)
         on_view("split", self._split)
         a["merge"].triggered.connect(lambda: self.merge())
-        a["search_command"].triggered.connect(self.ribbon.search.setFocus)
+        a["search_command"].triggered.connect(self.ribbon.focus_search)
         self.ribbon.tab_changed.connect(self._ribbon_changed)
         a["theme"].triggered.connect(self._toggle_theme)
         a["fullscreen"].toggled.connect(self._set_fullscreen)
