@@ -63,6 +63,13 @@ class Settings:
         if places != self["places"]:
             self["places"] = dict(list(places.items())[-MAX_PLACES:])
 
+    def renamed(self, old: Path, new: Path) -> None:
+        a, b = str(old), str(new)
+        for key in ("recent", "pinned", "session"):
+            self[key] = [b if p == a else p for p in self[key]]
+        for key in ("opened", "places"):
+            self[key] = {b if p == a else p: v for p, v in self[key].items()}
+
     def opened(self, path: Path) -> datetime | None:
         try:
             return datetime.fromisoformat(self["opened"][str(path)])

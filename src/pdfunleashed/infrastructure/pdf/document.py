@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime
 import os
 import shutil
 import time
@@ -12,6 +13,7 @@ from pathlib import Path
 
 import pymupdf
 
+from pdfunleashed.domain import naming
 from pdfunleashed.infrastructure.storage.working_copy import WorkingCopy, unchanged
 
 from . import forms, optimise, page_edit, page_layout, rebuild, redaction, scan_clean, text_layer
@@ -576,6 +578,37 @@ class PdfDocument:
                         break
 
         self._new_file(target, write)
+
+    def rename(self, target: Path) -> None:
+        """Give the file on disk another name in its folder."""
+        source = Path(self.copy.state.source)
+        target = source.with_name(target.name)
+        try:
+            same = source.exists() and target.exists() and source.samefile(target)
+            if target.exists() and not same:
+                raise PdfError("exists", "Eine Datei mit diesem Namen gibt es schon.")
+            os.rename(source, target)  # Windows: never over another file
+        except FileExistsError as exc:
+            raise PdfError("exists", "Eine Datei mit diesem Namen gibt es schon.") from exc
+        except FileNotFoundError as exc:
+            raise PdfError("not_found", "Die Datei liegt nicht mehr an ihrem Platz.") from exc
+        except OSError as exc:
+            raise PdfError("locked", "Die Datei lässt sich nicht umbenennen.") from exc
+        self.copy.mark_renamed(target)
+
+    def names(self) -> list[str]:
+        """Names this document could have."""
+        sized = []
+        if self.doc.page_count:
+            for block in self.doc[0].get_text("dict", sort=True)["blocks"]:
+                for line in block.get("lines", ()):
+                    spans = [s for s in line["spans"] if s["text"].strip()]
+                    if spans:
+                        text = "".join(s["text"] for s in line["spans"]).strip()
+                        sized.append((text, max(s["size"] for s in spans)))
+        stated = ((self.doc.metadata or {}).get("title") or "").strip()
+        current = Path(self.copy.state.source).stem
+        return naming.suggest(sized, stated, datetime.date.today(), current)
 
     def _new_file(self, target: Path, write: Callable[[Path], None]) -> None:
         """Let ``write`` make a temporary neighbour of ``target``, then put it in its place."""

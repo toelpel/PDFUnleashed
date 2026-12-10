@@ -7,7 +7,7 @@ import uuid
 from collections.abc import Callable
 from pathlib import Path
 
-from PySide6.QtCore import QMimeData, QStandardPaths, Qt, QTimer, QUrl
+from PySide6.QtCore import QMimeData, QProcess, QStandardPaths, Qt, QTimer, QUrl
 from PySide6.QtGui import (
     QAction,
     QActionGroup,
@@ -52,6 +52,7 @@ from .pages import IMAGE_SUFFIXES, PageList, decode_pages, encode_pages
 from .pages import MIME as PAGE_MIME
 from .protect import Protection
 from .rebuild_dialog import RebuildDialog
+from .rename_dialog import RenameDialog
 from .replace_dialog import ReplaceDialog
 from .ribbon import Ribbon
 from .setup_dialogs import Installer, confirm_install
@@ -124,6 +125,9 @@ class MainWindow(QMainWindow):
         row = QHBoxLayout(self._tab_row)
         row.setContentsMargins(theme.SPACE_S, theme.SPACE_XS, theme.SPACE_S, 0)
         row.setSpacing(theme.SPACE_XS)
+        self.tabs.tabBarDoubleClicked.connect(self._rename_tab)
+        self.tabs.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.tabs.customContextMenuRequested.connect(self._tab_menu)
         row.addWidget(self.tabs)
         add = IconButton(icon_=icon("plus"), label=self.tr("Weiteres PDF öffnen"))
         add.clicked.connect(self.open_dialog)
@@ -167,7 +171,7 @@ class MainWindow(QMainWindow):
         file = self._file_menu
         fill(file, "new", "open")
         self._recent_menu = file.addMenu(self.tr("Zuletzt verwendet"))
-        fill(file, None, "save", "save_as", "export", "shrink", "rebuild", "compare", None, "print", "properties", None, "merge", "split", "batch",
+        fill(file, None, "save", "save_as", "rename", "reveal", "export", "shrink", "rebuild", "compare", None, "print", "properties", None, "merge", "split", "batch",
              "images_to_pdf", None)  # fmt: skip
         modes = file.addMenu(icon("palette"), self.tr("Design"))
         group = QActionGroup(self)
@@ -285,6 +289,10 @@ class MainWindow(QMainWindow):
         on_document("shrink", self._shrink)
         on_document("rebuild", self._rebuild)
         on_document("compare", self._compare)
+        on_view("rename", self._rename)
+        on_view("reveal", self._reveal)
+        on_view("copy_path", lambda v: QGuiApplication.clipboard().setText(str(v.path)))
+        on_view("close_others", self._close_others)
         on_document("codes", self._codes)
         on_document("table", self._table)
         on_view("fill", self._fill)
@@ -595,6 +603,63 @@ class MainWindow(QMainWindow):
             self._refresh_recent()
 
         view.save(path, overwrite=True, then=saved)
+
+    # ------------------------------------------------------------ the file itself
+    def _rename(self, view: DocumentView) -> None:
+        def ask(names: list, _payload) -> None:
+            dialog = RenameDialog(view, names)
+            if self._ask(dialog):
+                self._rename_to(view, dialog.name)
+
+        self._worker.request("names", {"session": view.session}, ask, self._job_failed)
+
+    def _rename_to(self, view: DocumentView, name: str, *, back: bool = False) -> None:
+        old = view.path
+
+        def done(result: dict, _payload) -> None:
+            view.path = Path(result["path"])
+            self._settings.renamed(old, view.path)
+            self._refresh_recent()
+            self._sync()
+            if not back:
+                self.message.show_message(
+                    "success", self.tr("Umbenannt in «{0}».").format(view.path.name),
+                    (self.tr("Rückgängig"), lambda: self._rename_to(view, old.name, back=True)),
+                )  # fmt: skip
+
+        if name != old.name:
+            self._worker.request(
+                "rename", {"session": view.session, "name": name}, done, self._job_failed
+            )
+
+    def _rename_tab(self, index: int) -> None:
+        if index >= 0:
+            self.tabs.setCurrentIndex(index)
+            self.actions_["rename"].trigger()
+
+    def _tab_menu(self, pos) -> None:
+        index = self.tabs.tabAt(pos)
+        if index < 0:
+            return
+        self.tabs.setCurrentIndex(index)
+        menu = QMenu(self)
+        for name in ("rename", "reveal", "copy_path", None, "close_tab", "close_others"):
+            if name:
+                menu.addAction(self.actions_[name])
+            else:
+                menu.addSeparator()
+        menu.exec(self.tabs.mapToGlobal(pos))
+        menu.deleteLater()
+
+    def _reveal(self, view: DocumentView) -> None:
+        if view.path.exists():
+            QProcess.startDetached("explorer.exe", ["/select,", str(view.path)])
+        else:
+            self._job_failed("not_found", self.tr("Die Datei liegt nicht mehr an ihrem Platz."))
+
+    def _close_others(self, view: DocumentView) -> None:
+        for other in [v for v in self.views() if v is not view]:
+            self.close_tab(self.views().index(other))
 
     def _change_failed(self, view: DocumentView, code: str, message: str) -> None:
         if code == "changed":
@@ -1625,7 +1690,19 @@ class MainWindow(QMainWindow):
         a["flatten"].setEnabled(editable and state["form"])
         for name in ("redact", "redact_find", "redact_apply"):
             a[name].setEnabled(editable)
-        for name in ("protect", "properties", "shrink", "rebuild", "compare", "table", "codes"):
+        a["close_others"].setEnabled(len(self.views()) > 1)
+        for name in (
+            "rename",
+            "reveal",
+            "copy_path",
+            "protect",
+            "properties",
+            "shrink",
+            "rebuild",
+            "compare",
+            "table",
+            "codes",
+        ):
             a[name].setEnabled(ready)
         a["unprotect"].setEnabled(ready and state["encrypted"])
         a["delete_object"].setEnabled(bool(kinds) and editable)

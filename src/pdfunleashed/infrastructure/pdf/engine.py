@@ -68,6 +68,14 @@ class PdfEngine:
         doc.save(Path(path), overwrite=overwrite)
         return {**doc.describe(), "path": path, "marked": redaction.has_marks(doc.doc)}
 
+    def rename(self, session: str, name: str) -> dict:
+        doc = self._doc(session)
+        doc.rename(Path(name))
+        return {"path": doc.copy.state.source}
+
+    def names(self, session: str) -> list[str]:
+        return self._doc(session).names()
+
     # ------------------------------------------------------------ changes
     def change(self, session: str, kind: str, **args) -> dict:
         """Apply one change and describe the new state; ``select`` lists the affected pages."""

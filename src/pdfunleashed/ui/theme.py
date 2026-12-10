@@ -147,6 +147,7 @@ QTabBar#ribbonTabs::tab:selected {
     font-weight: 600;
 }
 QTabBar#ribbonTabs::tab:selected:focus { background: $selection; }
+QPushButton#suggestion { text-align: left; }
 QPushButton[role="swatch"] { padding: 0px; min-height: 28px; border: 1px solid transparent; }
 QPushButton[role="swatch"]:hover, QPushButton[role="swatch"]:focus { border-color: $accent; }
 QComboBox {

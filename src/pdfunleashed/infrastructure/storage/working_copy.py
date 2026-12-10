@@ -191,6 +191,10 @@ class WorkingCopy:
         with (self.folder / step.file).open("rb") as src, self.path.open("ab") as dst:
             shutil.copyfileobj(src, dst, 2**20)
 
+    def mark_renamed(self, target: Path) -> None:
+        self.state.source = str(target)
+        self._write()
+
     def mark_saved(self, target: Path) -> None:
         s = self.state
         s.source, s.known, s.saved = str(target), fingerprint(target), s.pos
