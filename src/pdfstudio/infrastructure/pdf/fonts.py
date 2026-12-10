@@ -34,12 +34,11 @@ def similar(name: str, flags: int) -> str:
         w in low for w in ("bold", "black", "heavy", "semib")
     )
     italic = bool(flags & pymupdf.TEXT_FONT_ITALIC) or "italic" in low or "oblique" in low
-    sans = any(
-        w in low for w in ("sans", "arial", "helvet", "segoe", "calibri", "verdana", "gothic")
-    )
-    if flags & pymupdf.TEXT_FONT_MONOSPACED or "mono" in low or "courier" in low:
+    # By name: the serif flag in real files is unreliable.
+    serif = ("times", "roman", "georgia", "garamond", "cambria", "palatino", "book", "minion", "cm")
+    if flags & pymupdf.TEXT_FONT_MONOSPACED or any(w in low for w in ("mono", "courier", "consol")):
         family = "mono"
-    elif not sans and (flags & pymupdf.TEXT_FONT_SERIFED or "times" in low or "serif" in low):
+    elif "sans" not in low and ("serif" in low or any(w in low for w in serif)):
         family = "serif"
     else:
         family = "sans"

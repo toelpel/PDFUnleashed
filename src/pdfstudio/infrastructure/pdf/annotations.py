@@ -6,7 +6,7 @@ import pymupdf
 
 from . import fonts
 from .errors import PdfError
-from .objects import _rgb
+from .objects import _rgb, pdf_to_page
 
 MARKUP = {"highlight", "underline", "strikeout"}
 _MARKUP_TYPES = {
@@ -102,8 +102,8 @@ def add_stamp(page: pymupdf.Page, x: float, y: float, text: str, colour: str) ->
 
 def _place(page: pymupdf.Page, xref: int, rect) -> None:
     """Set the rectangle only: going through MuPDF would redraw the appearance."""
-    r = (pymupdf.Rect(rect) * ~page.transformation_matrix).normalize()
-    page.parent.xref_set_key(xref, "Rect", f"[{r.x0:.3f} {r.y0:.3f} {r.x1:.3f} {r.y1:.3f}]")
+    r = pdf_to_page(page).inverted().apply_rect(tuple(rect))
+    page.parent.xref_set_key(xref, "Rect", "[{:.3f} {:.3f} {:.3f} {:.3f}]".format(*r))
 
 
 def set_text(page: pymupdf.Page, xref: int, text: str) -> None:

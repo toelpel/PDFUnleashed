@@ -14,7 +14,7 @@ from pdfstudio.domain.geometry import Matrix
 
 from .content_stream import ContentStreamError, operations, splice
 from .errors import PdfError
-from .objects import PageContent
+from .objects import PageContent, pdf_to_page
 
 _UPRIGHT = 0.01  # tolerance for "not skewed", relative to the size
 
@@ -86,7 +86,7 @@ def describe_image(content: PageContent, index: int) -> dict:
     """The object that would show the same picture in the same place."""
     hit = _at(content, index)
     page = content.doc[content.pno]
-    to_frame = Matrix(*page.transformation_matrix).then(Matrix(*page.rotation_matrix))
+    to_frame = pdf_to_page(page).then(Matrix(*page.rotation_matrix))
     m = hit.ctm.then(to_frame)
     size = abs(m.a) + abs(m.b) + abs(m.c) + abs(m.d)
     straight = max(abs(m.b), abs(m.c)) < _UPRIGHT * size

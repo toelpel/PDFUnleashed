@@ -7,12 +7,10 @@ from pathlib import Path
 
 import pymupdf
 
-from pdfstudio.domain.geometry import Matrix
-
 from . import annotations, fonts, images
 from .errors import PdfError
 from .font_codec import FontUnsupported
-from .objects import PageContent
+from .objects import PageContent, pdf_to_page
 from .resources import set_resource
 from .text_edit import EditRefused, Substitute, edit_text
 
@@ -46,7 +44,7 @@ def describe(doc: pymupdf.Document, pno: int) -> dict:
             "frame": [m.a, m.b, m.c, m.d, m.e, m.f],
             "rect": list(m.apply_rect(obj["box"])),
         })  # fmt: skip
-    to_page = Matrix(*page.transformation_matrix)
+    to_page = pdf_to_page(page)
     pictures = [
         {"index": i, "rect": list(hit.ctm.then(to_page).apply_rect((0, 0, 1, 1)))}
         for i, hit in enumerate(images.find_images(content))
@@ -315,7 +313,7 @@ def _remove(doc, pno, ids=(), annots=(), pictures=()):
 
     def change():
         areas = [content.bounds(content.remove(oid)) for oid in ids]
-        to_page = Matrix(*doc[pno].transformation_matrix)
+        to_page = pdf_to_page(doc[pno])
         for i in sorted(pictures, reverse=True):
             hit = images.find_images(content)[i]
             areas.append(hit.ctm.then(to_page).apply_rect((0, 0, 1, 1)))
@@ -370,7 +368,7 @@ def _image_replace(doc, pno, path: str, id: str | None = None, index: int | None
 
     def swap():
         hits = images.find_images(content)
-        area = hits[index].ctm.then(Matrix(*doc[pno].transformation_matrix))
+        area = hits[index].ctm.then(pdf_to_page(doc[pno]))
         images.replace_image(content, index, name, w, h)
         return [area.apply_rect((0, 0, 1, 1))]
 

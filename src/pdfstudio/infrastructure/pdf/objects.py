@@ -12,6 +12,7 @@ rotating or cropping the page does not disturb the object.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import secrets
 import zlib
@@ -124,7 +125,7 @@ class PageContent:
         obj = DEFAULTS | {k: v for k, v in obj.items() if k != "_x"}
         _check(obj)
         old = next((o for o in self.objects if o["id"] == obj.get("id")), None)
-        obj["m"] = old["m"] if old else obj.get("m") or list(_frame(page))
+        obj["m"] = old["m"] if old else obj.get("m") or list(dataclasses.astuple(_frame(page)))
         obj.setdefault("id", secrets.token_hex(6))
         # Only what differs from the defaults is worth storing.
         stream = _draw(self.doc, page, obj)
@@ -150,7 +151,7 @@ class PageContent:
 
     def to_page(self, obj: dict) -> Matrix:
         """Frame -> page space as it is now."""
-        return Matrix(*obj["m"]).then(Matrix(*self.doc[self.pno].transformation_matrix))
+        return Matrix(*obj["m"]).then(pdf_to_page(self.doc[self.pno]))
 
     def bounds(self, obj: dict) -> tuple[float, float, float, float]:
         """What the object may paint, in page space."""
@@ -170,10 +171,18 @@ def _new_stream(doc: pymupdf.Document, data: bytes) -> int:
     return x
 
 
+def pdf_to_page(page: pymupdf.Page) -> Matrix:
+    """PDF user space -> page space.
+
+    Not ``page.transformation_matrix``: it ignores the CropBox on rotated pages.
+    """
+    crop, media = page.cropbox, page.mediabox  # PyMuPDF counts the CropBox from the top
+    return Matrix.pdf_to_page((crop.x0, 0, 0, media.y1 - crop.y0))
+
+
 def _frame(page: pymupdf.Page) -> Matrix:
     """Display space (as the page is seen right now) -> PDF user space."""
-    to_pdf = Matrix(*page.transformation_matrix).inverted()
-    return Matrix(*page.derotation_matrix).then(to_pdf)
+    return Matrix(*page.derotation_matrix).then(pdf_to_page(page).inverted())
 
 
 def _check(obj: dict) -> None:

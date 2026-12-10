@@ -555,7 +555,7 @@ def _check_ink_and_room(page, before, pb, pa, background, removed, added) -> Non
             continue
         r = _pixel_rect(g.bbox, page, pa)
         if _crop(pa, r) == _crop(background, r):
-            raise EditRefused(
+            raise FontUnsupported(
                 f"Zeichen {g.char!r} wäre unsichtbar (fehlt in der Schrift oder ist verdeckt)."
             )
     # New glyphs may only occupy old glyph area or plain, single-colour background.
