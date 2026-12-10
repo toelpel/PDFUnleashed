@@ -100,6 +100,57 @@ def smart_edit(win, view, wait, shot, out: Path) -> None:
     view.search.close_search()
 
 
+def extras(win, view, wait, shot, out: Path, tmp: Path) -> None:
+    from pdfunleashed.ui.batch import Batch
+    from pdfunleashed.ui.batch_dialog import BatchDialog
+    from pdfunleashed.ui.compare_dialog import CompareDialog
+    from pdfunleashed.ui.rebuild_dialog import RebuildDialog
+    from pdfunleashed.ui.shrink_dialog import ShrinkDialog
+    from pdfunleashed.ui.table_dialog import TableDialog
+
+    win.ribbon.set_tab("protect")
+    view.change("mark", pages=[[1, [[60, 70, 190, 96]]]])
+    wait(seconds=1)
+    view.show_page(1)
+    shot("protect-light")
+    win.ribbon.set_tab("extras")
+    changed = tmp / "Projektbericht 2025 neu.pdf"
+    with pymupdf.open(tmp / "Projektbericht 2025.pdf") as doc:
+        page = doc[1]
+        page.add_redact_annot(page.search_for("Meilensteine")[0], "Etappenziele", fontsize=10)
+        page.apply_redactions()
+        page.draw_rect((60, 600, 535, 780), fill=(1, 1, 1), color=None)
+        for r, row in enumerate(
+            (("Position", "Betrag"), ("Konzept", "1200.00"), ("Test", "340.00"))
+        ):
+            for c, text in enumerate(row):
+                page.draw_rect((60 + 160 * c, 620 + 24 * r, 220 + 160 * c, 644 + 24 * r))
+                page.insert_text((66 + 160 * c, 636 + 24 * r), text, fontsize=11)
+        doc.save(changed)
+    win.open_path(changed)
+    wait(lambda: len(win.views()) == 2, 10)
+    new = win.current_view()
+    wait(seconds=1)
+    dialogs_ = {
+        "compare": lambda: CompareDialog(win, view, new),
+        "table": lambda: TableDialog(win, new, 1, [55, 612, 390, 700]),
+        "shrink": lambda: ShrinkDialog(new),
+        "rebuild": lambda: RebuildDialog(new),
+        "batch": lambda: BatchDialog(
+            win, Batch(win._worker, win._recogniser, win.store), [view.path, changed]
+        ),
+    }
+    for name, make in dialogs_.items():
+        dialog = make()
+        dialog.show()
+        wait(seconds=3)
+        dialog.grab().save(str(out / f"dialog-{name}-light.png"))
+        dialog.reject()
+        wait()
+    win.close_tab(win.tabs.currentIndex())
+    view.state["dirty"] = False
+
+
 def main() -> int:
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "docs" / "design" / "screenshots"
     out.mkdir(parents=True, exist_ok=True)
@@ -223,6 +274,7 @@ def main() -> int:
         wait()
         win.open_path(pdf)
         wait(lambda: win.current_view() is not None, 10)
+        extras(win, win.current_view(), wait, shot, out, Path(tmp))
         win.resize(640, 480)
         wait(seconds=1)
         shot("viewer-minimum-light")
