@@ -21,6 +21,13 @@ Files usually contain only the letters they use. With the user's consent, the ap
 ones: from the same typeface if Windows has it and its licence permits embedding, otherwise from the
 bundled lookalike. The size never shrinks silently.
 
+## Emoji and signs
+Word and "Microsoft Print to PDF" write a colour emoji as one glyph per colour, all called spaces. The app compares
+their outlines with the emoji font of Windows. An emoji it does not know makes the edit refuse; it is never dropped.
+Emoji, arrows and currency signs the font lacks are drawn as glyphs of a Type 3 font (`symbols.py`) without asking,
+because they belong to no typeface. They stay searchable, editable text. Flags and families are not supported:
+the Windows font has no single glyph for them.
+
 ## Alternatives
 | Alternative | Why not |
 |---|---|

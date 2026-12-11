@@ -18,7 +18,7 @@ from statistics import median
 
 import pymupdf
 
-from . import fonts, system_fonts
+from . import fonts, symbols, system_fonts
 from .content_stream import ContentStreamError
 from .errors import PdfError
 from .font_codec import FontUnsupported, lacking
@@ -78,6 +78,11 @@ class Line:
     chars: list[Char] = field(default_factory=list)
 
     @property
+    def drawn(self) -> list[Slot]:
+        """Every character, also those an emoji consists of."""
+        return [s for slot in self.slots for s in (slot, *slot.layers)]
+
+    @property
     def left(self) -> float:
         return self.chars[0].u
 
@@ -110,7 +115,7 @@ class Block:
 
     def flat(self, i: int) -> list[tuple[str, Key]]:
         """Characters of a line as they are edited, with what joins it to the next one."""
-        out = [(c, char.key) for char in self.lines[i].chars for c in char.text]
+        out = [(c, char.key) for char in self.lines[i].chars for c in symbols.split(char.text)]
         joint = self.joints[i] if i < len(self.joints) else "\n"
         if joint == SHY:
             out.pop()
@@ -214,6 +219,7 @@ class Layout:
             last = Char(unicodedata.normalize("NFKC", s.char) if "ﬀ" <= s.char <= "ﬆ" else s.char,
                         key, u, u + s.width, s)  # fmt: skip
             line.chars.append(last)
+        _fold_signs(line)
         while line.chars and line.chars[0].text.isspace():
             line.chars.pop(0)
         while line.chars and line.chars[-1].text.isspace():
@@ -294,6 +300,24 @@ class Layout:
             if top < r.y0 and r.y1 < bottom and r.x0 < right and r.x1 > left:
                 return None
         return found
+
+
+def _fold_signs(line: Line) -> None:
+    """Emoji look like the text around them, so that what is typed next to one is text again."""
+    signs = {
+        c.key for c in line.chars
+        if c.slot and (symbols.is_emoji(c.text) or c.key.style.font.startswith(symbols.PREFIX))
+    }  # fmt: skip
+    last = next((c.key for c in line.chars if c.key not in signs), None)
+    if not signs or last is None:
+        return
+    for c in line.chars:
+        if c.key not in signs:
+            last = c.key
+            continue
+        a, b = c.key.style, last.style
+        if (a.mode, a.gs) == (b.mode, b.gs) and abs(a.points - b.points) < 0.02 * b.points:
+            c.key = last
 
 
 def _line(slots: list[Slot], v: float) -> Line:
@@ -392,6 +416,7 @@ class Setter:
         self.model, self.stand_in = model, stand_in
         self.files: dict[str, str] = {}  # installed fonts and their names on the page
         self._codes: dict[tuple[str, Key], tuple[bytes, float] | None] = {}
+        self._signs: dict[tuple[str, Key], str] = {}  # drawn in one of our fonts for signs
         pairs: dict[tuple, list[float]] = {}
         tracks: dict[Key, list[float]] = {}
         spaces: dict[Key, list[float]] = {}
@@ -457,14 +482,30 @@ class Setter:
     def code(self, char: str, key: Key) -> tuple[bytes, float] | None:
         """Bytes and width (share of the font size), or None if the font lacks it."""
         if (char, key) not in self._codes:
-            self._codes[char, key] = self._look_up(char, key)
+            self._codes[char, key] = self._look_up(char, key) or self._sign(char, key)
         return self._codes[char, key]
+
+    def style(self, char: str, key: Key) -> Style:
+        name = self._signs.get((char, key)) if self.code(char, key) else None
+        return replace(key.style, font=name) if name else key.style
+
+    def _sign(self, char: str, key: Key) -> tuple[bytes, float] | None:
+        """Emoji and signs the font lacks: they belong to no typeface, so nobody is asked."""
+        if not (symbols.is_emoji(char) or symbols.is_sign(char)):
+            return None
+        codec = self.model.codec(key.style.font)
+        base = codec.base_font if codec else ""
+        if not symbols.available(char, base):
+            return None
+        name, code = symbols.use(self.model.doc, self.model.page, char, base)
+        self._signs[char, key] = name
+        return bytes([code]), symbols.width(char, base)
 
     def _look_up(self, char: str, key: Key) -> tuple[bytes, float] | None:
         if key.substitute:
             file = key.substitute in self.files
             font = system_fonts.load(key.substitute) if file else fonts.font(key.substitute)
-            gid = font.has_glyph(ord(char))
+            gid = font.has_glyph(ord(char)) if len(char) == 1 else 0
             return (gid.to_bytes(2), font.glyph_advance(ord(char))) if gid else None
         codec = self.model.codec(key.style.font)
         for option in (char, {" ": " ", "‑": "-"}.get(char, char)):
@@ -673,7 +714,7 @@ def _place(layout: Layout, block: Block, setter: Setter, row: Row, left, right, 
         found = setter.code(char, key)
         if found:
             x, y = layout.to_page(u, row.v + key.raised)
-            out.append(Glyph(char, found[0], key.style, x, y, found[1], n))
+            out.append(Glyph(char, found[0], setter.style(char, key), x, y, found[1], n))
         u += width
     return out
 
@@ -683,7 +724,7 @@ def _moved(layout: Layout, line: Line, by: float, n: int) -> list[Glyph]:
     return [
         Glyph(s.char, s.code, s.style, s.x + dx, s.y + dy,
               s.width / (s.style.size * s.style.scale * s.style.stretch), n)
-        for s in line.slots
+        for s in line.drawn
     ]  # fmt: skip
 
 
@@ -709,6 +750,8 @@ def _verify(layout: Layout, lines: list[Line]) -> None:
     places = Counter((round(s.x, 1), round(s.y, 1)) for s in slots if not s.char.isspace())
     if any(n > 1 for n in places.values()) or any(_piled(ln) for ln in lines):
         raise EditRefused("Hier liegen mehrere Texte übereinander.")
+    if any(s.char == symbols.UNKNOWN for s in slots):
+        raise EditRefused("Hier steht ein Emoji, das sich nicht sicher erkennen lässt.")
     if any("�" in s.char or not s.char for s in slots):
         raise EditRefused("Dieser Text verwendet eine Schrift ohne eindeutige Zeichen.")
     if any(unicodedata.bidirectional(c) in _BLOCKED_BIDI for s in slots for c in s.char):
@@ -741,6 +784,8 @@ def describe(doc: pymupdf.Document, pno: int, x: float, y: float) -> dict:
     colours = {}
     for ln in block.lines:
         for c in ln.chars:
+            if symbols.is_emoji(c.text):
+                continue  # shown in colours of its own
             if c.slot and c.key not in colours and (hit := real.has(c.slot.x, c.slot.y, 0)):
                 colours[c.key] = hit[4]
     styles = []
@@ -787,7 +832,7 @@ def edit_block(
     new = [
         (c, keys[min(max(0, n), len(keys) - 1)])
         for n, part in runs
-        for c in part.replace("\r", "").replace("\t", " ").replace(" ", "\n")
+        for c in symbols.split(part.replace("\r", "").replace("\t", " ").replace(" ", "\n"))
     ]
     return change_block(doc, pno, layout, block, new, push=push, substitute=substitute)
 
@@ -828,7 +873,7 @@ def _find(layout: Layout, block: Block, runs, x: float, y: float, needle: str):
         for char in line.chars:
             if char.slot:
                 spots.append((at, char, line))
-            at += len(char.text)
+            at += len(symbols.split(char.text))
         at = sum(len(block.flat(n)) for n in range(i + 1))
         at += sum(j == "\n" for j in block.joints[: i + 1])
     u, v = layout.to_frame(x, y)
@@ -848,7 +893,7 @@ def _find(layout: Layout, block: Block, runs, x: float, y: float, needle: str):
 def change_block(
     doc, pno, layout: Layout, block: Block, new, *, push: bool, substitute: bool
 ) -> dict:
-    if any(unicodedata.bidirectional(c) in _BLOCKED_BIDI for c, _ in new):
+    if any(unicodedata.bidirectional(c) in _BLOCKED_BIDI for part, _ in new for c in part):
         raise EditRefused("Rechts-nach-links-Text wird nicht unterstützt.")
     if len(new) > MAX_CHARS:
         raise EditRefused("Dieser Text ist zu lang.")
@@ -1114,7 +1159,8 @@ class _View:
         if any(g[5][1:] not in looks for g in new if g[0] != 32):
             raise EditRefused("Grösse oder Farbe würde sich ändern.")
         bounds = pymupdf.Rect(0, 0, page.cropbox.width, page.cropbox.height)
-        boxes = [pymupdf.Rect(g[6]) for g in new if not chr(g[0]).isspace()]
+        # Without the further codes of a character that has several, such as an emoji.
+        boxes = [pymupdf.Rect(g[6]) for g in new if g[1] >= 0 and not chr(g[0]).isspace()]
         if any(not bounds.contains(b) for b in boxes):
             raise NoRoom("Der Text würde über den Seitenrand hinausragen.")
         pix = _pixmap(page)

@@ -6,6 +6,7 @@ from functools import cache
 
 import pymupdf
 
+from . import symbols
 from .errors import PdfError
 from .resources import set_resource
 
@@ -72,6 +73,29 @@ def font_xref(doc: pymupdf.Document, page: pymupdf.Page, code: str) -> int:
             doc.xref_set_key(catalog, _KEY, "<<>>")
         doc.xref_set_key(catalog, f"{_KEY}/{code}", f"{xref} 0 R")
     return xref
+
+
+def parts(code: str, text: str) -> list[tuple[str, bool]]:
+    """The text in pieces, and whether a piece is an emoji or sign that the font does not have."""
+    f, out = font(code), []
+    for char in symbols.split(text):
+        foreign = symbols.is_emoji(char) or (
+            symbols.is_sign(char) and not f.has_glyph(ord(char))
+        )  # fmt: skip
+        if foreign and symbols.available(char):
+            out.append((char, True))
+        elif out and not out[-1][1]:
+            out[-1] = (out[-1][0] + char, False)
+        else:
+            out.append((char, False))
+    return out
+
+
+def length(code: str, text: str, size: float) -> float:
+    f = font(code)
+    return sum(
+        symbols.width(t) * size if sign else f.text_length(t, size) for t, sign in parts(code, text)
+    )
 
 
 def encode(code: str, text: str) -> bytes:

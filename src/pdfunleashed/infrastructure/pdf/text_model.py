@@ -8,12 +8,13 @@ from __future__ import annotations
 
 import math
 import re
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 import pymupdf
 
 from pdfunleashed.domain.geometry import Matrix
 
+from . import symbols
 from .content_stream import Operation, operations, splice
 from .font_codec import FontCodec, FontUnsupported
 from .objects import PageContent, pdf_to_page
@@ -79,6 +80,7 @@ class Slot:
     y: float
     width: float  # of the glyph alone, along the line, in page points
     shift: float  # what TJ needs to make up for it when it is taken out
+    layers: list[Slot] = field(default_factory=list)  # of an emoji: what lies on top of it
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,6 +106,7 @@ class TextModel:
         self._fonts = {f[4]: f[0] for f in self.page.get_fonts(full=True) if f[6] == 0}
         self._plain = self._states_change_nothing()
         self._run()
+        self._join_emoji()
 
     def _states_change_nothing(self) -> bool:
         """Word sets full opacity again and again; that is no difference between two texts."""
@@ -129,6 +132,33 @@ class TextModel:
             if kind not in ("xref", "dict") or "".join(rest.split()).strip("<>"):
                 return False
         return True
+
+    def _join_emoji(self) -> None:
+        """Make one character of the layers of an emoji."""
+        for s in self.slots:
+            # Some programs draw it in colour without saying so in the text.
+            codec = self.codec(s.style.font)
+            ours = s.style.font.startswith(symbols.PREFIX)  # we have said so
+            if codec and not codec.base_font and not ours:
+                s.char = symbols.shown(s.char) or s.char
+        known = symbols.on_page(self.page)
+        if not known:
+            return
+        bases: dict[tuple[float, float], Slot] = {}
+        out = []
+        for s in self.slots:
+            spot = None
+            if s.char.isspace() or s.char == "�":
+                spot = symbols.spot(known, s.x, s.y)
+            if spot is None:
+                out.append(s)
+            elif spot in bases:
+                bases[spot].layers.append(s)
+            else:
+                s.char = known[spot]
+                bases[spot] = s
+                out.append(s)
+        self.slots = out
 
     def codec(self, name: str) -> FontCodec | None:
         if name not in self.codecs:
@@ -232,7 +262,8 @@ class TextModel:
         by_op: dict[int, dict[int, list[Slot]]] = {}
         for slot in self.slots:
             if id(slot) in gone:
-                by_op.setdefault(slot.op, {}).setdefault(slot.token, []).append(slot)
+                for s in (slot, *slot.layers):
+                    by_op.setdefault(s.op, {}).setdefault(s.token, []).append(s)
         edits = []
         for i in by_op.keys() | new.keys():
             op = self.ops[i]

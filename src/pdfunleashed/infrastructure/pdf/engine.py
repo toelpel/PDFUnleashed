@@ -21,6 +21,7 @@ from . import (
     rebuild,
     redaction,
     scan_clean,
+    symbols,
     tables,
     text_flow,
     text_layer,
@@ -434,13 +435,18 @@ class PdfEngine:
     def text(self, session: str, page: int) -> list[dict]:
         flags = pymupdf.TEXT_PRESERVE_WHITESPACE | pymupdf.TEXT_MEDIABOX_CLIP
         lines = []
-        for block in self._page(session, page).get_text("rawdict", flags=flags)["blocks"]:
+        shown = self._page(session, page)
+        blocks = shown.get_text("rawdict", flags=flags)["blocks"]
+        symbols.mend(shown, [
+            span["chars"] for b in blocks for ln in b.get("lines", ()) for span in ln["spans"]
+        ])  # fmt: skip
+        for block in blocks:
             for line in block.get("lines", ()):
                 chars = [c for span in line["spans"] for c in span["chars"]]
                 lines.append(
                     {
-                        "t": "".join(c["c"] for c in chars),
-                        "r": [[round(v, 2) for v in c["bbox"]] for c in chars],
+                        "t": "".join(c["c"] for c in chars).replace(symbols.UNKNOWN, "�"),
+                        "r": [[round(v, 2) for v in c["bbox"]] for c in chars for _ in c["c"]],
                     }
                 )
         return lines

@@ -15,7 +15,7 @@ from statistics import median
 
 import pymupdf
 
-from . import fonts
+from . import fonts, symbols
 from .content_stream import ContentStreamError
 from .errors import PdfError
 from .objects import BASELINE, LINE_HEIGHT, PageContent
@@ -67,11 +67,15 @@ def _pieces(page: pymupdf.Page) -> list[dict]:
         for span in page.get_texttrace() if span["type"] == 3 for c in span["chars"]
     }  # fmt: skip
     out = []
-    for block in page.get_text("rawdict", flags=_FLAGS)["blocks"]:
+    blocks = page.get_text("rawdict", flags=_FLAGS)["blocks"]
+    symbols.mend(page, [
+        span["chars"] for b in blocks for ln in b.get("lines", ()) for span in ln["spans"]
+    ])  # fmt: skip
+    for block in blocks:
         for line in block.get("lines", ()):
             chars = [
                 (c["c"], pymupdf.Point(c["origin"]), pymupdf.Rect(c["bbox"]), span)
-                for span in line["spans"] for c in span["chars"]
+                for span in line["spans"] for c in _whole(span["chars"])
                 if tuple(round(v) for v in c["origin"]) not in hidden
             ]  # fmt: skip
             if not any(c[0].strip() for c in chars):
@@ -83,6 +87,21 @@ def _pieces(page: pymupdf.Page) -> list[dict]:
             if not any(r.contains(middle) for r in own):
                 out.append({"dir": line["dir"], "chars": chars, "rect": rect,
                             "block": block["number"]})  # fmt: skip
+    return out
+
+
+def _whole(chars: list[dict]) -> list[dict]:
+    """An emoji of several codes is one character; nothing remains of the others."""
+    text = "".join(c["c"] for c in chars)
+    if len(text) != len(chars) or len(parts := symbols.split(text)) == len(text):
+        return chars
+    out, at = list(chars), 0
+    for part in parts:
+        if len(part) > 1:
+            out[at] = out[at] | {"c": part}
+            for n in range(at + 1, at + len(part)):
+                out[n] = out[n] | {"c": ""}
+        at += len(part)
     return out
 
 
@@ -104,20 +123,22 @@ def read(doc: pymupdf.Document, pno: int, rect: list[float]) -> Section:
             "Nur waagrechter Text lässt sich frei umschreiben."
             if slanted else "Hier ist kein Text, der sich bearbeiten lässt."
         )  # fmt: skip
+    if any(c == symbols.UNKNOWN for p in flat for c, *_ in p["chars"]):
+        raise EditRefused("Hier steht ein Emoji, das sich nicht sicher erkennen lässt.")
     lines = _lines(flat, turn)
     sizes = Counter()
     for piece in flat:
         for c, _, _, span in piece["chars"]:
             sizes[round(span["size"], 1), span["font"], span["flags"], span["color"]] += bool(
-                c.strip()
+                c.strip() and not symbols.is_emoji(c)
             )
     size, font, flags, colour = sizes.most_common(1)[0][0]
     family, bold, italic = fonts.describe(fonts.similar(font, flags))
     text, align = _joined(lines)
     left, right = min(ln.left for ln in lines), max(ln.right for ln in lines)
     # The other font may be a little wider: lines should not break elsewhere only for that.
-    face = fonts.font(fonts.font_code(family, bold, italic))
-    wide = max(face.text_length(ln.text, size) + 1 for ln in lines)
+    code = fonts.font_code(family, bold, italic)
+    wide = max(fonts.length(code, ln.text, size) + 1 for ln in lines)
     width = max(right - left, min(wide, 1.08 * (right - left)))
     steps = [b.v - a.v for a, b in pairwise(lines) if b.v - a.v < 2 * size]
     top = lines[0].v - BASELINE * size
@@ -147,7 +168,14 @@ def _lines(pieces: list[dict], turn: pymupdf.Matrix) -> list[Line]:
     for piece in pieces:
         chars = []
         for c, _origin, box, _ in piece["chars"]:
+            if not c:
+                continue
             box = box * turn
+            if chars and box.x0 - chars[-1].end > 2:
+                # MuPDF takes the layers of an emoji for spaces and does not add another one.
+                near = symbols.is_emoji(c) or symbols.is_emoji(chars[-1].text)
+                if near and not c.isspace() and not chars[-1].text.isspace():
+                    chars.append(Char(" ", None, chars[-1].end, box.x0))
             chars.append(Char(c, None, box.x0, box.x1))
         v = (piece["chars"][0][1] * turn).y
         size = Counter(round(c[3]["size"], 1) for c in piece["chars"]).most_common(1)[0][0]
@@ -467,7 +495,7 @@ def _move(doc, pno, area: pymupdf.Rect, dx: float, dy: float) -> dict:
         for g in glyphs:
             g.x, g.y = g.x + dx, g.y + dy
         # Every piece stays where it is in the stream, so that everything else about it does too.
-        for slot, g in zip(line.slots, glyphs, strict=True):
+        for slot, g in zip(line.drawn, glyphs, strict=True):
             groups.setdefault(slot.op, []).append(g)
     for at, glyphs in groups.items():
         if any(g.style.gs != model.places[at].state.gs for g in glyphs):

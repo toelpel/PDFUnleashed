@@ -136,12 +136,11 @@ def _replace_in_object(doc, pno, content, obj, hit, replacement) -> None:
     x0, y0, x1, _ = obj["box"]
     px, py = content.to_page(obj).inverted().apply(hit["x"], hit["y"])
     row = int((py - y0) / (obj["size"] * obj.get("leading", LINE_HEIGHT)))
-    font = fonts.font(code)
     best, spot, at = None, 1e9, 0
     for n, line in enumerate(wrap_text(obj["text"], code, obj["size"], x1 - x0)):
         start = obj["text"].find(line, at)  # wrapping only ever drops spaces and line breaks
         for m in re.finditer(re.escape(text), line):
-            far = abs(x0 + font.text_length(line[: m.start()], obj["size"]) - px)
+            far = abs(x0 + fonts.length(code, line[: m.start()], obj["size"]) - px)
             far += 1000 * abs(n - row)
             if far < spot:
                 best, spot = start + m.start(), far

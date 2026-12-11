@@ -130,7 +130,7 @@ class FontCodec:
 
         subtype = key("Subtype")[1]
         self.xref, self._doc = xref, doc
-        self.base_font = key("BaseFont")[1].lstrip("/")
+        self.base_font = key("BaseFont")[1].lstrip("/") if subtype != "/Type3" else ""
         self.is_subset = bool(re.match(r"[A-Z]{6}\+", self.base_font))
         self.code_len = 1
         self.to_text: dict[int, str] = {}
@@ -145,6 +145,13 @@ class FontCodec:
             if not self.to_text or width != 2:
                 raise FontUnsupported("Schrift ohne eindeutige Zeichenzuordnung (ToUnicode)")
             self.code_len = 2
+        elif subtype == "/Type3":
+            # Drawings as characters: how browsers write emoji, and how we do.
+            matrix = re.findall(r"-?[\d.]+(?:e-?\d+)?", key("FontMatrix")[1])
+            a, b, c, d = (float(v) for v in matrix[:4]) if len(matrix) == 6 else (0, 0, 0, 0)
+            if not self.to_text or width != 1 or b or c or a <= 0 or not d:
+                raise FontUnsupported("Schrift ohne eindeutige Zeichenzuordnung (ToUnicode)")
+            self._unit = a
         elif subtype in ("/Type1", "/TrueType", "/MMType1"):
             if not self.to_text:
                 self.to_text = self._simple_encoding(doc, xref)
@@ -213,8 +220,9 @@ class FontCodec:
             self._widths = self._read_widths()
         table, default = self._widths
         value = table.get(int.from_bytes(code), default)
-        return None if value is None else value / 1000
+        return None if value is None else value * self._unit
 
+    _unit = 0.001  # widths -> shares of the font size
     _widths: tuple[dict[int, float], float | None] | None = None
 
     def _read_widths(self) -> tuple[dict[int, float], float | None]:
@@ -304,6 +312,8 @@ class FontCodec:
             return ()
 
     def encode(self, text: str) -> bytes:
+        if len(text) > 1 and self.has(text):  # several codes for one character: an emoji
+            return self.to_code[text].to_bytes(self.code_len)
         missing = sorted({c for c in text if not self.has(c)})
         if missing:
             raise FontUnsupported(lacking(self.base_font, missing))

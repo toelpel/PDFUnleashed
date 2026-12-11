@@ -290,7 +290,7 @@ def test_bad_objects_change_nothing(open_doc):
     doc = open_doc("base14_text")
     size = doc.copy.path.stat().st_size
     for bad in ({**RECT, "type": "script"}, {**RECT, "box": [0, 0, 1e9, 1]},
-                {"type": "text", "text": "✓", "box": [0, 0, 50, 50]}):  # fmt: skip
+                {"type": "text", "text": "漢", "box": [0, 0, 50, 50]}):  # fmt: skip
         with pytest.raises(PdfError):
             doc.edit(0, "add", {"objects": [bad]})
     assert doc.copy.path.stat().st_size == size

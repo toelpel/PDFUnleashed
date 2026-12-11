@@ -444,7 +444,8 @@ class ParagraphEditor(_LiveEditor):
         self._show("same", self._hint())
 
     def _hint(self) -> str:
-        return self.tr("Die Seite zeigt das Ergebnis beim Tippen. Enter beginnt eine neue Zeile.")
+        return self.tr("Die Seite zeigt das Ergebnis beim Tippen. Enter: neue Zeile. "
+                       "Windows+Punkt: Emojis und Zeichen.")  # fmt: skip
 
     def _free(self) -> None:
         typed = None if self._unchanged() else self.text()

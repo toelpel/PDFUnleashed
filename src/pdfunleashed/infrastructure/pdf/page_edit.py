@@ -7,11 +7,11 @@ from pathlib import Path
 
 import pymupdf
 
-from . import annotations, fonts, images, redaction, system_fonts, text_flow, text_section
+from . import annotations, fonts, images, redaction, symbols, system_fonts, text_flow, text_section
 from .errors import PdfError
 from .font_codec import FontUnsupported
 from .objects import PageContent, pdf_to_page
-from .resources import set_resource
+from .resources import PageState, set_resource
 from .text_edit import EditRefused, Substitute, edit_text
 
 CHECK_PIXELS = 1_500_000
@@ -101,7 +101,11 @@ def _text_runs(page: pymupdf.Page, own: list[dict]) -> list[dict]:
     # Slanted text (watermarks) lies across other text: there only slanted runs are its own.
     mine = [(pymupdf.Rect(o["rect"]), all(abs(v) > 1e-3 for v in o["frame"][:4])) for o in own]
     out = []
-    for block in page.get_text("rawdict", flags=flags)["blocks"]:
+    blocks = page.get_text("rawdict", flags=flags)["blocks"]
+    symbols.mend(page, [
+        span["chars"] for b in blocks for ln in b.get("lines", ()) for span in ln["spans"]
+    ])  # fmt: skip
+    for block in blocks:
         for line in block.get("lines", ()):
             last = None
             for span in line["spans"]:
@@ -178,7 +182,19 @@ def _replace_text(doc, pno, needle, replacement, x, y, code="", font="", substit
         stand_in = Substitute(f"PSW{xref}", system_fonts.load(file), name)
     elif substitute:
         stand_in = Substitute(fonts.use_font(doc, doc[pno], code), fonts.font(code))
-    rects = edit_text(doc, pno, needle, replacement, near=(x, y), substitute=stand_in)
+    signs = [c for c in symbols.split(needle + replacement)
+             if symbols.is_emoji(c) or symbols.is_sign(c)]  # fmt: skip
+    state = PageState(doc, pno)
+    try:
+        rects = edit_text(doc, pno, needle, replacement, near=(x, y), substitute=stand_in)
+    except EditRefused, FontUnsupported:
+        if not signs:
+            raise
+        state.restore()  # the block knows how to draw them
+        text_flow.replace_in_block(
+            doc, pno, [(x, y, needle)], replacement, substitute=substitute
+        )  # fmt: skip
+        return {"rects": []}
     return {"rects": [list(r) for r in rects]}
 
 

@@ -23,7 +23,7 @@ import pymupdf
 
 from pdfunleashed.domain.geometry import Matrix
 
-from . import fonts
+from . import fonts, symbols
 from .errors import PdfError
 from .resources import drop_resource, set_resource
 
@@ -232,47 +232,57 @@ def _draw(doc: pymupdf.Document, page: pymupdf.Page, obj: dict) -> bytes:
 
 
 def wrap_text(text: str, code: str, size: float, width: float) -> list[str]:
-    f = fonts.font(code)
     lines: list[str] = []
     for paragraph in text.replace("\r\n", "\n").replace("\t", "    ").split("\n"):
         line = ""
         for word in paragraph.split(" "):
             trial = f"{line} {word}" if line else word
-            if not line or f.text_length(trial, size) <= width + 0.01:
+            if not line or fonts.length(code, trial, size) <= width + 0.01:
                 line = trial
             else:
                 lines.append(line)
                 line = word
-            while len(line) > 1 and f.text_length(line, size) > width + 0.01:  # one long word
-                cut = len(line) - 1
-                while cut > 1 and f.text_length(line[:cut], size) > width:
+            # One long word.
+            while len(chars := symbols.split(line)) > 1 and (
+                fonts.length(code, line, size) > width + 0.01
+            ):
+                cut = len(chars) - 1
+                while cut > 1 and fonts.length(code, "".join(chars[:cut]), size) > width:
                     cut -= 1
-                lines.append(line[:cut])
-                line = line[cut:]
+                lines.append("".join(chars[:cut]))
+                line = "".join(chars[cut:])
         lines.append(line)
     return lines
 
 
 def _text(doc, page, obj) -> list[bytes]:
     code = fonts.font_code(obj["family"], obj["bold"], obj["italic"])
-    name, f, size = fonts.use_font(doc, page, code), fonts.font(code), obj["size"]
+    name, size = fonts.use_font(doc, page, code), obj["size"]
     x0, y0, x1, _ = obj["box"]
     if obj.get("fit"):  # a single click: as wide as the text
-        width = max((f.text_length(t, size) for t in obj["text"].split("\n")), default=0)
+        width = max((fonts.length(code, t, size) for t in obj["text"].split("\n")), default=0)
         x1 = x0 + max(width + 1, size)
     lines = wrap_text(obj["text"], code, size, x1 - x0)
     pitch = min(max(obj.get("leading", LINE_HEIGHT), 1.0), 3.0)  # of the font size
     # The box always encloses its text; it never shrinks the text.
     obj["box"] = [x0, y0, x1, y0 + (len(lines) * pitch) * size]
-    out = [b"BT", _n(*_rgb(obj["color"])) + b" rg", f"/{name} ".encode() + _n(size) + b" Tf"]
+    out = [b"BT", _n(*_rgb(obj["color"])) + b" rg"]
     for i, line in enumerate(lines):
         if not line:
             continue
-        free = x1 - x0 - f.text_length(line, size)
+        free = x1 - x0 - fonts.length(code, line, size)
         x = x0 + free * {"left": 0, "center": 0.5, "right": 1}[obj["align"]]
         y = y0 + (i * pitch + BASELINE) * size
         out.append(_n(1, 0, 0, -1, x, y) + b" Tm")
-        out.append(b"<" + fonts.encode(code, line).hex().encode() + b"> Tj")
+        for part, sign in fonts.parts(code, line):
+            face, data = name, b""
+            if sign:
+                face, number = symbols.use(doc, page, part)
+                data = bytes([number])
+            else:
+                data = fonts.encode(code, part)
+            out.append(f"/{face} ".encode() + _n(size) + b" Tf")
+            out.append(b"<" + data.hex().encode() + b"> Tj")
     return [*out, b"ET"]
 
 
