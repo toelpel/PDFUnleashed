@@ -204,6 +204,29 @@ def test_text_in_a_form_object_can_be_rewritten(qtbot, win, tmp_path):  # noqa: 
     assert len(view.layer.contents(0)["objects"]) == 1 and not view.layer.contents(0)["runs"]
 
 
+def test_no_editor_part_is_ever_a_window_of_its_own(qtbot, letter):
+    from PySide6.QtCore import QEvent, QObject
+    from PySide6.QtWidgets import QWidget
+
+    class Watch(QObject):
+        seen: list = []  # noqa: RUF012
+
+        def eventFilter(self, what, event):
+            if event.type() == QEvent.Type.Show and isinstance(what, QWidget) and what.isWindow():
+                self.seen.append(what)
+            return False
+
+    watch = Watch()
+    QApplication.instance().installEventFilter(watch)
+    try:
+        edit_paragraph(qtbot, letter, "bezahlt").free.click()
+        qtbot.waitUntil(lambda: isinstance(letter.layer.editor, SectionEditor), timeout=15000)
+        letter.layer.edit_line(0, run_at(letter, "bezahlt"))
+    finally:
+        QApplication.instance().removeEventFilter(watch)
+    assert not watch.seen
+
+
 # ------------------------------------------------------------------ replacing
 def open_replace(qtbot, win, view, query, replacement):  # noqa: F811
     win.actions_["replace"].trigger()

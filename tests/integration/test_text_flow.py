@@ -623,3 +623,42 @@ def test_states_that_change_nothing_are_ignored(state, mixed):
     assert len(states) == (2 if mixed else 1)
     text_section.move(doc, 0, text_section.paragraphs(doc, 0)[0], 30, 200)
     assert doc[0].search_for("zweite Zeile")[0].y0 > 300
+
+
+def test_widths_of_a_font_inside_its_parent_are_read():
+    """As "Microsoft Print to PDF" writes them."""
+    import re
+
+    doc = paragraph()
+    for xref in {f[0] for f in doc[0].get_fonts() if f[2] == "Type0"}:
+        ref = int(re.search(r"([0-9]+) 0 R", doc.xref_get_key(xref, "DescendantFonts")[1])[1])
+        inner = doc.xref_object(ref)
+        if inner.lstrip().startswith("["):
+            inner = doc.xref_object(int(re.search(r"([0-9]+) 0 R", inner)[1]))
+        info = doc.get_new_xref()
+        doc.update_object(info, "(Identity)")
+        inner = inner.replace("/CIDSystemInfo", f"/Other {info} 0 R /CIDSystemInfo", 1)
+        doc.xref_set_key(xref, "DescendantFonts", f"[{inner}]")
+    doc = pymupdf.open(stream=doc.tobytes())
+    real = text_flow._Trace(doc[0])
+    slots = TextModel(doc, 0).slots
+    assert slots and all(real.has(s.x, s.y, s.style.points) for s in slots)
+    assert text_flow.describe(doc, 0, LEFT + 20, TOP - 3)["text"] == TEXT
+    text_section.move(doc, 0, text_section.paragraphs(doc, 0)[0], 20, 300)
+
+
+def test_text_that_cannot_be_moved_becomes_a_box():
+    from pdfunleashed.infrastructure.pdf.page_edit import apply
+
+    source = Path(__file__).parents[1] / "fixtures" / "generated" / "form_xobject.pdf"
+    doc = pymupdf.open(source)
+    area = text_section.paragraphs(doc, 0)[0]
+    with pytest.raises(PdfError) as error:
+        apply(doc, 0, "move_text", {"rect": area, "dx": 30, "dy": 200})
+    assert error.value.code == "unmovable"
+    doc = pymupdf.open(source)
+    text = text_section.describe(doc, 0, area)["text"]
+    made = apply(doc, 0, "move_text", {"rect": area, "dx": 30, "dy": 200, "as_box": True})
+    assert len(made["made"]) == 1
+    hits = doc[0].search_for(text.split()[0])
+    assert any(abs(h.y0 - area[1] - 200) < 8 for h in hits)

@@ -190,8 +190,8 @@ def _section(doc, pno, rect, old, text):
     return text_section.rewrite(doc, pno, rect, old, text)
 
 
-def _move_text(doc, pno, rect, dx, dy):
-    return text_section.move(doc, pno, rect, dx, dy)
+def _move_text(doc, pno, **args):
+    return text_section.move(doc, pno, **args)
 
 
 def _replace_hits(doc, pno, hits, replacement, substitute=False):

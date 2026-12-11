@@ -103,6 +103,7 @@ class DocumentView(QWidget):
         self.layer.edit_requested.connect(
             lambda page, action, args, then: self.edit(page, action, args, then)
         )
+        self._moving: tuple | None = None  # text that is being moved
         self._edits: list[tuple] = []  # asked for while another change was running
         self._stack = QStackedWidget()
         self._stack.addWidget(reader)
@@ -404,6 +405,8 @@ class DocumentView(QWidget):
                 self._edits.append((page, action, args, then))
             return
 
+        self._moving = (page, args, then) if action == "move_text" else None
+
         def done(result: dict) -> None:
             if then:
                 then(result.get("made") or {})
@@ -507,4 +510,9 @@ class DocumentView(QWidget):
         self.busy = ""
         self._drop_edits()
         self.changed.emit()
-        self.failed.emit(code, message)
+        if code == "unmovable" and self._moving and dialogs.confirm_box(self):
+            page, args, then = self._moving
+            self.edit(page, "move_text", {**args, "as_box": True}, then)
+            return
+        if code != "unmovable":
+            self.failed.emit(code, message)

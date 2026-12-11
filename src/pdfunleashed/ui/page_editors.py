@@ -300,7 +300,8 @@ class RunEditor(_LiveEditor):
             icon_=icon("pilcrow"), label=self.tr("Ganzen Absatz bearbeiten (Doppelklick)")
         )
         self.whole.clicked.connect(self._open_whole)
-        self.whole.setVisible(self.scan is None)
+        if self.scan is not None:
+            self.whole.hide()
         row = QHBoxLayout()
         row.setSpacing(theme.SPACE_XS)
         for widget in (self.field, self.whole, self._ok, self._cancel):
@@ -406,11 +407,11 @@ class ParagraphEditor(_LiveEditor):
         self.push.hide()
         row = QHBoxLayout()
         row.setSpacing(theme.SPACE_XS)
-        row.addWidget(self.status, 1)
         self.line = QPushButton(self.tr("Nur Zeile"))
         self.line.setToolTip(self.tr("Nur diese Zeile bearbeiten, der Rest bleibt, wie er ist."))
         self.line.clicked.connect(lambda: self.layer.edit_line(self.page, self.run))
-        self.line.setVisible(run is not None)
+        if run is None:  # showing it here already would make it a window of its own
+            self.line.hide()
         self.free = QPushButton(self.tr("Frei umschreiben"))
         self.free.setToolTip(self.tr(
             "Macht daraus einen eigenen Textkasten: beliebig lang, danach verschiebbar und frei "
@@ -418,14 +419,24 @@ class ParagraphEditor(_LiveEditor):
             "Wörter gehen verloren."
         ))  # fmt: skip
         self.free.clicked.connect(self._free)
-        row.addWidget(self.line)
-        row.addWidget(self.free)
+        # With words instead of symbols: there is room, and it is clear what they do.
+        self._ok = QPushButton(self.tr("Übernehmen"))
+        self._ok.setToolTip(self._accept_label())
+        self._ok.setProperty("role", "primary")
+        self._ok.clicked.connect(self._accept)
+        self._cancel = QPushButton(self.tr("Abbrechen"))
+        self._cancel.setToolTip(self.tr("Verwerfen (Esc)"))
+        self._cancel.clicked.connect(lambda: self.done.emit(False))
+        for button in (self.line, self.free):
+            row.addWidget(button)
+        row.addStretch(1)
         row.addWidget(self._ok)
         row.addWidget(self._cancel)
         box = QVBoxLayout(self)
         box.setContentsMargins(*[theme.SPACE_S] * 4)
         box.setSpacing(theme.SPACE_XS)
         box.addWidget(self.field)
+        box.addWidget(self.status)
         box.addWidget(self.push)
         box.addWidget(self.swap, 0, Qt.AlignmentFlag.AlignLeft)
         box.addLayout(row)
@@ -540,7 +551,7 @@ class ParagraphEditor(_LiveEditor):
         view = self.layer.canvas.viewport().height()
         doc.setTextWidth(max(200, self.width() - 40))
         tall = round(doc.size().height()) + 8
-        self.field.setFixedHeight(max(64, min(tall, 360, round(view * 0.45))))
+        self.field.setFixedHeight(max(36, min(tall, 360, round(view * 0.45))))
         super().place()
 
     def eventFilter(self, _source, event) -> bool:
@@ -573,10 +584,12 @@ class SectionEditor(ParagraphEditor):
         self.field.setAccessibleName(self.tr("Abschnitt umschreiben"))
 
     def _hint(self) -> str:
-        return self.tr(
-            "Text ändern, oder mit dem Häkchen einen Textkasten daraus machen, der sich "
-            "verschieben lässt. Die Schrift wird durch eine ähnliche ersetzt."
-        )
+        return self.tr("Wird zu einem eigenen Textkasten in ähnlicher Schrift.")
+
+    def _show(self, state: str, text: str) -> None:
+        super()._show(state, text)
+        same = state == "same"
+        self._ok.setText(self.tr("In Textkasten umwandeln") if same else self.tr("Übernehmen"))
 
     def _accept(self) -> None:
         if self.state == "same":  # the box itself is wanted

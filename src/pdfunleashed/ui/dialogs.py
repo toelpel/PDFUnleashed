@@ -233,6 +233,15 @@ def confirm_signed(parent: QWidget) -> bool:
     )  # fmt: skip
 
 
+def confirm_box(parent: QWidget) -> bool:
+    return not _choose(
+        parent, tr("Text verschieben"),
+        tr("Dieser Text lässt sich nicht in seiner eigenen Schrift verschieben. "
+           "Als Textkasten in einer ähnlichen Schrift verschieben?"),
+        tr("Das lässt sich rückgängig machen."), tr("Verschieben"), tr("Abbrechen"),
+    )  # fmt: skip
+
+
 def confirm_link(parent: QWidget, url: str) -> bool:
     return not _choose(
         parent, tr("Link öffnen?"),

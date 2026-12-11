@@ -31,6 +31,7 @@ from .dialogs import MM, PAPER_MM, BlankPageDialog, _Form, tr
 from .document_view import DocumentView
 from .icons import icon
 from .previews import CropView, PageView, PreviewPane
+from .split_preview import SplitPreview
 from .style_bar import ColourButton
 
 
@@ -512,16 +513,24 @@ class SplitDialog(_Form):
         self.every = self.row(tr("Seiten je Datei:"), QSpinBox(minimum=1, maximum=9999))
         self.ranges = self.row(tr("Bereiche:"), QLineEdit())
         self.ranges.setPlaceholderText(tr("z. B. 1-3; 4-6; 7-"))
-        self.list = QListWidget()
-        self.list.setObjectName("recent")
-        self.list.setMinimumSize(380, 180)
-        self.list.setAccessibleName(tr("Neue Dateien"))
-        self.list.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.form.addRow(self.list)
+        self.hint = label(
+            tr("Pro Datei einen Bereich, getrennt durch Strichpunkt. Beispiel: 1-3; 4-6; 7-"),
+            "secondary",
+        )
+        self.form.addRow("", self.hint)
+        self.summary = label("")
+        self.form.addRow(self.summary)
+        self.preview = SplitPreview(view._worker, view.session, view.model.pages)
+        box = self.layout()
+        box.insertWidget(1, self.preview, 1)
+        half = max(1, self._count // 2)
+        if self._count > 1:
+            self.ranges.setText(f"1-{half}; {half + 1}-{self._count}")
+        self.resize(720, 620)
         self.mode.currentIndexChanged.connect(self._sync)
         self.every.valueChanged.connect(self._sync)
         self.ranges.textChanged.connect(self._sync)
-        self.finished.connect(lambda _r: self._worker.cancel(self))
+        self.finished.connect(lambda _r: (self._worker.cancel(self), self.preview.release()))
         self._sync()
 
     def _look(self) -> None:
@@ -542,13 +551,13 @@ class SplitDialog(_Form):
     def _sync(self) -> None:
         mode = self.mode.currentData()
         if mode == "blank" and self._looked < self._count:
-            self.list.clear()
             self.parts = []
             self.ok.setEnabled(False)
             self.error.hide()
-            self.form.setRowVisible(self.every, False)
-            self.form.setRowVisible(self.ranges, False)
-            self.list.addItem(
+            for widget in (self.every, self.ranges, self.hint):
+                self.form.setRowVisible(widget, False)
+            self.preview.show_parts([], [])
+            self.summary.setText(
                 tr("Leere Seiten werden gesucht … {0} von {1}").format(
                     self._looked + 1, self._count
                 )
@@ -558,7 +567,7 @@ class SplitDialog(_Form):
             return
         self.form.setRowVisible(self.every, mode == "every")
         self.form.setRowVisible(self.ranges, mode == "ranges")
-        self.list.clear()
+        self.form.setRowVisible(self.hint, mode == "ranges")
         self.error.hide()
         try:
             self.parts = split_parts(self._stem, self._count, mode, self.every.value(),
@@ -567,9 +576,15 @@ class SplitDialog(_Form):
             self.parts = []
             if mode != "ranges" or self.ranges.text():
                 self.show_error(str(exc))
-        for name, pages in self.parts[:200]:
-            text = tr("1 Seite") if len(pages) == 1 else tr("{0} Seiten").format(len(pages))
-            self.list.addItem(f"{name}.pdf   –   {text}")
+        used = {n for _, pages in self.parts for n in pages}
+        self.preview.show_parts(self.parts, [n for n in range(self._count) if n not in used])
+        count = len(self.parts)
+        made = tr("Es entsteht 1 neue Datei.") if count == 1 else (
+            tr("Es entstehen {0} neue Dateien.").format(count)
+        )  # fmt: skip
+        self.summary.setText(
+            made + " " + tr("Das Original bleibt unverändert.") if self.parts else ""
+        )
         self.ok.setEnabled(bool(self.parts))
 
 

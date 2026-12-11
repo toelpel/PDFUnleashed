@@ -117,7 +117,7 @@ SPECS: dict[str, Spec] = {
     "page_numbers": Spec("Seitenzahlen …", "hash"),
     "header_footer": Spec("Kopf- und Fusszeile …", "type"),
     "watermark": Spec("Wasserzeichen …", "droplets"),
-    "export": Spec("Exportieren …", "file-output", ("Ctrl+E",), short="Exportieren"),
+    "export": Spec("Exportieren …", "file-export", ("Ctrl+E",), short="Exportieren"),
     "split": Spec("Dokument aufteilen …", "split", short="Aufteilen"),
     "ocr_all": Spec("Text erkennen", "scan-search", ("Ctrl+Shift+T",)),
     "ocr_page": Spec("Text dieser Seite erkennen", "scan-text", short="Nur diese Seite"),

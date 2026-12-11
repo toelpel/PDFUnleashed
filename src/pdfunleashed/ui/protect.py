@@ -228,8 +228,8 @@ class PropertiesDialog(_Form):
             self.fields[key].textChanged.connect(self._sync)
         clear = QPushButton(tr("Alle leeren"))
         clear.clicked.connect(lambda: [f.clear() for f in self.fields.values()])
-        clear.setVisible(editable)
         self.form.addRow("", clear)
+        clear.setVisible(editable)
         for text, value in found["facts"]:
             shown = QLabel(value, wordWrap=True)
             shown.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)

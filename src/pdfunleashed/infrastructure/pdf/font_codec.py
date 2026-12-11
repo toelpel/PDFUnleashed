@@ -105,6 +105,24 @@ def _cid_widths(doc: pymupdf.Document, text: str) -> dict[int, float]:
     return out
 
 
+def _entry(doc: pymupdf.Document, text: str, key: str) -> str | None:
+    """The value of a key in a dictionary: a number, an array, or what a reference leads to."""
+    found = re.search(rf"/{key}(?=[\s\[])\s*", text)
+    if not found:
+        return None
+    rest = text[found.end() :]
+    if ref := re.match(r"(\d+) 0 R", rest):
+        return doc.xref_object(int(ref[1])).strip()
+    if rest.startswith("["):
+        depth = 0
+        for i, c in enumerate(rest):
+            depth += (c == "[") - (c == "]")
+            if not depth:
+                return rest[: i + 1]
+    number = re.match(r"-?[\d.]+", rest)
+    return number[0] if number else None
+
+
 class FontCodec:
     def __init__(self, doc: pymupdf.Document, xref: int):
         def key(path: str, owner: int = xref) -> tuple[str, str]:
@@ -213,14 +231,9 @@ class FontCodec:
                 return None
 
         if self.code_len == 2:
-            child = re.search(r"(\d+) 0 R", doc.xref_get_key(xref, "DescendantFonts")[1])
-            if not child:
-                return {}, None
-            owner = int(child[1])
-            if doc.xref_object(owner).lstrip().startswith("["):  # an array of its own
-                owner = int(re.search(r"(\d+) 0 R", doc.xref_object(owner))[1])
-            default = number(owner, "DW")
-            return _cid_widths(doc, value(owner, "W")), 1000.0 if default is None else default
+            found = _entry(doc, self._descendant(), "DW")
+            default = 1000.0 if found is None else float(found)
+            return _cid_widths(doc, _entry(doc, self._descendant(), "W") or "[]"), default
         first, text = number(xref, "FirstChar"), value(xref, "Widths")
         if first is not None and text.startswith("["):
             numbers = re.findall(r"-?[\d.]+(?: 0 R)?", text)
@@ -235,6 +248,17 @@ class FontCodec:
             code: font.glyph_advance(ord(text)) * 1000
             for code, text in self.to_text.items() if len(text) == 1 and font.has_glyph(ord(text))
         }, None  # fmt: skip
+
+    def _descendant(self) -> str:
+        """The font that a composite font is made of, as it stands in the file."""
+        text = self._doc.xref_get_key(self.xref, "DescendantFonts")[1].strip()
+        # It may be an array or a reference to one, with the font itself or a reference to that.
+        for _ in range(3):
+            text = text.removeprefix("[").strip()
+            if not (ref := re.match(r"(\d+) 0 R", text)):
+                break
+            text = self._doc.xref_object(int(ref[1])).strip()
+        return text
 
     def has(self, char: str) -> bool:
         """Whether the font can draw a character; subsets list what they lack as zero wide."""
@@ -261,9 +285,8 @@ class FontCodec:
 
     def _read_outlines(self) -> tuple[int, ...]:
         """Where each glyph of the embedded font starts; nothing if the codes are not glyphs."""
-        child = re.search(r"(\d+) 0 R", self._doc.xref_get_key(self.xref, "DescendantFonts")[1])
         try:
-            kinds = self._doc.xref_object(int(child[1]))
+            kinds = self._descendant()
             if "/CIDFontType2" not in kinds or re.search(r"/CIDToGIDMap\s+\d", kinds):
                 return ()
             data = self._doc.extract_font(self.xref)[3]

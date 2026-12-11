@@ -276,6 +276,14 @@ def rewrite(doc: pymupdf.Document, pno: int, rect, old: str, text: str) -> dict:
     found = read(doc, pno, rect)
     if found.text != old:
         raise PdfError("stale", "Der Text hat sich inzwischen geändert. Bitte neu öffnen.")
+    marks = _remove(doc, pno, found)
+    if not text.strip():
+        return {"made": [], "over": False, "marks": marks}
+    return {**_put(doc, pno, found, text), "marks": marks}
+
+
+def _remove(doc, pno, found: Section) -> bool:
+    """Take the text out; whether links or comments lie where it was."""
     state = PageState(doc, pno)
     streams = doc.xref_get_key(doc.page_xref(pno), "Contents")[1]
     try:
@@ -285,11 +293,12 @@ def rewrite(doc: pymupdf.Document, pno: int, rect, old: str, text: str) -> dict:
         if doc.xref_get_key(doc.page_xref(pno), "Contents")[1] != streams:
             raise
         _take_out(doc, pno, found, _redacted)
-    marks = any(
+    return any(
         _meets(ln["from"], r) for ln in doc[pno].get_links() for r in found.areas
     ) or any(_meets(a.rect, r) for a in doc[pno].annots() for r in found.areas)  # fmt: skip
-    if not text.strip():
-        return {"made": [], "over": False, "marks": marks}
+
+
+def _put(doc, pno, found: Section, text: str) -> dict:
     content = PageContent.load(doc, pno)
     made = content.put({**found.obj, "text": text.rstrip()})
     content.store()
@@ -299,7 +308,7 @@ def rewrite(doc: pymupdf.Document, pno: int, rect, old: str, text: str) -> dict:
     core = pymupdf.Rect(box.x0 + 1, box.y0, box.x1 - 1, box.y1 - 0.4 * made["size"])
     over = any(_meets(core, (r.x0, r.y0 + 0.2 * r.height, r.x1, r.y1 - 0.2 * r.height))
                for r in found.others)  # fmt: skip
-    return {"made": [made["id"]], "over": over, "marks": marks}
+    return {"made": [made["id"]], "over": over}
 
 
 def _meets(a, b) -> bool:
@@ -416,15 +425,21 @@ def _entries(doc, page_xref: int, category: str) -> list[tuple[str, str]]:
 
 
 # ------------------------------------------------------------------ moving
-def move(doc: pymupdf.Document, pno: int, rect, dx: float, dy: float) -> dict:
-    """Move real text as it is, in its own fonts."""
+def move(doc: pymupdf.Document, pno: int, rect, dx: float, dy: float, as_box: bool = False) -> dict:
+    """Move real text as it is, in its own fonts; ``as_box``: as an object of our own."""
+    if as_box:
+        x0, y0, x1, y1 = rect
+        found = read(doc, pno, [x0 - 1, y0 - 1, x1 + 1, y1 + 1])
+        _remove(doc, pno, found)
+        turn = doc[pno].rotation_matrix
+        by = pymupdf.Point(dx, dy) * pymupdf.Matrix(turn.a, turn.b, turn.c, turn.d, 0, 0)
+        x0, y0, x1, y1 = found.obj["box"]
+        found.obj["box"] = [x0 + by.x, y0 + by.y, x1 + by.x, y1 + by.y]
+        return _put(doc, pno, found, found.text)
     try:
         return _move(doc, pno, pymupdf.Rect(rect), dx, dy)
     except (EditRefused, ContentStreamError) as exc:
-        raise EditRefused(
-            "Dieser Text lässt sich so nicht verschieben. Klicken Sie ihn an und wählen Sie "
-            "«Frei umschreiben»: Der Textkasten lässt sich danach verschieben."
-        ) from exc
+        raise PdfError("unmovable", f"Dieser Text lässt sich nicht verschieben. {exc}") from exc
 
 
 def _move(doc, pno, area: pymupdf.Rect, dx: float, dy: float) -> dict:

@@ -470,3 +470,19 @@ def test_split_at_blank_pages(qtbot, win, tmp_path, answer, saving):  # noqa: F8
     qtbot.waitUntil(lambda: (saving / "Stapel Teil 2.pdf").exists(), timeout=15000)
     with pymupdf.open(saving / "Stapel Teil 2.pdf") as part:
         assert [x.get_text().strip() for x in part] == ["Brief 4", "Brief 5"]
+
+
+def test_split_shows_the_files(qtbot, win, open_copy, tmp_path):  # noqa: F811
+    view = open_copy("outline_50_pages")
+    d = page_dialogs.SplitDialog(view, [])
+    d.mode.setCurrentIndex(d.mode.findData("ranges"))
+    assert [len(pages) for _, pages in d.parts] == [25, 25]  # something sensible to begin with
+    d.ranges.setText("1-5; 8")
+    d.show()
+    cards = d.preview.body._cards
+    assert [c[2] for c in cards[:2]] == [[0, 1, 2, 3, 4], [7]]
+    assert cards[2][3] and len(cards[2][2]) == 44
+    assert "2 neue Dateien" in d.summary.text()
+    qtbot.waitUntil(lambda: len(d.preview.body._pictures) > 5, timeout=15000)
+    d.grab().save(str(tmp_path / "split.png"))
+    d.reject()

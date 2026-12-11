@@ -78,6 +78,20 @@ def smart_edit(win, view, wait, shot, out: Path) -> None:
     x0, y0, x1, y1 = view.canvas.page_matrix(0).apply_rect(tuple(run["rect"]))
     QTest.mouseMove(view.canvas.viewport(), QPoint(round((x0 + x1) / 2), round((y0 + y1) / 2)))
     shot("hover-paragraph-light")
+    run2 = next(r for r in view.layer.contents(0)["runs"] if "Muster" in r["text"])
+    view.layer.edit_section(0, [v + d for v, d in zip(run2["rect"], (-1, -1, 1, 1), strict=True)])
+    wait(lambda: view.layer.editor is not None, 5)
+    shot("section-short-light")
+    view.layer.close_editor(apply=False, force=True)
+    from pdfunleashed.ui.page_dialogs import SplitDialog
+
+    dialog = SplitDialog(view, [])
+    dialog.mode.setCurrentIndex(dialog.mode.findData("ranges"))
+    dialog.ranges.setText("1-5; 8-9")
+    dialog.show()
+    wait(seconds=2)
+    dialog.grab().save(str(out / "dialog-split-light.png"))
+    dialog.reject()
     view.layer.edit_paragraph(0, run)
     wait(lambda: view.layer.editor is not None, 5)
     editor = view.layer.editor

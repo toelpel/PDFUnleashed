@@ -598,7 +598,7 @@ class EditLayer(QObject):
         self.ask(drag.page, "move_text", {
             "rect": drag.rect, "dx": m.a * delta.x() + m.c * delta.y(),
             "dy": m.b * delta.x() + m.d * delta.y(),
-        })  # fmt: skip
+        }, self.select_made(drag.page))  # fmt: skip
 
     def _commit_marquee(self, n: int, area: QRectF) -> None:
         """Select the things inside, or rewrite the text if there is nothing else."""
