@@ -14,7 +14,9 @@ from pdfunleashed.infrastructure.storage.sessions import SessionStore
 @pytest.fixture
 def places(tmp_path):
     key = rf"Software\PDFUnleashedTest-{uuid.uuid4().hex[:8]}"
-    yield setup.Places(tmp_path / "Programme ü" / "PDF Unleashed", tmp_path / "Menü", key)
+    yield setup.Places(
+        tmp_path / "Programme ü" / "PDF Unleashed", tmp_path / "Menü", tmp_path / "Desktop", key
+    )
     setup._delete_tree(key)
 
 
@@ -43,10 +45,17 @@ def test_install_and_uninstall(places, portable):
     assert read(rf"{places.classes}\.pdf\OpenWithProgids", setup.PROG_ID) == ""
     with pytest.raises(OSError):
         read(rf"{places.classes}\.pdf")  # the default program is not touched
+    assert read(rf"{places.registry}\RegisteredApplications", setup.NAME) == places.capabilities
+    assert read(rf"{places.capabilities}\FileAssociations", ".pdf") == setup.PROG_ID
+    assert not places.desktop_shortcut.exists()  # only when wanted
+    setup.install(portable, places, desktop=True)
+    assert places.desktop_shortcut.exists()
     assert "--uninstall" in read(places.uninstall, "UninstallString")
     setup.unregister(places)
-    assert not places.shortcut.exists()
-    for key in (rf"{places.classes}\{setup.PROG_ID}", places.uninstall):
+    assert not places.shortcut.exists() and not places.desktop_shortcut.exists()
+    with pytest.raises(OSError):
+        read(rf"{places.registry}\RegisteredApplications", setup.NAME)
+    for key in (rf"{places.classes}\{setup.PROG_ID}", places.uninstall, places.capabilities):
         with pytest.raises(OSError):
             read(key)
     with pytest.raises(OSError):
@@ -109,3 +118,35 @@ def test_a_running_program_is_noticed(tmp_path):
     first.close()
     assert not second.others_running()
     second.close()
+
+
+def test_the_default_program_is_asked_of_windows(monkeypatch):
+    assert setup.Places().desktop.is_dir()
+    monkeypatch.setattr(setup, "PROG_ID", "Nobody.Has.This")
+    assert setup.is_default() is False
+    with winreg.OpenKey(
+        winreg.HKEY_CURRENT_USER,
+        r"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.pdf\UserChoice",
+    ) as key:
+        monkeypatch.setattr(setup, "PROG_ID", winreg.QueryValueEx(key, "ProgId")[0])
+    assert setup.is_default() is True
+
+
+def test_install_from_the_command_line(tmp_path, portable, monkeypatch):
+    from pdfunleashed import app
+
+    monkeypatch.setattr(setup, "portable_root", lambda: None)
+    assert app.install(["app", "--install"]) == 2
+    monkeypatch.setattr(setup, "portable_root", lambda: portable)
+    seen = []
+    monkeypatch.setattr(setup, "_register", lambda places, **how: seen.append((places, how)))
+    box = tmp_path / "Kiste"
+    assert app.install(["app", "--install", "--desktop", "--sandbox", str(box)]) == 0
+    assert (box / "PDF Unleashed" / "runtime" / "pythonw.exe").is_file()
+    assert seen[0][1] == {"desktop": True} and "Sandbox" in seen[0][0].registry
+
+    def busy(*_args, **_how):
+        raise PermissionError
+
+    monkeypatch.setattr(setup, "install", busy)
+    assert app.install(["app", "--install", "--sandbox", str(box)]) == 3

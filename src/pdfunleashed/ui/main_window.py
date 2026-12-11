@@ -7,7 +7,7 @@ import uuid
 from collections.abc import Callable
 from pathlib import Path
 
-from PySide6.QtCore import QMimeData, QProcess, QStandardPaths, Qt, QTimer, QUrl
+from PySide6.QtCore import QEvent, QMimeData, QProcess, QStandardPaths, Qt, QTimer, QUrl
 from PySide6.QtGui import (
     QAction,
     QActionGroup,
@@ -200,6 +200,12 @@ class MainWindow(QMainWindow):
         if setup.portable_root() and not setup.runs_installed():
             file.addAction(self.tr("Auf diesem Computer einrichten …")).triggered.connect(
                 self._setup
+            )
+        if setup.runs_installed():
+            self._default_action = file.addAction(self.tr("Als Standard für PDF wählen …"))
+            self._default_action.triggered.connect(self._choose_default)
+            file.aboutToShow.connect(
+                lambda: self._default_action.setVisible(not setup.is_default())
             )
         fill(file, None, "shortcuts", None, "close_tab", "quit")
 
@@ -1545,6 +1551,41 @@ class MainWindow(QMainWindow):
                 (self.tr("Einrichten …"), self._setup),
             )
 
+        elif (
+            setup.runs_installed() and not self._settings["asked_default"]
+            and not setup.is_default()
+        ):  # fmt: skip
+            self._settings["asked_default"] = True
+            self.message.show_message(
+                "info",
+                self.tr("PDF-Dateien immer mit PDF Unleashed öffnen?"),
+                (self.tr("Als Standard wählen …"), self._choose_default),
+            )
+
+    def _choose_default(self) -> None:
+        """Windows leaves this choice to the user alone; we open the page and watch for it."""
+        self.message.show_message(
+            "info",
+            self.tr("In den Windows-Einstellungen: bei «.pdf» auf das bisherige Programm klicken, "
+                    "dann «PDF Unleashed» wählen."),
+        )  # fmt: skip
+        self._choosing_default = True
+        QDesktopServices.openUrl(QUrl(setup.DEFAULTS_PAGE))
+
+    def _default_chosen(self) -> None:
+        if self._choosing_default and setup.is_default():
+            self._choosing_default = False
+            self.message.show_message(
+                "success", self.tr("PDF-Dateien öffnen sich jetzt mit PDF Unleashed.")
+            )
+
+    _choosing_default = False
+
+    def changeEvent(self, event) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.ActivationChange and self.isActiveWindow():
+            self._default_chosen()
+
     def _setup(self) -> None:
         root = setup.portable_root()
         if not root or not confirm_install(self):
@@ -1557,8 +1598,7 @@ class MainWindow(QMainWindow):
             self.message.show_message(
                 "success",
                 self.tr("Eingerichtet. Sie finden PDF Unleashed jetzt im Startmenü."),
-                (self.tr("Als Standard wählen …"),
-                 lambda: QDesktopServices.openUrl(QUrl("ms-settings:defaultapps"))),
+                (self.tr("Als Standard wählen …"), self._choose_default),
             )  # fmt: skip
 
         installer = Installer(self, root)

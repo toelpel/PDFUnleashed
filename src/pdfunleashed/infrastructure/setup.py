@@ -1,6 +1,6 @@
 """Setting PDF Unleashed up for the current user, from inside the portable folder.
 
-There is no installer program: the only executable is python.org's signed pythonw.exe (ADR-0003).
+``PDF-Unleashed-Setup.exe`` only unpacks that folder and starts ``install`` from it (ADR-0008).
 Everything lands in the user's own profile and registry hive, so no administrator is needed.
 """
 
@@ -25,6 +25,17 @@ MODULE = ("-m", "pdfunleashed.app")
 _STARTER = Path("runtime") / "pythonw.exe"
 
 
+def _desktop() -> Path:
+    """Asked of Windows, because OneDrive may have moved it."""
+    out = ctypes.c_wchar_p()
+    folder = _GUID.of("B4BFCC3A-DB2C-424C-B029-7FE99A87C641")
+    ctypes.oledll.shell32.SHGetKnownFolderPath(ctypes.byref(folder), 0, None, ctypes.byref(out))
+    try:
+        return Path(out.value)
+    finally:
+        ctypes.windll.ole32.CoTaskMemFree(out)
+
+
 def _profile(name: str, *rest: str) -> Path:
     return Path(os.environ[name]).joinpath(*rest)
 
@@ -39,11 +50,20 @@ class Places:
             "APPDATA", "Microsoft", "Windows", "Start Menu", "Programs"
         )
     )
+    desktop: Path = field(default_factory=lambda: _desktop())
     registry: str = "Software"  # below HKEY_CURRENT_USER
 
     @property
     def shortcut(self) -> Path:
         return self.menu / f"{NAME}.lnk"
+
+    @property
+    def desktop_shortcut(self) -> Path:
+        return self.desktop / f"{NAME}.lnk"
+
+    @property
+    def capabilities(self) -> str:
+        return rf"{self.registry}\PDFUnleashed\Capabilities"
 
     @property
     def classes(self) -> str:
@@ -71,7 +91,7 @@ def runs_installed(places: Places | None = None) -> bool:
 
 
 # ------------------------------------------------------------------ install
-def install(root: Path, places: Places | None = None) -> Path:
+def install(root: Path, places: Places | None = None, *, desktop: bool = False) -> Path:
     """Copy the program into the profile and register it. Returns its folder.
 
     Raises OSError with the old installation untouched, e.g. because it is running.
@@ -95,18 +115,19 @@ def install(root: Path, places: Places | None = None) -> Path:
         finally:
             shutil.rmtree(fresh, ignore_errors=True)
             shutil.rmtree(old, ignore_errors=True)
-    _register(places)
+    _register(places, desktop=desktop)
     return target
 
 
-def _register(places: Places) -> None:
+def _register(places: Places, *, desktop: bool = False) -> None:
     starter = places.target / _STARTER
     icon = places.target / f"{NAME}.ico"
-    places.menu.mkdir(parents=True, exist_ok=True)
-    create_shortcut(
-        places.shortcut, starter, subprocess.list2cmdline(MODULE), places.target,
-        icon if icon.is_file() else starter,
-    )  # fmt: skip
+    for link in (places.shortcut, *([places.desktop_shortcut] if desktop else [])):
+        link.parent.mkdir(parents=True, exist_ok=True)
+        create_shortcut(
+            link, starter, subprocess.list2cmdline(MODULE), places.target,
+            icon if icon.is_file() else starter,
+        )  # fmt: skip
     command = f'"{starter}" {" ".join(MODULE)}'
     _set(rf"{places.classes}\{PROG_ID}", "", "PDF-Dokument")
     _set(rf"{places.classes}\{PROG_ID}", "FriendlyTypeName", "PDF-Dokument")
@@ -117,6 +138,12 @@ def _register(places: Places) -> None:
     _set(rf"{places.classes}\{PROG_ID}\shell\open\command", "", f'{command} "%1"')
     # Only an entry under "Öffnen mit": the default program stays the user's choice.
     _set(rf"{places.classes}\.pdf\OpenWithProgids", PROG_ID, "")
+    # Makes it one of the programs to choose from under "Standard-Apps" in the Windows settings.
+    _set(places.capabilities, "ApplicationName", NAME)
+    _set(places.capabilities, "ApplicationDescription", "PDFs lesen, bearbeiten und ordnen")
+    _set(places.capabilities, "ApplicationIcon", str(icon))
+    _set(rf"{places.capabilities}\FileAssociations", ".pdf", PROG_ID)
+    _set(rf"{places.registry}\RegisteredApplications", NAME, places.capabilities)
     for name, value in (
         ("DisplayName", NAME), ("DisplayIcon", str(icon)), ("Publisher", NAME),
         ("InstallLocation", str(places.target)), ("UninstallString", f"{command} --uninstall"),
@@ -133,10 +160,47 @@ def _set(key: str, name: str, value: str | int) -> None:
         winreg.SetValueEx(handle, name, 0, kind, value)
 
 
+# ------------------------------------------------------------------ default program
+DEFAULTS_PAGE = "ms-settings:defaultapps?registeredAppUser=PDF%20Unleashed"
+
+
+def is_default() -> bool:
+    """Whether a double click on a PDF opens this program. Windows lets only the user decide."""
+    ole = ctypes.oledll.ole32
+    pointer, name = ctypes.c_void_p(), ctypes.c_wchar_p()
+    try:
+        with contextlib.suppress(OSError):
+            ole.CoInitialize(None)
+        ole.CoCreateInstance(
+            ctypes.byref(_GUID.of("591209C7-767B-42B2-9FBA-44EE4615F2C7")), None, 1,
+            ctypes.byref(_GUID.of("4E530B0A-E611-4C77-A3AC-9031D022281B")), ctypes.byref(pointer),
+        )  # fmt: skip
+        _call(pointer, 3, (ctypes.c_wchar_p, ctypes.c_int, ctypes.c_int, ctypes.c_void_p),
+              ".pdf", 0, 1, ctypes.byref(name))  # fmt: skip
+        return name.value == PROG_ID
+    except OSError:
+        return False
+    finally:
+        ctypes.windll.ole32.CoTaskMemFree(name)
+        if pointer:
+            table = ctypes.cast(pointer, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p)))[0]
+            ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(table[2])(pointer)
+
+
 # ------------------------------------------------------------------ uninstall
 def unregister(places: Places | None = None) -> None:
     places = places or Places()
     places.shortcut.unlink(missing_ok=True)
+    places.desktop_shortcut.unlink(missing_ok=True)
+    _delete_tree(rf"{places.registry}\PDFUnleashed")
+    with (
+        contextlib.suppress(OSError),
+        winreg.OpenKey(
+            winreg.HKEY_CURRENT_USER, rf"{places.registry}\RegisteredApplications", 0,
+            winreg.KEY_WRITE,
+        ) as key,
+    ):  # fmt: skip
+        winreg.DeleteValue(key, NAME)
     _delete_tree(rf"{places.classes}\{PROG_ID}")
     _delete_tree(places.uninstall)
     with (

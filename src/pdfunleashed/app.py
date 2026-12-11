@@ -12,7 +12,7 @@ from pathlib import Path
 from PySide6.QtCore import QLibraryInfo, QLocale, QTimer, QTranslator
 from PySide6.QtWidgets import QApplication
 
-from pdfunleashed.infrastructure.setup import APP_ID
+from pdfunleashed.infrastructure import setup
 from pdfunleashed.infrastructure.storage.sessions import SessionStore
 from pdfunleashed.infrastructure.storage.settings import Settings
 from pdfunleashed.infrastructure.worker.client import WorkerClient
@@ -57,14 +57,35 @@ def create(
     return app, MainWindow(WorkerClient(), ThemeManager(app, mode), store, settings)
 
 
+def install(argv: list[str]) -> int:
+    """What the setup program calls, from where it unpacked the files. Without a window."""
+    root, places = setup.portable_root(), None
+    if root is None:
+        return 2
+    if "--sandbox" in argv:  # the build tries it out without touching the user's own Windows
+        base = Path(argv[argv.index("--sandbox") + 1])
+        places = setup.Places(
+            base / setup.NAME, base / "Menu", base / "Desktop", r"Software\PDFUnleashedSandbox"
+        )
+    try:
+        setup.install(root, places, desktop="--desktop" in argv)
+    except PermissionError:
+        return 3  # it is running
+    except OSError:
+        return 4
+    return 0
+
+
 def main() -> int:
     multiprocessing.freeze_support()  # must run before anything else in the frozen worker
     if "--smoke-test" in sys.argv:
         from pdfunleashed.smoke import run
 
         return run(Path(sys.argv[sys.argv.index("--smoke-test") + 1]))
+    if "--install" in sys.argv:
+        return install(sys.argv)
     # Its own taskbar identity; the portable build runs under Python's otherwise.
-    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
+    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(setup.APP_ID)
     if "--uninstall" in sys.argv:
         from pdfunleashed.ui.setup_dialogs import uninstall
 

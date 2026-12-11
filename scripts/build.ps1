@@ -54,7 +54,14 @@ Get-ChildItem -LiteralPath $qt -Filter 'msvcp140*.dll' | Copy-Item -Destination 
 uv run --locked python scripts\make_icon.py "$root\PDF Unleashed.ico"; Assert-Exit 'Programmsymbol'
 
 # --- starter, documents
-Set-Content -LiteralPath "$root\PDF Unleashed.cmd" -Encoding ascii -Value '@start "" "%~dp0runtime\pythonw.exe" -m pdfunleashed.app %*'
+$version = (Select-String -Path pyproject.toml -Pattern '^version = "([\d.]+)').Matches[0].Groups[1].Value
+$source = 'build\portable\launcher.cs'
+(Get-Content -Raw -Encoding UTF8 packaging\launcher.cs).Replace('@VERSION@', $version) | Set-Content -LiteralPath $source -Encoding UTF8
+$csc = "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+$icon = "/win32icon:$root\PDF Unleashed.ico"
+# The C# compiler that comes with Windows; what it makes needs nothing that Windows lacks.
+& $csc /nologo /target:winexe /platform:x64 /optimize+ /reference:System.Windows.Forms.dll $icon "/out:$root\PDF Unleashed.exe" $source; Assert-Exit 'Starter'
+Get-Item -LiteralPath "$root\PDF Unleashed.exe" | Out-Null  # gone at once would mean: quarantined
 New-Item -ItemType Directory -Force "$root\licenses" | Out-Null
 Copy-Item docs\licenses\*, LICENSE "$root\licenses"
 Copy-Item -LiteralPath "$root\runtime\LICENSE.txt" "$root\licenses\python-LICENSE.txt"
@@ -66,7 +73,7 @@ $out = Join-Path (Get-Location) 'artifacts\smoke_portable'
 $path = $env:PATH
 try {
     $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
-    $p = Start-Process -FilePath "$test\runtime\pythonw.exe" -ArgumentList '-m', 'pdfunleashed.app', '--smoke-test', "`"$out`"" -PassThru
+    $p = Start-Process -FilePath "$test\PDF Unleashed.exe" -ArgumentList '--smoke-test', "`"$out`"" -PassThru
     if (-not $p.WaitForExit(120000)) { $p.Kill(); throw 'Smoke-Test: Zeitlimit erreicht.' }
     if ($p.ExitCode) { throw "Smoke-Test fehlgeschlagen, siehe $out\smoke.json" }
 } finally {
@@ -77,5 +84,27 @@ try {
 $zip = 'dist\PDFUnleashed-win-x64.zip'
 Compress-Archive -Path $root -DestinationPath $zip -Force
 (Get-FileHash -LiteralPath $zip).Hash | Set-Content -LiteralPath "$zip.sha256"
+
+# --- setup program: the ZIP with a window around it; tried out in a sandbox folder
+$setup = 'dist\PDF-Unleashed-Setup.exe'
+$source = 'build\portable\setup.cs'
+(Get-Content -Raw -Encoding UTF8 packaging\setup.cs).Replace('@VERSION@', $version) | Set-Content -LiteralPath $source -Encoding UTF8
+& $csc /nologo /target:winexe /platform:x64 /optimize+ /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll "/resource:$zip,program.zip" $icon "/out:$setup" $source; Assert-Exit 'Setup'
+$box = Join-Path $env:TEMP "PDF Unleashed Pr$([char]0xFC)fung $PID"
+try {
+    $p = Start-Process -FilePath $setup -ArgumentList '/quiet', '--desktop', '--sandbox', "`"$box`"" -PassThru
+    if (-not $p.WaitForExit(300000)) { $p.Kill(); throw 'Setup-Test: Zeitlimit erreicht.' }
+    if ($p.ExitCode) { throw "Setup-Test fehlgeschlagen (Code $($p.ExitCode))." }
+    foreach ($f in 'PDF Unleashed\PDF Unleashed.exe', 'Menu\PDF Unleashed.lnk', 'Desktop\PDF Unleashed.lnk') {
+        if (-not (Test-Path -LiteralPath "$box\$f")) { throw "Setup-Test: $f fehlt." }
+    }
+    $p = Start-Process -FilePath "$box\PDF Unleashed\PDF Unleashed.exe" -ArgumentList '--smoke-test', "`"$out`"" -PassThru
+    if (-not $p.WaitForExit(120000)) { $p.Kill(); throw 'Setup-Test: Zeitlimit erreicht.' }
+    if ($p.ExitCode) { throw "Installierte App: Smoke-Test fehlgeschlagen, siehe $out\smoke.json" }
+} finally {
+    Remove-Item -Recurse -Force -LiteralPath $box -ErrorAction SilentlyContinue
+    Remove-Item -Recurse -Force -LiteralPath 'HKCU:\Software\PDFUnleashedSandbox' -ErrorAction SilentlyContinue
+}
+(Get-FileHash -LiteralPath $setup).Hash | Set-Content -LiteralPath "$setup.sha256"
 $mb = [math]::Round((Get-ChildItem -LiteralPath $root -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)
 Write-Host "PASS $zip (Ordner $mb MB, ZIP $([math]::Round((Get-Item $zip).Length / 1MB)) MB)"

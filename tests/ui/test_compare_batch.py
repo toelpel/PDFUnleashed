@@ -235,7 +235,8 @@ def test_dialog(qtbot, win, batch, tmp_path):  # noqa: F811
     dialog.show()
     qtbot.waitUntil(dialog.go.isEnabled, timeout=15000)
     assert dialog.list.topLevelItemCount() == 3
-    assert "1 bereit" in dialog.state.text() and "2 nicht möglich" in dialog.state.text()
+    qtbot.waitUntil(lambda: "2 nicht möglich" in dialog.state.text(), timeout=15000)
+    assert "1 bereit" in dialog.state.text()
     dialog.what.setCurrentIndex(dialog.what.findData("text"))
     dialog.go.click()
     qtbot.waitUntil(lambda: "1 fertig" in dialog.state.text(), timeout=15000)
