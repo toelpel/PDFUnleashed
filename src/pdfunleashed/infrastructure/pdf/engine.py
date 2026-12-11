@@ -125,6 +125,8 @@ class PdfEngine:
                 doc.resize(**args)
             case "repeat":
                 doc.repeat(**args)
+            case "turn":
+                doc.turn(**args)
             case "clean":
                 doc.clean(**args)
             case "ocr":

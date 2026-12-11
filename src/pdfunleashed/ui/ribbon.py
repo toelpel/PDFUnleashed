@@ -41,11 +41,11 @@ TABS: dict[str, tuple[str, tuple[tuple[str, ...], ...]]] = {
     )),
     "pages": ("S&eiten", (
         ("pages_earlier", "pages_later"),
-        ("rotate_left", "rotate_right"), ("duplicate", "delete_pages"),
+        ("rotate_left", "rotate_right", "turn"), ("duplicate", "delete_pages"),
         ("insert_pages", "page_text"), ("crop", "page_size"),
         ("export", "split", "merge"),
     )),
-    "ocr": ("&OCR", (("ocr_all", "ocr_page", "ocr_area"), ("clean_scan",), ("ocr_remove",))),
+    "ocr": ("&OCR", (("ocr_all", "ocr_page", "ocr_area"), ("clean_scan", "turn"), ("ocr_remove",))),
     "protect": ("S&chützen", (
         ("select",), ("redact", "redact_find", "redact_apply"), ("protect", "unprotect"),
         ("properties",),

@@ -125,3 +125,32 @@ def test_lines_at_an_angle_are_not_a_skewed_scan(tmp_path):
     d = document(tmp_path, buf.getvalue())
     assert scan_clean.examine(d.doc, 0)["angle"] == 0
     d.close()
+
+
+def test_turning_by_any_angle(tmp_path):
+    d = document(tmp_path, scan(1.5), scan())
+    d.turn([0], -1.5)
+    assert abs(scan_clean.examine(d.doc, 0)["angle"]) <= 0.25
+    assert scan_clean.examine(d.doc, 1)["angle"] == 0
+    d.turn([1], 3)  # clockwise
+    assert scan_clean.examine(d.doc, 1)["angle"] == pytest.approx(3, abs=0.25)
+    assert d.doc[1].rect.width == 595
+    d.undo()
+    assert scan_clean.examine(d.doc, 1)["angle"] == 0
+    d.close()
+
+
+def test_form_fields_do_not_turn(tmp_path):
+    doc = pymupdf.open()
+    w = pymupdf.Widget()
+    w.field_name, w.field_type, w.rect = (
+        "a",
+        pymupdf.PDF_WIDGET_TYPE_TEXT,
+        pymupdf.Rect(50, 50, 200, 80),
+    )
+    doc.new_page().add_widget(w)
+    doc.save(tmp_path / "f.pdf")
+    d = PdfDocument.open(tmp_path / "f.pdf", tmp_path / "w", None)
+    with pytest.raises(PdfError, match="90"):
+        d.turn([0], 2)
+    d.close()

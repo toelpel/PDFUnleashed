@@ -96,6 +96,7 @@ SPECS: dict[str, Spec] = {
                      short="Seiten"),
     "rotate_left": Spec("Nach links drehen", "rotate-ccw", ("Ctrl+Shift+L",), short="Links drehen"),
     "rotate_right": Spec("Nach rechts drehen", "rotate-cw", ("Ctrl+Shift+R",), short="Rechts drehen"),
+    "turn": Spec("Frei drehen …", "refresh-cw", short="Frei drehen"),
     "duplicate": Spec("Seiten duplizieren", "copy-plus", ("Ctrl+D",), short="Duplizieren"),
     "delete_pages": Spec("Seiten löschen", "trash-2", short="Löschen"),
     "pages_earlier": Spec("Nach vorne verschieben", "arrow-left", ("Ctrl+Shift+Up",),

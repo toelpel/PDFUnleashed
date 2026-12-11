@@ -474,6 +474,20 @@ class PdfDocument:
 
         self._change("Scan aufräumen", apply, chosen)
 
+    def turn(self, pages: Sequence[int], angle: float) -> None:
+        """Turn pages clockwise by any angle; the paper stays as it is."""
+        chosen = self._checked(pages)
+        if any(self.doc[n].first_widget for n in chosen):
+            raise PdfError(
+                "form", "Seiten mit Formularfeldern lassen sich nur in 90°-Schritten drehen."
+            )
+
+        def apply(doc):
+            for n in chosen:
+                scan_clean.straighten(doc, n, -angle)
+
+        self._change("Seiten drehen", apply, chosen)
+
     def placeholders(self, number: int, count: int) -> dict[str, str]:
         return {
             "seite": str(number), "seiten": str(count),

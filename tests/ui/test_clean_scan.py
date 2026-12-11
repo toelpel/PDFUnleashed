@@ -60,3 +60,38 @@ def test_nothing_to_do(qtbot, win, tmp_path):  # noqa: F811
 
 def test_describe():
     assert describe([4, 0, 1, 2]) == "1-3, 5"
+
+
+def test_turning_freely(qtbot, win, tmp_path):  # noqa: F811
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+
+    from pdfunleashed.ui.turn_dialog import TurnDialog
+
+    doc = pymupdf.open()
+    for _ in range(2):
+        p = doc.new_page()
+        p.insert_image(p.rect, stream=scan(2), keep_proportion=False)
+    doc.save(tmp_path / "Scan.pdf")
+    view = opened(qtbot, win, tmp_path / "Scan.pdf")
+    d = TurnDialog(view)
+    d.show()
+    qtbot.waitUntil(lambda: d.picture._pixmap is not None, timeout=10000)
+    assert not d.ok.isEnabled()
+    d.slider.setValue(35)
+    assert d.angle == 3.5 and d.picture.angle == 3.5 and d.ok.isEnabled()
+    centre = d.picture.page_rect().center().toPoint()
+    QTest.mousePress(d.picture, Qt.MouseButton.LeftButton, pos=centre + QPoint(100, 0))
+    QTest.mouseMove(d.picture, centre + QPoint(100, 10))
+    QTest.mouseRelease(d.picture, Qt.MouseButton.LeftButton, pos=centre + QPoint(100, 10))
+    assert 8 < d.angle < 10.5  # about 5.7 degrees further
+    d.auto.click()
+    qtbot.waitUntil(lambda: abs(d.angle + 2) < 0.3, timeout=10000)
+    d.grab().save(str(tmp_path / "turn.png"))
+    d.ok.click()
+    assert d.chosen == [0]
+    view.change("turn", pages=d.chosen, angle=d.angle)
+    qtbot.waitUntil(lambda: view.state["undo"] == "Seiten drehen", timeout=15000)
+    QTimer.singleShot(200, lambda: QApplication.activeModalWidget().reject())
+    win.actions_["turn"].trigger()  # the button opens the dialog
+    qtbot.wait(300)

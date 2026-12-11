@@ -64,6 +64,7 @@ from .speech_bar import SpeechBar
 from .status_bar import StatusBar
 from .table_dialog import TableDialog
 from .theme import ThemeManager, ThemeMode
+from .turn_dialog import TurnDialog
 
 APP_NAME = "PDF Unleashed"
 OBJECT_MIME = "application/x-pdfunleashed-objects"
@@ -76,7 +77,7 @@ TAB_TOOLS = {
 _PDF_FILTER = "PDF-Dateien (*.pdf)"
 _PAGE_ACTIONS = (
     "pages_earlier", "pages_later",
-    "rotate_left", "rotate_right", "duplicate", "delete_pages", "paste_pages",
+    "rotate_left", "rotate_right", "turn", "duplicate", "delete_pages", "paste_pages",
     "insert_blank", "insert_pdf", "insert_images", "insert_pages", "crop", "page_size",
     "page_text", "page_numbers", "header_footer", "watermark", "ocr_remove",
 )  # fmt: skip
@@ -213,7 +214,7 @@ class MainWindow(QMainWindow):
 
         self._pages_menu = QMenu(self)
         fill(self._pages_menu, "organize", None,
-             "pages_earlier", "pages_later", None, "rotate_left", "rotate_right", "duplicate",
+             "pages_earlier", "pages_later", None, "rotate_left", "rotate_right", "turn", "duplicate",
              "delete_pages", None, "copy_pages", "paste_pages", None, "insert_blank",
              "insert_pdf", "insert_images")  # fmt: skip
 
@@ -306,6 +307,7 @@ class MainWindow(QMainWindow):
         on_view("paste", self._paste)
         on_document("print", self._print)
         on_view("crop", self._crop)
+        on_view("turn", self._turn)
         on_view("page_size", self._page_size)
         on_view("page_numbers", lambda v: self._repeat(v, "number"))
         on_view("header_footer", lambda v: self._repeat(v, "header"))
@@ -848,6 +850,11 @@ class MainWindow(QMainWindow):
         dialog = page_dialogs.CropDialog(view)
         if self._ask(dialog):
             view.change("crop", pages=dialog.chosen, margins=dialog.margins)
+
+    def _turn(self, view: DocumentView) -> None:
+        dialog = TurnDialog(view)
+        if self._ask(dialog):
+            view.change("turn", pages=dialog.chosen, angle=dialog.angle)
 
     def _page_size(self, view: DocumentView) -> None:
         dialog = page_dialogs.PageSizeDialog(view)
@@ -1837,7 +1844,7 @@ class MainWindow(QMainWindow):
         editable = ready and not state["blocked"]
         for name in _PAGE_ACTIONS:
             a[name].setEnabled(editable)
-        for name in ("rotate_left", "rotate_right", "duplicate"):
+        for name in ("rotate_left", "rotate_right", "turn", "duplicate"):
             a[name].setEnabled(editable and bool(pages))
         a["pages_earlier"].setEnabled(editable and bool(pages) and pages[0] > 0)
         a["pages_later"].setEnabled(editable and bool(pages) and pages[-1] < count - 1)
