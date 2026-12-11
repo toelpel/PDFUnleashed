@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 
 SHAPES = ("rect", "ellipse", "line", "arrow")
 PLACING = ("add_text", "add_image", "sign", "tick", "note", "stamp")
-TOOLS = ("edit", *PLACING, *SHAPES, "ink", "area", "redact")
+TOOLS = ("edit", *PLACING, *SHAPES, "ink", "area", "ocr_area", "redact")
 HANDLE, GRAB, SNAP = 8, 7, 6  # logical pixels
 MIN_BOX = 4.0  # points
 
@@ -81,6 +81,7 @@ class EditLayer(QObject):
     selection_changed = Signal()
     tool_finished = Signal()  # a placing tool has done its work
     image_wanted = Signal(object)  # callback that takes a path
+    read_wanted = Signal(int, list)  # page, part of it as it is seen: recognise its text
     area_changed = Signal()  # a part of a page was marked, or no longer is
 
     def __init__(self, canvas: PageCanvas, worker: WorkerClient, session: str):
@@ -391,7 +392,7 @@ class EditLayer(QObject):
             self._drag = _Drag("ink", n, pos, pos, stroke=[pos])
         elif self.tool in ("note", "stamp"):
             self._place_annot(n, pos)
-        elif self.tool == "area":
+        elif self.tool in ("area", "ocr_area"):
             self.set_area(None)
             self._drag = _Drag("area", n, pos, pos)
         elif self.tool == "redact" and (mark := self._mark_at(pos)):
@@ -515,13 +516,28 @@ class EditLayer(QObject):
                     self._to_display(drag.page, drag.pos),
                 )
                 box = QRectF(a, b).normalized()
-                if min(box.width(), box.height()) >= MIN_BOX:
+                if min(box.width(), box.height()) < MIN_BOX:
+                    pass
+                elif self.tool == "ocr_area":
+                    self.read_wanted.emit(drag.page, list(box.getCoords()))
+                else:
                     self.set_area((drag.page, list(box.getCoords())))
+            case "area" if self.tool == "ocr_area":
+                if picture := self._picture_at(drag.page, drag.start):
+                    self.read_wanted.emit(drag.page, picture)
             case "draw":
                 self._commit_draw(drag)
             case "ink":
                 self._commit_ink(drag)
         self._repaint()
+
+    def _picture_at(self, n: int, pos: QPointF) -> list[float] | None:
+        """The picture of the page under the mouse, as the page is seen."""
+        p = self._to_page(n, pos)
+        for x0, y0, x1, y1 in reversed(self.canvas.pictures(n)):
+            if x0 <= p.x() <= x1 and y0 <= p.y() <= y1:
+                return list(self.canvas.to_display(n).apply_rect((x0, y0, x1, y1)))
+        return None
 
     def _inside(self, n: int, area: QRectF) -> list[Ref]:
         found, out = self.contents(n) or {}, []
@@ -576,6 +592,9 @@ class EditLayer(QObject):
                 shape = Qt.CursorShape.ArrowCursor
         elif self.tool == "redact" and self._mark_at(pos):
             shape = Qt.CursorShape.PointingHandCursor
+        elif self.tool == "ocr_area" and (n := self.canvas.page_at(pos)) is not None:
+            if self._picture_at(n, pos):
+                shape = Qt.CursorShape.PointingHandCursor
         elif self.tool == "add_text":
             shape = Qt.CursorShape.IBeamCursor
         self.canvas.viewport().setCursor(QCursor(shape))

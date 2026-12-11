@@ -118,6 +118,7 @@ SPECS: dict[str, Spec] = {
     "split": Spec("Dokument aufteilen …", "split", short="Aufteilen"),
     "ocr_all": Spec("Text erkennen", "scan-search", ("Ctrl+Shift+T",)),
     "ocr_page": Spec("Text dieser Seite erkennen", "scan-text", short="Nur diese Seite"),
+    "ocr_area": Spec("Bereich erkennen", "text-select", group="tool"),
     "ocr_remove": Spec("Erkannten Text entfernen", "eraser", short="Text entfernen"),
     "clean_scan": Spec("Scan aufräumen …", "wand-sparkles", short="Aufräumen"),
     "redact": Spec("Zum Schwärzen markieren", "redact", ("B",), group="tool", short="Markieren"),

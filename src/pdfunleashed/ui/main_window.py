@@ -17,6 +17,7 @@ from PySide6.QtGui import (
     QImage,
 )
 from PySide6.QtWidgets import (
+    QApplication,
     QDialog,
     QFileDialog,
     QHBoxLayout,
@@ -70,7 +71,7 @@ EDIT_TOOLS = ("edit", "add_text", "add_image", "sign", "tick", *SHAPES, "ink")
 _READ_TOOLS = ("select", "hand", "area")
 TAB_TOOLS = {
     "start": _READ_TOOLS, "view": _READ_TOOLS, "pages": _READ_TOOLS, "extras": _READ_TOOLS,
-    "ocr": _READ_TOOLS, "protect": (*_READ_TOOLS, "redact"), "edit": (*EDIT_TOOLS, "hand"), "comment": (*_READ_TOOLS, "note", "stamp", "ink"),
+    "ocr": (*_READ_TOOLS, "ocr_area"), "protect": (*_READ_TOOLS, "redact"), "edit": (*EDIT_TOOLS, "hand"), "comment": (*_READ_TOOLS, "note", "stamp", "ink"),
 }  # fmt: skip
 _PDF_FILTER = "PDF-Dateien (*.pdf)"
 _PAGE_ACTIONS = (
@@ -289,7 +290,7 @@ class MainWindow(QMainWindow):
         a["next_tab"].triggered.connect(lambda: self._cycle(1))
         a["prev_tab"].triggered.connect(lambda: self._cycle(-1))
         for name in ("select", "hand", "add_text", "add_image", *SHAPES, "ink", "note", "stamp",
-                     "area", "tick"):  # fmt: skip
+                     "area", "ocr_area", "tick"):  # fmt: skip
             a[name].triggered.connect(lambda _=False, name=name: self._pick_tool(name))
         a["edit_tool"].triggered.connect(lambda: self._pick_tool("edit"))
         a["sign"].triggered.connect(self._sign)
@@ -408,6 +409,19 @@ class MainWindow(QMainWindow):
         self._with_view(lambda v: fn(v.review.canvas if v.reviewing else v.canvas))
 
     # ------------------------------------------------------------ open
+    def receive(self, files: list[Path]) -> None:
+        """The program was started once more: show this window, with the files as new tabs."""
+        if QApplication.activeModalWidget():  # a question is being answered: after that
+            QApplication.alert(self)
+            QTimer.singleShot(400, lambda: self.receive(files))
+            return
+        self.setWindowState(self.windowState() & ~Qt.WindowState.WindowMinimized)
+        self.show()
+        self.raise_()
+        self.activateWindow()
+        for path in files:
+            self.open_path(path)
+
     def current_view(self) -> DocumentView | None:
         w = self.stack.currentWidget()
         return w if isinstance(w, DocumentView) else None
@@ -524,6 +538,7 @@ class MainWindow(QMainWindow):
         view.search.replace_all.connect(lambda *a: self._replace_all(view, *a))
         view.layer.tool_finished.connect(self._base_tool)
         view.layer.selection_changed.connect(self._sync)
+        view.layer.read_wanted.connect(lambda n, box: self._recognise_area(view, n, box))
         view.layer.area_changed.connect(self._sync)
         view.layer.image_wanted.connect(lambda place: self._choose_image(view, place))
         view.layer.signature = self._signature()
@@ -1066,6 +1081,13 @@ class MainWindow(QMainWindow):
         view.recognition.start(pages)
         self.ribbon.set_tab("ocr")
         view.set_reviewing(True)
+
+    def _recognise_area(self, view: DocumentView, page: int, box: list[float]) -> None:
+        self.message.hide()
+        view.recognition.start_area(view.model.pages[page], box)
+        view.canvas.go_to_page(page)
+        view.set_reviewing(True)
+        self._sync()
 
     def _accept_ocr(self, view: DocumentView) -> None:
         pages = view.recognition.found(view.model.pages)
@@ -1616,7 +1638,7 @@ class MainWindow(QMainWindow):
         self._tool = tool
         self.actions_["edit_tool" if tool == "edit" else tool].setChecked(True)
         if tool not in TAB_TOOLS[self.ribbon.tab]:
-            tabs = ("start", "edit", "comment", "protect")
+            tabs = ("start", "edit", "comment", "protect", "ocr")
             self.ribbon.set_tab(next(t for t in tabs if tool in TAB_TOOLS[t]))
         for view in self.views():
             view.canvas.set_tool(tool)
@@ -1625,6 +1647,8 @@ class MainWindow(QMainWindow):
 
     def _pick_tool(self, tool: str) -> None:
         self._organize(False)
+        if tool == "ocr_area" and (view := self.current_view()):
+            view.set_reviewing(False)  # back to the page, to choose the next part
         self._set_tool(tool)
 
     def _base_tool(self) -> None:
@@ -1868,6 +1892,7 @@ class MainWindow(QMainWindow):
         a["crop_image"].setEnabled(a["delete_object"].isEnabled())
         a["crop_image"].setChecked(layer.cropping)
         a["clean_scan"].setEnabled(editable)
+        a["ocr_area"].setEnabled(editable)
         for name in ("ocr_all", "ocr_page"):
             a[name].setEnabled(editable and not view.recognition.running)
         a["print"].setEnabled(ready and state["printable"])

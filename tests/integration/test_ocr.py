@@ -148,3 +148,31 @@ def test_a_page_lying_on_its_side_is_recognised(fixtures, ocr, turn):
     word = next(w for w in found.words if w["t"].startswith("Gescannter"))
     xs = [q[0] for q in word["q"]]
     assert min(xs) >= 0 and max(xs) <= (pix.h if turn % 180 else pix.w)
+
+
+def small_photos(fixtures, path, turn=0):
+    """A report: real text, and two small photos with small print in them."""
+    scan = pymupdf.open(fixtures / "scan_page.pdf")[0].get_pixmap(dpi=200)
+    doc = pymupdf.open()
+    page = doc.new_page(width=595, height=842)
+    page.insert_text((60, 60), "Bericht mit Fotos", fontsize=14)
+    page.insert_image(pymupdf.Rect(60, 100, 160, 241), pixmap=scan)
+    page.insert_image(pymupdf.Rect(300, 100, 400, 241), pixmap=scan)
+    page.insert_image(pymupdf.Rect(500, 20, 520, 48), pixmap=scan)  # an icon
+    page.set_rotation(turn)
+    doc.save(path)
+
+
+@pytest.mark.parametrize("turn", [0, 90])
+def test_small_photos_are_read_one_by_one(fixtures, engine, ocr, tmp_path, turn):
+    path = tmp_path / "fotos.pdf"
+    small_photos(fixtures, path, turn)
+    engine.open("a", str(path), str(tmp_path / "w"))
+    info, data = engine.ocr_image("a", 0)
+    assert info["kind"] == "mixed" and len(info["pictures"]) == 2 and not data
+    clip = info["pictures"][0]
+    info, data = engine.ocr_image("a", 0, clip=clip)
+    assert info["w"] > 1500  # as sharp as the photo, not as the page
+    assert (info["x"], info["y"]) == pytest.approx(clip[:2], abs=0.2)
+    if not turn:
+        assert "Klimaschutz" in ocr.recognize(picture(info, data)).text

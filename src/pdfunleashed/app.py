@@ -9,10 +9,10 @@ import os
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QLibraryInfo, QLocale, QTimer, QTranslator
+from PySide6.QtCore import QLibraryInfo, QLocale, QObject, QTimer, QTranslator, Signal
 from PySide6.QtWidgets import QApplication
 
-from pdfunleashed.infrastructure import setup
+from pdfunleashed.infrastructure import setup, single
 from pdfunleashed.infrastructure.storage.sessions import SessionStore
 from pdfunleashed.infrastructure.storage.settings import Settings
 from pdfunleashed.infrastructure.worker.client import WorkerClient
@@ -28,6 +28,10 @@ class _Translator(QTranslator):
             return text
         # An empty text would count as a translation.
         return super().translate(context, text, disambiguation, n) or None
+
+
+class _Bell(QObject):
+    rung = Signal(list)  # files another start of the program was asked to open
 
 
 def data_folder() -> Path:
@@ -90,14 +94,25 @@ def main() -> int:
         from pdfunleashed.ui.setup_dialogs import uninstall
 
         return uninstall()
+    files = [Path(a) for a in sys.argv[1:] if a.lower().endswith(".pdf")]
+    door, bell = single.address(data_folder()), _Bell()
+    doorbell = None
+    if single.hand_over(door, files):
+        return 0
+    with contextlib.suppress(OSError):  # without it every start simply has its own window
+        doorbell = single.Doorbell(door, bell.rung.emit)
     app, window = create(sys.argv, data_folder())
+    bell.rung.connect(window.receive)
     window.show()
-    for arg in sys.argv[1:]:
-        if arg.lower().endswith(".pdf"):
-            window.open_path(Path(arg))
+    for path in files:
+        window.open_path(path)
     QTimer.singleShot(0, lambda: window.recover(window.store.orphans()))
     window.offer_setup()
-    return app.exec()
+    try:
+        return app.exec()
+    finally:
+        if doorbell:
+            doorbell.close()
 
 
 if __name__ == "__main__":

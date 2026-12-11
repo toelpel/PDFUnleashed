@@ -26,3 +26,10 @@ def test_asked_once_and_confirmed(qtbot, win, monkeypatch):  # noqa: F811
     default[0] = False
     win.offer_setup()
     assert not win.message.isVisible()
+
+
+def test_another_start_opens_tabs_here(qtbot, win, fixtures):  # noqa: F811
+    win.receive([fixtures / "base14_text.pdf", fixtures / "outline_50_pages.pdf"])
+    qtbot.waitUntil(lambda: len(win.views()) == 2, timeout=20000)
+    win.receive([])
+    assert win.isVisible() and len(win.views()) == 2

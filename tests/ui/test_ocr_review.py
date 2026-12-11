@@ -190,3 +190,64 @@ def test_text_in_a_scan_is_changed_by_clicking_it(qtbot, win, open_copy):  # noq
     assert editor.state == "ok", editor.status.text()
     QTest.keyClick(editor.field, Qt.Key.Key_Return)
     qtbot.waitUntil(lambda: view.state["undo"] == "Text im Scan ersetzen", timeout=15000)
+
+
+@pytest.fixture
+def report(qtbot, win, fixtures, tmp_path):  # noqa: F811
+    """Real text and two small photos of text."""
+    from test_ocr import small_photos
+
+    path = tmp_path / "fotos.pdf"
+    small_photos(fixtures, path)
+    win.open_path(path)
+    qtbot.waitUntil(lambda: len(win.views()) == 1, timeout=15000)
+    view = win.current_view()
+    qtbot.waitUntil(lambda: bool(view.canvas.pictures(0)), timeout=15000)
+    return view
+
+
+def spots(view):
+    return [w["q"][0] for w in view.recognition.result(view.model.pages[0]).words]
+
+
+def test_photos_on_a_page_with_text_are_read(qtbot, win, report):  # noqa: F811
+    recogniser = win._ocr = FakeRecogniser([word("Foto", x=0)])
+    recognise(qtbot, win, report)
+    assert recogniser.asked == 2
+    (x1, y1), (x2, y2) = spots(report)
+    assert 60 <= x1 < 160 and 300 <= x2 < 400 and 100 <= y1 < 241 and y1 == pytest.approx(y2, abs=1)
+    lines = [w["l"] for w in report.recognition.result(report.model.pages[0]).words]
+    assert len(set(lines)) == 2
+    report.review.apply.click()
+    settle(qtbot, win)
+    assert report.state["undo"] and not report.reviewing
+
+
+def click(view, x, y):
+    at = view.canvas.page_matrix(0).apply(x, y)
+    QTest.mouseClick(view.canvas.viewport(), Qt.MouseButton.LeftButton, pos=QPoint(*map(round, at)))
+
+
+def test_only_a_picture_or_a_frame_is_read(qtbot, win, report):  # noqa: F811
+    recogniser = win._ocr = FakeRecogniser([word("Foto", x=0)])
+    win.ribbon.set_tab("ocr")
+    win.actions_["ocr_area"].trigger()
+    assert report.style_bar.isVisible() and "Bild anklicken" in report.style_bar.hint.text()
+    click(report, 300, 500)  # nothing there
+    assert recogniser.asked == 0
+    click(report, 350, 150)
+    qtbot.waitUntil(lambda: recogniser.asked == 1 and not report.recognition.running, timeout=9000)
+    assert report.reviewing and [300 <= x < 400 for x, _ in spots(report)] == [True]
+    win.actions_["ocr_area"].trigger()  # one more: what is there stays
+    assert not report.reviewing
+    viewport, m = report.canvas.viewport(), report.canvas.page_matrix(0)
+    start, end = (QPoint(*map(round, m.apply(*p))) for p in ((55, 95), (170, 250)))
+    QTest.mousePress(viewport, Qt.MouseButton.LeftButton, pos=start)
+    QTest.mouseMove(viewport, end)
+    QTest.mouseRelease(viewport, Qt.MouseButton.LeftButton, pos=end)
+    qtbot.waitUntil(lambda: recogniser.asked == 2 and not report.recognition.running, timeout=9000)
+    assert len(spots(report)) == 2
+    win.actions_["ocr_area"].trigger()
+    click(report, 350, 150)  # the same once more replaces it
+    qtbot.waitUntil(lambda: recogniser.asked == 3 and not report.recognition.running, timeout=9000)
+    assert len(spots(report)) == 2

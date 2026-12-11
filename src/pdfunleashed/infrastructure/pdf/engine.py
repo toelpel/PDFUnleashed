@@ -30,7 +30,7 @@ from .errors import PdfError
 from .text_edit import EditRefused
 
 MAX_RENDER_PIXELS = 40_000_000
-OCR_DPI, MAX_OCR_PIXELS = 300, 36_000_000
+OCR_DPI, MAX_OCR_PIXELS, MAX_PICTURE_DPI = 300, 36_000_000, 1200
 
 
 def _ink(rect) -> list[float]:
@@ -187,16 +187,31 @@ class PdfEngine:
             doc = self._doc(session).doc
             page = next((n for n in range(doc.page_count) if doc.page_xref(n) == xref), -1)
         shown = self._page(session, page)
-        kind, native = text_layer.kind(shown.parent, page)
+        whole = pymupdf.Rect(0, 0, *shown.rect.br)
+        kind, native, pictures = text_layer.look(shown.parent, page)
         info = {"kind": kind, "native": native}
         if clip is None and kind in ("text", "blank"):
             return info, b""
-        area = pymupdf.Rect(clip) if clip else pymupdf.Rect(0, 0, *shown.rect.br)
-        scale = min(OCR_DPI / 72, (MAX_OCR_PIXELS / max(1.0, abs(area))) ** 0.5)
+        if clip is None and pictures and all(
+            abs(pymupdf.Rect(p)) < 0.4 * abs(whole) for p in pictures
+        ):  # fmt: skip
+            return info | {"pictures": pictures}, b""  # to be asked for one by one, much sharper
+        area = pymupdf.Rect(clip) & whole if clip else whole
+        if area.is_empty:
+            raise PdfError("bad_area", "Dieser Bereich liegt ausserhalb der Seite.")
+        dpi = OCR_DPI
+        if abs(area) < 0.4 * abs(whole):  # small print in a photo: as sharp as the picture is
+            for i in shown.get_image_info():
+                box = (pymupdf.Rect(i["bbox"]) * shown.rotation_matrix).normalize()
+                if box.intersects(area) and box.width > 1:
+                    side = i["width"] if shown.rotation % 180 == 0 else i["height"]
+                    dpi = max(dpi, min(MAX_PICTURE_DPI, 72 * side / box.width))
+        scale = min(dpi / 72, (MAX_OCR_PIXELS / max(1.0, abs(area))) ** 0.5)
         pix = shown.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False, annots=False,
                                clip=area if clip else None)  # fmt: skip
         info |= {"w": pix.width, "h": pix.height, "stride": pix.stride,
-                 "sx": area.width / pix.width, "sy": area.height / pix.height}  # fmt: skip
+                 "sx": area.width / pix.width, "sy": area.height / pix.height,
+                 "x": area.x0, "y": area.y0}  # fmt: skip
         return info, pix.samples
 
     # ------------------------------------------------------------ reading

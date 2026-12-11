@@ -244,6 +244,10 @@ class PageCanvas(QAbstractScrollArea):
     def page_rect(self, n: int) -> QRectF:
         return self._page_rect(n)
 
+    def pictures(self, n: int) -> list[list[float]]:
+        """Where the page shows pictures, in page space."""
+        return self._pages[n].pictures
+
     def page_matrix(self, n: int) -> Matrix:
         """Page space -> viewport."""
         r = self._page_rect(n)

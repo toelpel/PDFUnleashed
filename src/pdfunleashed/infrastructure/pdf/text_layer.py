@@ -17,8 +17,16 @@ def own_words(doc: pymupdf.Document, pno: int) -> list[dict]:
     return []
 
 
+LEAST_PICTURE = 36  # points; what is smaller is an icon
+
+
 def kind(doc: pymupdf.Document, pno: int) -> tuple[str, list[list[float]]]:
-    """What recognition can do on a page, and where its real text is, as the page is seen.
+    """What recognition can do on a page, and where its real text is, as the page is seen."""
+    return look(doc, pno)[:2]
+
+
+def look(doc: pymupdf.Document, pno: int) -> tuple[str, list[list[float]], list[list[float]]]:
+    """Like :func:`kind`, and for "mixed" the pictures that may show text.
 
     "scan": only pictures; "mixed": pictures next to real text; "text": nothing to recognise;
     "blank": nothing at all.
@@ -51,14 +59,17 @@ def kind(doc: pymupdf.Document, pno: int) -> tuple[str, list[list[float]]]:
     ]
     if not native:
         drawn = any(abs(p) > 0 for p in pictures) or bool(page.get_cdrawings())
-        return ("scan" if drawn else "blank"), []
-    for picture in pictures:
+        return ("scan" if drawn else "blank"), [], []
+    worth: list[pymupdf.Rect] = []
+    for picture in sorted(pictures, key=abs, reverse=True):
         inside = sum(
             picture.contains(pymupdf.Point((b[0] + b[2]) / 2, (b[1] + b[3]) / 2)) for b in native
         )
-        if abs(picture) > 0.05 * abs(page.rect) and inside < 3:
-            return "mixed", native
-    return "text", native
+        large = min(picture.width, picture.height) >= LEAST_PICTURE
+        if large and inside < 3 and not any(w.contains(picture) for w in worth):
+            worth.append(picture)
+    boxes = [[round(v, 1) for v in w] for w in sorted(worth, key=lambda r: (r.y0, r.x0))]
+    return ("mixed" if boxes else "text"), native, boxes
 
 
 def put(doc: pymupdf.Document, pno: int, words: list[dict]) -> None:

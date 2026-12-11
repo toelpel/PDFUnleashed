@@ -222,7 +222,8 @@ class StyleBar(QWidget):
         self.refresh()
 
     def refresh(self) -> None:
-        self.setVisible(self._tab in ("edit", "comment", "protect"))
+        tool = self._layer.tool
+        self.setVisible(self._tab in ("edit", "comment", "protect") or tool == "ocr_area")
         layer, style = self._layer, dict(self._layer.style)
         tool, chosen = layer.tool, layer.selected()
         groups: set[str] = set()
@@ -312,6 +313,9 @@ class StyleBar(QWidget):
             "redact": self.tr(
                 "Aufziehen, was entfernt werden soll. Auf eine Markierung klicken und "
                 "Entf drücken hebt sie auf."
+            ),
+            "ocr_area": self.tr(
+                "Ein Bild anklicken oder einen Rahmen um das ziehen, was erkannt werden soll."
             ),
             "hand": self.tr("Die Hand verschiebt die Ansicht."),
         }.get(tool, self.tr("Mit gedrückter Maustaste aufziehen. Umschalt hält es regelmässig."))

@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 
 from PySide6.QtCore import QObject, Signal
 
-from pdfunleashed.domain.ocr import level, without_native
+from pdfunleashed.domain.ocr import bounds, level, without_native
 from pdfunleashed.infrastructure.worker.client import WorkerClient
 
 PAGE_TIMEOUT_MS = 180_000
@@ -24,6 +24,18 @@ class PageResult:
 
 def page_key(page: dict) -> tuple:
     return page["id"], page["rotation"], round(page["w"]), round(page["h"])
+
+
+def _joined(old: list[dict], new: list[dict], clip: list[float]) -> list[dict]:
+    """New words of a part of the page, in place of what was known there."""
+    x0, y0, x1, y1 = clip
+    kept = []
+    for word in old:
+        a, b, c, d = bounds(word["q"])
+        if not (x0 <= (a + c) / 2 <= x1 and y0 <= (b + d) / 2 <= y1):
+            kept.append(word)
+    first = max((w["l"] for w in kept), default=-1) + 1
+    return kept + [{**w, "l": w["l"] + first} for w in new]
 
 
 class Recognition(QObject):
@@ -70,9 +82,11 @@ class Recognition(QObject):
 
     # ------------------------------------------------------------ work
     def start(self, pages: list[dict]) -> None:
+        waiting = {page_key(p) for p in self.queue if "clip" not in p}
+        self._add([p for p in pages if page_key(p) not in waiting])
+
+    def _add(self, new: list[dict]) -> None:
         idle = not self.running
-        waiting = {page_key(p) for p in self.queue}
-        new = [p for p in pages if page_key(p) not in waiting]
         if idle:
             self.total, self.problem = 0, ""
         self.queue += new
@@ -80,6 +94,10 @@ class Recognition(QObject):
         if idle and new:
             self._next()
         self.changed.emit()
+
+    def start_area(self, page: dict, clip: list[float]) -> None:
+        """Recognise a part of a page, in addition to what is already known about it."""
+        self._add([{**page, "clip": clip}])
 
     def cancel(self) -> None:
         """Stop; what has been recognised so far stays."""
@@ -108,7 +126,7 @@ class Recognition(QObject):
         page = self.queue[0]
         self._worker.request(
             "ocr_image",
-            {"session": self._session, "id": page["id"]},
+            {"session": self._session, "id": page["id"], "clip": page.get("clip")},
             lambda info, data: self._recognise(page, info, data),
             lambda _code, message: self._done(page, PageResult(page_key(page), problem=message)),
             priority=7,
@@ -117,15 +135,52 @@ class Recognition(QObject):
         )
 
     def _recognise(self, page: dict, info: dict, data) -> None:
+        if pictures := info.get("pictures"):
+            self._parts(page, info["kind"], pictures, [])
+            return
         if "w" not in info:
             self._done(page, PageResult(page_key(page), kind=info["kind"]))
             return
 
+        def answered(words: list[dict], turn: int) -> None:
+            if clip := page.get("clip"):
+                old = self.result(page)
+                words = _joined(old.words if old else [], words, clip)
+                turn = 0
+            self._done(page, PageResult(page_key(page), words, info["kind"], turn))
+
+        self._read(page, info, data, answered)
+
+    def _parts(self, page: dict, kind: str, pictures: list, words: list[dict]) -> None:
+        """Recognise the pictures of a page one after the other."""
+        if not pictures:
+            self._done(page, PageResult(page_key(page), words, kind))
+            return
+        clip = pictures[0]
+        self._worker.request(
+            "ocr_image",
+            {"session": self._session, "id": page["id"], "clip": clip},
+            lambda info, data: self._read(
+                page, info, data,
+                lambda found, _turn: self._parts(
+                    page, kind, pictures[1:], _joined(words, found, clip)
+                ),
+            ),
+            lambda _code, message: self._done(page, PageResult(page_key(page), problem=message)),
+            priority=7,
+            group=self,
+            timeout_ms=60_000,
+        )  # fmt: skip
+
+    def _read(self, page: dict, info: dict, data, use: Callable[[list[dict], int], None]) -> None:
+        """Hand a picture to the recogniser; its words come back in points of the page."""
+
         def answered(found: dict, _payload) -> None:
             for word in found["words"]:
-                word["q"] = [[x * info["sx"], y * info["sy"]] for x, y in word["q"]]
-            words = without_native(found["words"], info["native"])
-            self._done(page, PageResult(page_key(page), words, info["kind"], found["turn"]))
+                word["q"] = [
+                    [info["x"] + x * info["sx"], info["y"] + y * info["sy"]] for x, y in word["q"]
+                ]
+            use(without_native(found["words"], info["native"]), found["turn"])
 
         def failed(code: str, message: str) -> None:
             if code == "ocr_missing":

@@ -242,7 +242,9 @@ class ReviewCanvas(QAbstractScrollArea):
         if result.problem:
             return result.problem
         return {
-            "text": self.tr("Diese Seite enthält schon richtigen Text."),
+            "text": self.tr(
+                "Hier steht schon richtiger Text. Bilder mit Text gibt es auf dieser Seite nicht."
+            ),
             "blank": self.tr("Diese Seite ist leer."),
         }.get(result.kind, self.tr("Auf dieser Seite wurde kein Text gefunden."))
 
