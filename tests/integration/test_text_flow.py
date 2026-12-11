@@ -543,8 +543,8 @@ def test_a_section_of_a_page_that_stands_upright_by_rotation():
 
 
 @pytest.mark.parametrize("name", ["form_xobject", "type3_font", "htmlbox", "ligatures"])
-def test_a_section_of_text_the_model_cannot_read(name):
-    source = Path(__file__).parents[1] / "fixtures" / "generated" / f"{name}.pdf"
+def test_a_section_of_text_the_model_cannot_read(name, fixtures):
+    source = fixtures / f"{name}.pdf"
     doc = pymupdf.open(source)
     area = text_section.paragraphs(doc, 0)[0]
     area = [area[0] - 2, area[1] - 2, area[2] + 2, area[3] + 2]
@@ -647,10 +647,10 @@ def test_widths_of_a_font_inside_its_parent_are_read():
     text_section.move(doc, 0, text_section.paragraphs(doc, 0)[0], 20, 300)
 
 
-def test_text_that_cannot_be_moved_becomes_a_box():
+def test_text_that_cannot_be_moved_becomes_a_box(fixtures):
     from pdfunleashed.infrastructure.pdf.page_edit import apply
 
-    source = Path(__file__).parents[1] / "fixtures" / "generated" / "form_xobject.pdf"
+    source = fixtures / "form_xobject.pdf"
     doc = pymupdf.open(source)
     area = text_section.paragraphs(doc, 0)[0]
     with pytest.raises(PdfError) as error:

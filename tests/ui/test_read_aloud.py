@@ -113,7 +113,11 @@ def test_the_real_voice_silently(qtbot):
     speaker.set_volume(0)
     speaker.set_voice(known[0])
     speaker.set_rate(10)
-    speaker.speak("eins zwei drei")
+    try:
+        speaker.speak("eins zwei drei")
+    except windows.SpeechError:
+        speaker.close()
+        pytest.skip("no sound device")
     places = set()
 
     def done():
