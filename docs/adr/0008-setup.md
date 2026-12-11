@@ -16,7 +16,7 @@ Status: **accepted** (requested by the owner) · 2026-12-11 · extends ADR-0003
   keep up to date, for something 250 lines do.
 
 ## Consequences
-- Both executables are unsigned: SmartScreen may warn after a download. Signing costs money.
+- Both executables are unsigned: SmartScreen may warn after a download. (Free signing for open source is being applied for, see `CODE_SIGNING.md`.)
 - Shortcuts and file associations start `pythonw.exe` directly, so they work even if a virus
   scanner removes our executables.
 - Windows lets the folder of a running program be renamed if it was started with another working

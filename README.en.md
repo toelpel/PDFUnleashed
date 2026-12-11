@@ -36,7 +36,12 @@ If you prefer not to install it, unzip
 
 No account, no cloud, no ads, no telemetry. Your documents never leave your computer. The only
 connection is to GitHub, once a day, to ask for a new version; you can switch that off in the
-**Datei** menu.
+**Datei** menu. See the [privacy policy](PRIVACY.md).
+
+## Code signing policy
+
+Signing by SignPath Foundation is being applied for; files are not signed yet. See the
+[code signing policy](CODE_SIGNING.md).
 
 ## Contributing and licence
 

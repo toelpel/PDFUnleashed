@@ -1,0 +1,34 @@
+# Datenschutz / Privacy policy
+
+**Deutsch** · [English](#english)
+
+PDF Unleashed sammelt keine Daten. Es gibt kein Konto, keine Statistik und keine Werbung. Dokumente,
+Dateinamen und Texte verlassen Ihren Computer nicht; auch die Texterkennung läuft lokal.
+
+**Die einzige Ausnahme: Updates.** Das Programm fragt einmal am Tag bei GitHub nach einer neuen Version und
+lädt sie, wenn es installiert ist, herunter. GitHub sieht dabei wie bei jedem Webseitenbesuch Ihre
+IP-Adresse und den Programmnamen «PDFUnleashed», aber keine Angaben zu Ihnen oder Ihren Dokumenten. Abschalten:
+**Datei › Updates automatisch installieren** (ohne Installation: **Automatisch nach Updates suchen**). Es gilt die
+[Datenschutzerklärung von GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
+
+Links, die Sie anklicken, öffnen sich in Ihrem Browser.
+
+**Auf Ihrem Computer** liegen unter `%LOCALAPPDATA%\PDFUnleashed` Ihre Einstellungen, die Liste der zuletzt
+verwendeten Dateien, eine gespeicherte Unterschrift und Arbeitskopien offener Dokumente. Beim
+Deinstallieren wird der Ordner gelöscht, ausser es liegen darin noch nicht gespeicherte Änderungen.
+
+## English
+
+PDF Unleashed collects no data. There is no account, no telemetry and no advertising. Documents, file
+names and texts do not leave your computer; text recognition runs locally too.
+
+**The only exception: updates.** Once a day the program asks GitHub for a newer version and, if it is
+installed, downloads it. As with any website, GitHub sees your IP address, and the program name
+"PDFUnleashed", but nothing about you or your documents. To switch it off: **Datei › Updates automatisch
+installieren** (portable: **Automatisch nach Updates suchen**). The
+[GitHub privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) applies.
+
+Links you click open in your browser.
+
+**On your computer**, `%LOCALAPPDATA%\PDFUnleashed` holds your settings, the list of recent files, a saved signature
+and working copies of open documents. Uninstalling deletes the folder unless it still holds unsaved changes.

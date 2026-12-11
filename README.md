@@ -21,8 +21,7 @@ Abo, ohne Konto, ohne Werbung und ohne dass Ihre Dokumente irgendwohin hochgelad
 1. **[PDF-Unleashed-Setup.exe herunterladen](https://github.com/toelpel/PDFUnleashed/releases/latest/download/PDF-Unleashed-Setup.exe)** (rund 150 MB, für Windows 11)
 2. Öffnen und auf **Installieren** klicken. Administratorrechte braucht es nicht.
 
-> **Windows warnt vor dem Programm?** Das Programm ist nicht signiert, weil ein Zertifikat jedes Jahr Geld
-> kostet. Klicken Sie auf **Weitere Informationen** und dann auf **Trotzdem ausführen**.
+> **Windows warnt vor dem Programm?** Das Programm ist noch nicht signiert. Klicken Sie auf **Weitere Informationen** und dann auf **Trotzdem ausführen**.
 
 Neue Versionen kommen danach von selbst: Sie werden im Hintergrund geladen und installiert, wenn Sie
 das Programm schliessen.
@@ -87,7 +86,7 @@ Wie alles geht, steht im **[Handbuch](docs/handbuch.md)**.
 - Es gibt kein Konto, keine Cloud, keine Werbung und keine Statistik.
 - Dokumente, Dateinamen und Texte verlassen Ihren Computer nie.
 - Die einzige Verbindung ins Internet: einmal am Tag die Frage an GitHub, ob es eine neue Version gibt.
-  Das lässt sich unter **Datei** abschalten.
+  Das lässt sich unter **Datei** abschalten. Alles Weitere steht in der [Datenschutzerklärung](PRIVACY.md).
 - Ihre Originaldatei wird erst ersetzt, wenn die neue Fassung geprüft ist.
 
 ## Häufige Fragen
@@ -107,6 +106,11 @@ Programm prüft das Ergebnis. Kontrollieren Sie heikle Dokumente vor dem Weiterg
 
 **Etwas geht nicht, oder Sie haben eine Idee?** [Schreiben Sie es hier](https://github.com/toelpel/PDFUnleashed/issues/new/choose), gerne auf Deutsch. Bitte laden Sie dabei keine privaten
 PDFs hoch.
+
+## Code signing policy
+
+Die Signierung wird bei der SignPath Foundation beantragt, die Dateien sind noch nicht signiert. Wer wofür
+verantwortlich ist, steht in der [Code signing policy](CODE_SIGNING.md).
 
 ## Mitmachen
 

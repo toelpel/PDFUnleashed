@@ -15,7 +15,7 @@ using System.Windows.Forms;
 [assembly: AssemblyCopyright("AGPL-3.0")]
 [assembly: AssemblyVersion("@VERSION@")]
 [assembly: AssemblyFileVersion("@VERSION@")]
-[assembly: AssemblyInformationalVersion("@VERSION@ (@STAMP@)")]
+[assembly: AssemblyInformationalVersion("@VERSION@")]
 
 static class Work
 {
