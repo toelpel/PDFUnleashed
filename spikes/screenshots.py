@@ -81,6 +81,12 @@ def smart_edit(win, view, wait, shot, out: Path) -> None:
     editor.replace_first("Meilensteine", "Meilensteine, der Kosten und Risiken")
     wait(lambda: editor.state == "ok", 10)
     shot("paragraph-light")
+    editor.free.click()
+    wait(lambda: view.layer.editor is not editor, 10)
+    editor = view.layer.editor
+    editor.set_text("Ganz neu geschrieben, ohne Rücksicht auf die alten Zeilen. " * 3)
+    wait(lambda: editor.state == "ok", 10)
+    shot("section-light")
     view.layer.close_editor(apply=False, force=True)
     win.actions_["replace"].trigger()
     view.search.field.setText("Meilensteine")

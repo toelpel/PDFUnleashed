@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import textwrap
 from dataclasses import dataclass
 
 from PySide6.QtCore import QCoreApplication, QObject, Qt
 from PySide6.QtGui import QAction, QActionGroup, QKeySequence
 
 from .icons import icon
+from .tips import TIPS
 
 
 @dataclass(frozen=True, slots=True)
@@ -147,6 +149,7 @@ class ActionRegistry(QObject):
     def __init__(self, parent: QObject):
         super().__init__(parent)
         self._actions: dict[str, QAction] = {}
+        self._tips: dict[str, str] = {}
         groups: dict[str, QActionGroup] = {}
         for name, spec in SPECS.items():
             action = QAction(QCoreApplication.translate("Actions", spec.text), parent)
@@ -159,9 +162,13 @@ class ActionRegistry(QObject):
             keys = [QKeySequence(k) for k in spec.shortcuts]
             action.setShortcuts(keys)
             action.setShortcutContext(Qt.ShortcutContext.WindowShortcut)
+            title = action.text().removesuffix(" …")
             if keys:
-                shown = keys[0].toString(QKeySequence.SequenceFormat.NativeText)
-                action.setToolTip(f"{action.text().removesuffix(' …')} ({shown})")
+                title += f" ({keys[0].toString(QKeySequence.SequenceFormat.NativeText)})"
+            tip = QCoreApplication.translate("Actions", TIPS.get(name, ""))
+            self._tips[name] = "\n".join([title, *textwrap.wrap(tip, 56)])
+            action.setToolTip(self._tips[name])
+            action.setWhatsThis(tip)
             if spec.group:
                 action.setCheckable(True)
                 if spec.group not in groups:
@@ -178,7 +185,7 @@ class ActionRegistry(QObject):
     def set_hint(self, name: str, what: str | None) -> None:
         """Say in the tooltip what an action would affect, e.g. which step is undone."""
         action = self._actions[name]
-        base = action.toolTip().split("\n")[0]
+        base = self._tips[name]
         action.setToolTip(f"{base}\n{what}" if what else base)
 
     def set_document_open(self, is_open: bool) -> None:

@@ -22,7 +22,7 @@ from . import fonts, system_fonts
 from .content_stream import ContentStreamError
 from .errors import PdfError
 from .font_codec import FontUnsupported, lacking
-from .objects import BASELINE, PageContent
+from .objects import BASELINE, LINE_HEIGHT, PageContent
 from .resources import PageState, set_resource
 from .text_edit import (
     _BLOCKED_BIDI,
@@ -1070,6 +1070,8 @@ def open_section(doc: pymupdf.Document, pno: int, rect: list[float]) -> Section:
     font = fonts.font(fonts.font_code(family, bold, italic))
     wide = max(font.text_length(ln.text, size) + 1 for ln in lines)
     width = max(right - left, min(wide, 1.08 * (right - left)))
+    steps = [b.v - a.v for a, b in pairwise(lines) if b.v - a.v < 2 * size]
+    leading = round(median(steps) / size, 3) if steps else LINE_HEIGHT
     corner = pymupdf.Point(layout.to_page(left, lines[0].v)) * page.rotation_matrix
     top = corner.y - BASELINE * size
     return Section(
@@ -1077,7 +1079,7 @@ def open_section(doc: pymupdf.Document, pno: int, rect: list[float]) -> Section:
         {
             "type": "text", "family": family, "bold": bold, "italic": italic, "size": size,
             "color": colours.most_common(1)[0][0] if colours else "#000000", "align": align,
-            "box": [corner.x, top, corner.x + width, top + size],
+            "leading": leading, "box": [corner.x, top, corner.x + width, top + size],
         },
         _extent(layout, lines),
     )  # fmt: skip

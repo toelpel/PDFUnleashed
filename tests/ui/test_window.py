@@ -270,3 +270,18 @@ def test_toolbar_labels_are_never_elided(win, qapp):
                                               (612, 792, "Letter"), (100, 100, "35 × 35 mm")])  # fmt: skip
 def test_paper_names(w, h, text):
     assert text in describe_size(w, h)
+
+
+def test_every_command_on_the_ribbon_says_what_it_does(win):
+    from pdfunleashed.ui.ribbon import TABS
+    from pdfunleashed.ui.tips import TIPS
+
+    used = {c for _, groups in TABS.values() for group in groups for c in group}
+    for name in (*used, "save", "undo", "redo"):
+        action = win.actions_[name]
+        title, *rest = action.toolTip().split("\n")
+        assert title.startswith(action.text().removesuffix(" …")), name
+        assert " ".join(rest) == TIPS[name] and "ß" not in TIPS[name], name
+    win.actions_.set_hint("undo", "Seiten drehen")
+    assert win.actions_["undo"].toolTip().count("\n") == 2
+    assert set(TIPS) <= set(win.actions_.names())

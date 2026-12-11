@@ -135,7 +135,7 @@ def _replace_in_object(doc, pno, content, obj, hit, replacement) -> None:
     code = fonts.font_code(obj["family"], obj["bold"], obj["italic"])
     x0, y0, x1, _ = obj["box"]
     px, py = content.to_page(obj).inverted().apply(hit["x"], hit["y"])
-    row = int((py - y0) / (obj["size"] * LINE_HEIGHT))
+    row = int((py - y0) / (obj["size"] * obj.get("leading", LINE_HEIGHT)))
     font = fonts.font(code)
     best, spot, at = None, 1e9, 0
     for n, line in enumerate(wrap_text(obj["text"], code, obj["size"], x1 - x0)):

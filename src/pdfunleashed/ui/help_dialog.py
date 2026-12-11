@@ -33,6 +33,8 @@ MOUSE = (
     ("Seitwärts blättern", "Shift + Mausrad"),
     ("Zurück und vor", "Daumentasten der Maus"),
     ("Verweis ansehen, ohne hinzugehen", "Zeiger auf dem Link ruhen lassen"),
+    ("Ganzen Absatz bearbeiten", "Im Werkzeug «Bearbeiten» auf den Text klicken"),
+    ("Mehrere Absätze neu schreiben", "Im Werkzeug «Bearbeiten» einen Rahmen darum ziehen"),
     ("Datei umbenennen", "Doppelklick auf den Tab"),
 )
 

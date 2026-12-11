@@ -297,7 +297,9 @@ class StyleBar(QWidget):
             count = len(self._layer.selected())
             return self.tr("{0} Objekte").format(count) if count > 1 else ""
         return {
-            "edit": self.tr("Auf Text, Bilder oder Objekte klicken, um sie zu bearbeiten."),
+            "edit": self.tr(
+                "Auf Text oder Bilder klicken. Ein Rahmen um mehrere Absätze schreibt sie neu."
+            ),
             "add_text": self.tr("Klicken und lostippen, oder einen Rahmen aufziehen."),
             "add_image": self.tr("Klicken oder einen Rahmen aufziehen, dann ein Bild wählen."),
             "sign": self.tr("Klicken, wo die Unterschrift stehen soll."),

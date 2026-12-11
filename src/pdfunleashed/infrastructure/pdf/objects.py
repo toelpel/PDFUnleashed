@@ -261,15 +261,16 @@ def _text(doc, page, obj) -> list[bytes]:
         width = max((f.text_length(t, size) for t in obj["text"].split("\n")), default=0)
         x1 = x0 + max(width + 1, size)
     lines = wrap_text(obj["text"], code, size, x1 - x0)
+    pitch = min(max(obj.get("leading", LINE_HEIGHT), 1.0), 3.0)  # of the font size
     # The box always encloses its text; it never shrinks the text.
-    obj["box"] = [x0, y0, x1, y0 + len(lines) * size * LINE_HEIGHT]
+    obj["box"] = [x0, y0, x1, y0 + (len(lines) * pitch) * size]
     out = [b"BT", _n(*_rgb(obj["color"])) + b" rg", f"/{name} ".encode() + _n(size) + b" Tf"]
     for i, line in enumerate(lines):
         if not line:
             continue
         free = x1 - x0 - f.text_length(line, size)
         x = x0 + free * {"left": 0, "center": 0.5, "right": 1}[obj["align"]]
-        y = y0 + (i * LINE_HEIGHT + BASELINE) * size
+        y = y0 + (i * pitch + BASELINE) * size
         out.append(_n(1, 0, 0, -1, x, y) + b" Tm")
         out.append(b"<" + fonts.encode(code, line).hex().encode() + b"> Tj")
     return [*out, b"ET"]

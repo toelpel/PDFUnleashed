@@ -407,7 +407,8 @@ class ParagraphEditor(_LiveEditor):
         row = QHBoxLayout()
         row.setSpacing(theme.SPACE_XS)
         row.addWidget(self.status, 1)
-        self.line = IconButton(icon_=icon("minus"), label=self.tr("Nur diese Zeile bearbeiten"))
+        self.line = QPushButton(self.tr("Nur Zeile"))
+        self.line.setToolTip(self.tr("Nur diese Zeile bearbeiten, der Rest bleibt, wie er ist."))
         self.line.clicked.connect(lambda: self.layer.edit_line(self.page, self.run))
         self.line.setVisible(run is not None)
         self.free = QPushButton(self.tr("Frei umschreiben"))
@@ -564,7 +565,7 @@ class SectionEditor(ParagraphEditor):
     action = "section"
 
     def __init__(self, layer: EditLayer, page: int, found: dict):
-        style = {**found["style"], "name": ""}
+        style = {**found["style"], "name": _SCREEN_FONT[found["style"]["family"]]}
         super().__init__(layer, page, {**found, "runs": [[0, found["text"]]], "styles": [style]})
         self.free.hide()
         self.field.setAccessibleName(self.tr("Abschnitt umschreiben"))
