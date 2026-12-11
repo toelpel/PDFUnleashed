@@ -7,7 +7,7 @@ requires-python = ">=3.14,<3.15"
 license = "AGPL-3.0-only"
 dependencies = [
     "pyside6-essentials==6.12.1", # Qt Widgets/Svg; Addons omitted (size, GPL-only modules)
-    "pymupdf==1.28.2", # PDF engine; 2.x pulls a layout/AI stack, see ADR-0001
+    "pymupdf==2.2", # PDF engine; 2.x pulls a layout/AI stack, see ADR-0001
 ]
 
 [project.optional-dependencies]
@@ -29,7 +29,7 @@ dev = [
     "ruff==0.17.7",
     "pypdfium2==5.15.2",     # test only: independent renderer/extractor
     "pymupdf-fonts==1.0.5",  # test only: OFL fonts for generated fixtures
-    "pip-licenses==5.5.5",   # licence inventory
+    "pip-licenses==6.0.1",   # licence inventory
 ]
 
 [build-system]
