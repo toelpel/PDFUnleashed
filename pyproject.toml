@@ -29,7 +29,7 @@ dev = [
     "ruff==0.17.7",
     "pypdfium2==5.15.2",     # test only: independent renderer/extractor
     "pymupdf-fonts==1.0.5",  # test only: OFL fonts for generated fixtures
-    "pip-licenses==5.5.5",   # licence inventory
+    "pip-licenses==6.0.1",   # licence inventory
 ]
 
 [build-system]
