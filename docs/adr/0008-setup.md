@@ -19,3 +19,8 @@ Status: **accepted** (requested by the owner) · 2026-12-11 · extends ADR-0003
 - Both executables are unsigned: SmartScreen may warn after a download. Signing costs money.
 - Shortcuts and file associations start `pythonw.exe` directly, so they work even if a virus
   scanner removes our executables.
+- Windows lets the folder of a running program be renamed if it was started with another working
+  directory. An update therefore looks for processes of the installed copy first (also in a folder
+  an earlier update moved away) and refuses, or with `--close` closes their windows as the user
+  would. A start that finds a *different* copy running asks instead of handing its files over.
+- Each build carries its time (`build.txt`), shown by the setup, "Über PDF Unleashed" and Windows.

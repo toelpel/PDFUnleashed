@@ -1,13 +1,16 @@
 """Per-user setup, in a temporary profile and registry key."""
 
 import contextlib
+import os
+import shutil
 import subprocess
 import uuid
 import winreg
+from pathlib import Path
 
 import pytest
 
-from pdfunleashed.infrastructure import setup
+from pdfunleashed.infrastructure import processes, setup
 from pdfunleashed.infrastructure.storage.sessions import SessionStore
 
 
@@ -96,6 +99,37 @@ def test_a_running_installation_is_left_alone(places, portable):
         setup.install(portable, places)
     assert busy.read_bytes() == b"laeuft"
     assert [p.name for p in places.target.parent.iterdir()] == ["PDF Unleashed"]
+
+
+def _start_copy(folder):
+    """A harmless program running from ``folder``; not from its working directory."""
+    exe = folder / "runtime" / "pythonw.exe"
+    shutil.copy(Path(os.environ["SYSTEMROOT"]) / "System32" / "PING.EXE", exe)
+    return subprocess.Popen(
+        [exe, "-n", "60", "127.0.0.1"], cwd="C:/", stdout=subprocess.DEVNULL,
+        creationflags=subprocess.CREATE_NO_WINDOW,
+    )  # fmt: skip
+
+
+def test_a_running_copy_is_not_renamed_away(places, portable):
+    """Windows would allow it, and the old program would go on answering for the new one."""
+    setup.install(portable, places)
+    running = _start_copy(places.target)
+    try:
+        assert running.pid in setup.others(places)
+        with pytest.raises(PermissionError):
+            setup.install(portable, places)
+        moved = places.target.with_name("PDF Unleashed.old-abc123")  # as earlier setups did
+        places.target.rename(moved)
+        assert running.pid in setup.others(places)
+        with pytest.raises(PermissionError):
+            setup.install(portable, places)
+        assert processes.close(setup.others(places))  # it has no window to ask
+        assert running.wait(5) is not None
+        setup.install(portable, places)
+        assert [p.name for p in places.target.parent.iterdir()] == ["PDF Unleashed"]
+    finally:
+        running.kill()
 
 
 def test_running_from_source_is_not_portable():

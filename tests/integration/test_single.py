@@ -1,12 +1,14 @@
 """A second start hands its files to the program that is running."""
 
+import os
 import subprocess
 import sys
 import threading
+import time
 
 import pytest
 
-from pdfunleashed.infrastructure import single
+from pdfunleashed.infrastructure import processes, single
 
 
 @pytest.fixture
@@ -63,9 +65,6 @@ def test_a_program_that_hangs_is_not_waited_for(where, monkeypatch):
 
 
 def test_the_second_start_ends_at_once(tmp_path, fixtures):
-    import os
-    import time
-
     env = {**os.environ, "LOCALAPPDATA": str(tmp_path), "QT_QPA_PLATFORM": "offscreen"}
     start = [sys.executable, "-m", "pdfunleashed.app"]
     first = subprocess.Popen(start, env=env)
@@ -83,3 +82,38 @@ def test_the_second_start_ends_at_once(tmp_path, fixtures):
     finally:
         first.terminate()
         first.wait(10)
+
+
+def test_another_copy_does_not_get_the_files(where, tmp_path, monkeypatch):
+    got = []
+    bell = single.Doorbell(where, got.append)
+    monkeypatch.setattr(processes, "same_program", lambda _pid: False)
+    with pytest.raises(single.OtherCopy):
+        single.hand_over(where, [tmp_path / "a.pdf"])
+    assert not got
+    assert single.hand_over(where, [tmp_path / "a.pdf"], any_copy=True) and got
+    bell.close()
+
+
+def test_a_running_window_is_closed_like_by_the_user(tmp_path):
+    env = {**os.environ, "LOCALAPPDATA": str(tmp_path), "QT_QPA_PLATFORM": "windows"}
+    app = subprocess.Popen([sys.executable, "-m", "pdfunleashed.app"], env=env)
+    try:
+        where = single.address(tmp_path / "PDFUnleashed")
+        until = time.monotonic() + 20
+        while not single.hand_over(where, []) and time.monotonic() < until:
+            time.sleep(0.2)
+        while not (pid := _door_owner(where)) or not processes._windows([pid]):
+            assert time.monotonic() < until
+            time.sleep(0.2)
+        assert processes.close([pid], 20)
+        assert app.wait(10) == 0  # ended by itself
+    finally:
+        app.kill()
+
+
+def _door_owner(where):
+    from multiprocessing.connection import Client
+
+    with Client(where, "AF_PIPE") as pipe:
+        return int(pipe.recv_bytes())

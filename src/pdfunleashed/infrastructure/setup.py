@@ -18,6 +18,8 @@ from ctypes import wintypes
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import processes
+
 APP_ID = "PDFUnleashed.App"
 PROG_ID = "PDFUnleashed.Document"
 NAME = "PDF Unleashed"
@@ -90,6 +92,20 @@ def runs_installed(places: Places | None = None) -> bool:
     return root is not None and root == (places or Places()).target.resolve()
 
 
+def build() -> str:
+    """Which version this is: the time it was built. Empty when running from source."""
+    root = portable_root()
+    try:
+        return (root / "build.txt").read_text("utf-8").strip() if root else ""
+    except OSError:
+        return ""
+
+
+def others(places: Places | None = None) -> list[int]:
+    """Processes running from the installed folder, other than this one."""
+    return processes.running_in((places or Places()).target)
+
+
 # ------------------------------------------------------------------ install
 def install(root: Path, places: Places | None = None, *, desktop: bool = False) -> Path:
     """Copy the program into the profile and register it. Returns its folder.
@@ -99,7 +115,13 @@ def install(root: Path, places: Places | None = None, *, desktop: bool = False) 
     places = places or Places()
     target = places.target
     if root.resolve() != target.resolve():
+        # Windows lets the folder of a running program be renamed. The old one would go on
+        # running and answer every start of the new one.
+        if others(places):
+            raise PermissionError(f"{NAME} is running")
         target.parent.mkdir(parents=True, exist_ok=True)
+        for left in target.parent.glob(f"{target.name}.*-??????"):  # of earlier updates
+            shutil.rmtree(left, ignore_errors=True)
         fresh = target.with_name(f"{target.name}.new-{uuid.uuid4().hex[:6]}")
         old = target.with_name(f"{target.name}.old-{uuid.uuid4().hex[:6]}")
         try:
@@ -149,6 +171,8 @@ def _register(places: Places, *, desktop: bool = False) -> None:
         ("InstallLocation", str(places.target)), ("UninstallString", f"{command} --uninstall"),
     ):  # fmt: skip
         _set(places.uninstall, name, value)
+    if version := build():
+        _set(places.uninstall, "DisplayVersion", version)
     for name in ("NoModify", "NoRepair"):
         _set(places.uninstall, name, 1)
     _notify_shell()

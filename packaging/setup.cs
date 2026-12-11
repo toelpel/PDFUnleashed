@@ -14,10 +14,14 @@ using System.Windows.Forms;
 [assembly: AssemblyProduct("PDF Unleashed")]
 [assembly: AssemblyCopyright("AGPL-3.0")]
 [assembly: AssemblyVersion("@VERSION@")]
+[assembly: AssemblyFileVersion("@BUILD@")]
+[assembly: AssemblyInformationalVersion("@STAMP@")]
 
 static class Work
 {
     const int Running = 3; // what the program answers when its files are in use
+
+    public const string StillOpen = "PDF Unleashed ist noch offen.";
 
     static string Quote(string text) { return "\"" + text + "\""; }
 
@@ -37,7 +41,7 @@ static class Work
             {
                 process.WaitForExit();
                 if (process.ExitCode == Running)
-                    return "PDF Unleashed läuft noch. Bitte schliessen Sie es und versuchen Sie es nochmals.";
+                    return StillOpen;
                 if (process.ExitCode != 0)
                     return "Die Installation war nicht möglich (Code " + process.ExitCode + ").";
             }
@@ -103,7 +107,7 @@ class SetupWindow : Form
     readonly Button go = new Button(), close = new Button();
     readonly string extra;
     readonly float scale;
-    bool busy, done;
+    bool busy, done, closeFirst;
 
     int S(int pixels) { return (int)Math.Round(pixels * scale); }
 
@@ -134,8 +138,8 @@ class SetupWindow : Form
         title.Text = "PDF Unleashed";
         Place(text, 102, 62, 380, 72);
         text.ForeColor = Color.FromArgb(82, 96, 122);
-        text.Text = "PDFs lesen, bearbeiten und ordnen. Alles bleibt auf diesem Computer.\n"
-            + "Administratorrechte sind nicht nötig.";
+        text.Text = "PDFs lesen, bearbeiten und ordnen. Alles bleibt lokal.\n"
+            + "Administratorrechte sind nicht nötig.\nVersion vom @STAMP@";
         Check(desktop, 136, "Verknüpfung auf dem &Desktop");
         Check(standard, 136, "Als &Standard-App für PDF wählen");
         Check(run, 166, "PDF Unleashed s&tarten");
@@ -179,8 +183,10 @@ class SetupWindow : Form
         bar.Style = ProgressBarStyle.Continuous;
         bar.Value = 0;
         title.Text = "Wird installiert …";
-        text.Text = "Einen Moment bitte.";
-        string options = (desktop.Checked ? "--desktop" : "") + extra;
+        text.Text = closeFirst
+            ? "Einen Moment bitte. Fragt PDF Unleashed nach nicht gespeicherten Änderungen, antworten Sie bitte dort."
+            : "Einen Moment bitte.";
+        string options = (desktop.Checked ? "--desktop" : "") + (closeFirst ? " --close" : "") + extra;
         new Thread(delegate()
         {
             string problem = Work.Install(options, delegate(int percent)
@@ -203,14 +209,18 @@ class SetupWindow : Form
         if (problem != null)
         {
             title.Text = "Nicht installiert";
-            text.Text = problem;
+            closeFirst = problem == Work.StillOpen;
+            text.Text = !closeFirst ? problem : problem + " Zum Ersetzen muss es geschlossen werden. "
+                + "Bei nicht gespeicherten Änderungen fragt es zuerst nach.";
             desktop.Visible = true;
-            go.Text = "&Nochmals";
+            go.Text = closeFirst ? "&Schliessen und installieren" : "&Nochmals";
+            go.Left = S(closeFirst ? 152 : 242);
+            go.Width = S(closeFirst ? 210 : 120);
             return;
         }
         done = true;
         title.Text = "Fertig installiert";
-        text.Text = "Sie finden PDF Unleashed im Startmenü.\n"
+        text.Text = "Version vom @STAMP@ – im Startmenü.\n"
             + "Für den Standard öffnen sich die Windows-Einstellungen: dort bei «.pdf» PDF Unleashed wählen.";
         standard.Visible = run.Visible = true;
         go.Text = "&Fertig";

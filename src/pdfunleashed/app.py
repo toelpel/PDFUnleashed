@@ -7,12 +7,13 @@ import ctypes
 import multiprocessing
 import os
 import sys
+import threading
 from pathlib import Path
 
 from PySide6.QtCore import QLibraryInfo, QLocale, QObject, QTimer, QTranslator, Signal
 from PySide6.QtWidgets import QApplication
 
-from pdfunleashed.infrastructure import setup, single
+from pdfunleashed.infrastructure import processes, setup, single
 from pdfunleashed.infrastructure.storage.sessions import SessionStore
 from pdfunleashed.infrastructure.storage.settings import Settings
 from pdfunleashed.infrastructure.worker.client import WorkerClient
@@ -71,6 +72,8 @@ def install(argv: list[str]) -> int:
         places = setup.Places(
             base / setup.NAME, base / "Menu", base / "Desktop", r"Software\PDFUnleashedSandbox"
         )
+    if "--close" in argv and not processes.close(setup.others(places)):
+        return 3
     try:
         setup.install(root, places, desktop="--desktop" in argv)
     except PermissionError:
@@ -97,8 +100,15 @@ def main() -> int:
     files = [Path(a) for a in sys.argv[1:] if a.lower().endswith(".pdf")]
     door, bell = single.address(data_folder()), _Bell()
     doorbell = None
-    if single.hand_over(door, files):
-        return 0
+    try:
+        if single.hand_over(door, files):
+            return 0
+    except single.OtherCopy as other:
+        from pdfunleashed.ui.setup_dialogs import replace_running
+
+        if not replace_running(other.pid):
+            single.hand_over(door, files, any_copy=True)
+            return 0
     with contextlib.suppress(OSError):  # without it every start simply has its own window
         doorbell = single.Doorbell(door, bell.rung.emit)
     app, window = create(sys.argv, data_folder())
@@ -113,6 +123,10 @@ def main() -> int:
     finally:
         if doorbell:
             doorbell.close()
+        # Whatever still hangs: a closed program must not stay behind and answer later starts.
+        hung = threading.Timer(10, os._exit, (0,))
+        hung.daemon = True
+        hung.start()
 
 
 if __name__ == "__main__":

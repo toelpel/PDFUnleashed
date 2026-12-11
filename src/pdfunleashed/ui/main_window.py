@@ -57,7 +57,7 @@ from .rebuild_dialog import RebuildDialog
 from .rename_dialog import RenameDialog
 from .replace_dialog import ReplaceDialog
 from .ribbon import Ribbon
-from .setup_dialogs import Installer, confirm_install
+from .setup_dialogs import Installer, about, confirm_install
 from .shrink_dialog import ShrinkDialog
 from .side_panel import ATTACHMENTS
 from .speech_bar import SpeechBar
@@ -210,7 +210,9 @@ class MainWindow(QMainWindow):
             file.aboutToShow.connect(
                 lambda: self._default_action.setVisible(not setup.is_default())
             )
-        fill(file, None, "shortcuts", None, "close_tab", "quit")
+        fill(file, None, "shortcuts")
+        file.addAction(self.tr("Über PDF Unleashed")).triggered.connect(lambda: about(self))
+        fill(file, None, "close_tab", "quit")
 
         self._pages_menu = QMenu(self)
         fill(self._pages_menu, "organize", None,
@@ -413,6 +415,8 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------ open
     def receive(self, files: list[Path]) -> None:
         """The program was started once more: show this window, with the files as new tabs."""
+        if self._quitting:
+            return
         if QApplication.activeModalWidget():  # a question is being answered: after that
             QApplication.alert(self)
             QTimer.singleShot(400, lambda: self.receive(files))
@@ -628,6 +632,8 @@ class MainWindow(QMainWindow):
             self._ocr.shutdown()
         self.store.close()
         super().closeEvent(event)
+        if event.isAccepted():
+            QApplication.quit()  # even if some other small window is still open
 
     def _settled(self, view: DocumentView) -> None:
         self._left.append(str(view.path))

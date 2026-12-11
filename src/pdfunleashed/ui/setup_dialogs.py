@@ -10,7 +10,7 @@ from pathlib import Path
 from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtWidgets import QApplication, QMessageBox, QProgressDialog, QWidget
 
-from pdfunleashed.infrastructure import setup
+from pdfunleashed.infrastructure import processes, setup
 from pdfunleashed.infrastructure.storage.sessions import SessionStore
 
 from .dialogs import _choose, tr
@@ -56,6 +56,43 @@ def confirm_install(parent: QWidget) -> bool:
     )  # fmt: skip
 
 
+def about(parent: QWidget) -> None:
+    root = setup.portable_root()
+    box = QMessageBox(QMessageBox.Icon.Information, tr("Über PDF Unleashed"), setup.NAME,
+                      parent=parent)  # fmt: skip
+    box.setTextFormat(Qt.TextFormat.PlainText)
+    version = setup.build() or tr("Entwicklung")
+    box.setInformativeText(
+        tr("Version vom {0}\n\nOrdner: {1}\n\nFreie Software unter der Lizenz AGPL-3.0.")
+        .format(version, root or Path(__file__).resolve().parents[2])
+    )  # fmt: skip
+    box.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+    box.exec()
+
+
+def _closing(pids: list[int]) -> bool:
+    """Close other copies while the user answers what they ask about unsaved work."""
+    return processes.close(pids, idle=QApplication.processEvents)
+
+
+def replace_running(pid: int) -> bool:
+    """Another copy runs. True once it is closed, False to go on with that one."""
+    _app = QApplication.instance() or QApplication(sys.argv)
+    where = processes.image(pid)
+    folder = where.parent.parent if where else ""
+    while processes.image(pid):
+        if _choose(
+            None, setup.NAME, tr("Eine andere Version von PDF Unleashed ist noch offen."),
+            tr("Sie läuft aus diesem Ordner:\n{0}\n\nSoll sie geschlossen werden? Bei nicht "
+               "gespeicherten Änderungen fragt sie nach.").format(folder),
+            tr("Schliessen und neue öffnen"), tr("Bei der anderen bleiben"),
+        ):  # fmt: skip
+            return False
+        if _closing([pid]):
+            break
+    return True
+
+
 def uninstall() -> int:
     """Entry point of the uninstall command in the Windows settings."""
     from pdfunleashed.app import data_folder
@@ -69,8 +106,10 @@ def uninstall() -> int:
     if answer:
         return 1
     data = data_folder()
+    if others := setup.others():
+        _closing(others)
     store = SessionStore(data / "sessions")
-    if store.others_running():
+    if setup.others() or store.others_running():
         store.close()
         QMessageBox.warning(None, setup.NAME, tr("PDF Unleashed läuft noch. Bitte schliessen Sie "
                             "es zuerst."))  # fmt: skip

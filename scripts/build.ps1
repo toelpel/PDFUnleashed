@@ -55,8 +55,12 @@ uv run --locked python scripts\make_icon.py "$root\PDF Unleashed.ico"; Assert-Ex
 
 # --- starter, documents
 $version = (Select-String -Path pyproject.toml -Pattern '^version = "([\d.]+)').Matches[0].Groups[1].Value
+$now = Get-Date
+$stamp = $now.ToString('dd.MM.yyyy, HH:mm', [cultureinfo]::InvariantCulture)  # shown to the user
+$build = $now.ToString('yyyy.M.d.Hmm', [cultureinfo]::InvariantCulture)
+Set-Content -LiteralPath "$root\build.txt" -Value $stamp -Encoding ascii
 $source = 'build\portable\launcher.cs'
-(Get-Content -Raw -Encoding UTF8 packaging\launcher.cs).Replace('@VERSION@', $version) | Set-Content -LiteralPath $source -Encoding UTF8
+(Get-Content -Raw -Encoding UTF8 packaging\launcher.cs).Replace('@VERSION@', $version).Replace('@BUILD@', $build).Replace('@STAMP@', $stamp) | Set-Content -LiteralPath $source -Encoding UTF8
 $csc = "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 $icon = "/win32icon:$root\PDF Unleashed.ico"
 # The C# compiler that comes with Windows; what it makes needs nothing that Windows lacks.
@@ -88,7 +92,7 @@ Compress-Archive -Path $root -DestinationPath $zip -Force
 # --- setup program: the ZIP with a window around it; tried out in a sandbox folder
 $setup = 'dist\PDF-Unleashed-Setup.exe'
 $source = 'build\portable\setup.cs'
-(Get-Content -Raw -Encoding UTF8 packaging\setup.cs).Replace('@VERSION@', $version) | Set-Content -LiteralPath $source -Encoding UTF8
+(Get-Content -Raw -Encoding UTF8 packaging\setup.cs).Replace('@VERSION@', $version).Replace('@BUILD@', $build).Replace('@STAMP@', $stamp) | Set-Content -LiteralPath $source -Encoding UTF8
 & $csc /nologo /target:winexe /platform:x64 /optimize+ /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll "/resource:$zip,program.zip" $icon "/out:$setup" $source; Assert-Exit 'Setup'
 $box = Join-Path $env:TEMP "PDF Unleashed Pr$([char]0xFC)fung $PID"
 try {

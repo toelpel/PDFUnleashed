@@ -15,6 +15,8 @@ from collections.abc import Callable
 from multiprocessing.connection import Client, Connection, Listener
 from pathlib import Path
 
+from . import processes
+
 PATIENCE_S = 4  # for an answer; then the second start goes its own way
 MAX_BYTES = 1_000_000
 
@@ -26,14 +28,28 @@ def address(data: Path) -> str:
     return rf"\\.\pipe\PDFUnleashed-{who}"
 
 
-def hand_over(where: str, files: list[Path]) -> bool:
-    """Give the files to the running program. False if there is none, or it does not answer."""
+class OtherCopy(Exception):
+    """Another copy of the program is running: an older version, or one in another folder."""
+
+    def __init__(self, pid: int):
+        super().__init__(pid)
+        self.pid = pid
+
+
+def hand_over(where: str, files: list[Path], *, any_copy: bool = False) -> bool:
+    """Give the files to the running program. False if there is none, or it does not answer.
+
+    Raises OtherCopy if what runs is not this program but another copy of it.
+    """
     try:
         with Client(where, "AF_PIPE") as pipe:
             if not pipe.poll(PATIENCE_S):
                 return False
             # Only we, whom the user has just started, may let it come to the front.
-            ctypes.windll.user32.AllowSetForegroundWindow(int(pipe.recv_bytes(16)))
+            pid = int(pipe.recv_bytes(16))
+            if not any_copy and not processes.same_program(pid):
+                raise OtherCopy(pid)
+            ctypes.windll.user32.AllowSetForegroundWindow(pid)
             pipe.send_bytes(json.dumps([str(f.absolute()) for f in files]).encode())
             return pipe.poll(PATIENCE_S) and pipe.recv_bytes(16) == b"ok"
     except OSError, EOFError, ValueError:
