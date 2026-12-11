@@ -32,7 +32,7 @@ from PySide6.QtWidgets import (
 from pdfunleashed.domain.geometry import zoom_to_scale
 
 from . import theme
-from .components import IconButton
+from .components import IconButton, on_top
 from .icons import icon
 
 if TYPE_CHECKING:
@@ -47,6 +47,7 @@ class _Editor(QFrame):
 
     def __init__(self, layer: EditLayer, page: int):
         super().__init__(layer.canvas.viewport())
+        on_top(self)
         self.layer, self.page = layer, page
         self.key = layer.canvas.page_key(page)
 

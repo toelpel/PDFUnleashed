@@ -74,6 +74,7 @@ TAB_TOOLS = {
 }  # fmt: skip
 _PDF_FILTER = "PDF-Dateien (*.pdf)"
 _PAGE_ACTIONS = (
+    "pages_earlier", "pages_later",
     "rotate_left", "rotate_right", "duplicate", "delete_pages", "paste_pages",
     "insert_blank", "insert_pdf", "insert_images", "insert_pages", "crop", "page_size",
     "page_text", "page_numbers", "header_footer", "watermark", "ocr_remove",
@@ -210,7 +211,8 @@ class MainWindow(QMainWindow):
         fill(file, None, "shortcuts", None, "close_tab", "quit")
 
         self._pages_menu = QMenu(self)
-        fill(self._pages_menu, "organize", None, "rotate_left", "rotate_right", "duplicate",
+        fill(self._pages_menu, "organize", None,
+             "pages_earlier", "pages_later", None, "rotate_left", "rotate_right", "duplicate",
              "delete_pages", None, "copy_pages", "paste_pages", None, "insert_blank",
              "insert_pdf", "insert_images")  # fmt: skip
 
@@ -362,6 +364,8 @@ class MainWindow(QMainWindow):
                 a[name].triggered.connect(lambda *_, target=target: self._go(target, far=True))
         a["prev"].triggered.connect(lambda: self._step(-1))
         a["next"].triggered.connect(lambda: self._step(1))
+        on_view("pages_earlier", lambda v: v.shift_pages(-1))
+        on_view("pages_later", lambda v: v.shift_pages(1))
         on_view("rotate_left", lambda v: self._rotate(v, -90))
         on_view("rotate_right", lambda v: self._rotate(v, 90))
         on_view("duplicate", lambda v: self._on_pages(v, "duplicate"))
@@ -1811,6 +1815,8 @@ class MainWindow(QMainWindow):
             a[name].setEnabled(editable)
         for name in ("rotate_left", "rotate_right", "duplicate"):
             a[name].setEnabled(editable and bool(pages))
+        a["pages_earlier"].setEnabled(editable and bool(pages) and pages[0] > 0)
+        a["pages_later"].setEnabled(editable and bool(pages) and pages[-1] < count - 1)
         a["delete_pages"].setEnabled(editable and 0 < len(pages) < count)
         a["copy_pages"].setEnabled(bool(pages))
         a["paste_pages"].setEnabled(editable and self._clipboard_pages() is not None)
@@ -1870,7 +1876,7 @@ class MainWindow(QMainWindow):
         a["image_replace"].setEnabled(
             editable and len(layer.selection) == 1 and bool(kinds & {"image", "picture"})
         )
-        for name in ("zoom_in", "zoom_out", "zoom_100", "fit_page", "fit_width", "sidebar"):  # fmt: skip
+        for name in ("zoom_in", "zoom_out", "zoom_100", "fit_page", "fit_width"):  # fmt: skip
             a[name].setEnabled(not organizing)
         for name in ("first", "prev"):
             a[name].setEnabled(here > 0)

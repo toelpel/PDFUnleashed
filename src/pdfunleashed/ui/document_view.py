@@ -8,6 +8,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
+    QHBoxLayout,
     QSplitter,
     QStackedWidget,
     QVBoxLayout,
@@ -16,9 +17,10 @@ from PySide6.QtWidgets import (
 
 from pdfunleashed.infrastructure.worker.client import WorkerClient
 
-from . import dialogs
+from . import dialogs, theme
 from .actions import ActionRegistry
 from .canvas import PageCanvas
+from .components import label
 from .edit_layer import Ref
 from .ocr_review import OcrReview
 from .pages import PageList, PageModel
@@ -39,6 +41,14 @@ class Organizer(QWidget):
         super().__init__()
         box = QVBoxLayout(self)
         box.setContentsMargins(0, 0, 0, 0)
+        row = QHBoxLayout(hint := QWidget(objectName="toolRow"))
+        hint.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        row.setContentsMargins(theme.SPACE_M, theme.SPACE_XS, theme.SPACE_M, theme.SPACE_XS)
+        row.addWidget(label(self.tr("Seiten mit der Maus an ihren neuen Platz ziehen. "
+                                    "Doppelklick öffnet eine Seite."), "secondary"))  # fmt: skip
+        row.addStretch()
+        box.setSpacing(0)
+        box.addWidget(hint)
         box.addWidget(pages, 1)
 
 
@@ -179,6 +189,8 @@ class DocumentView(QWidget):
     def jump(self, page: int, y: float = 0.0) -> None:
         if self.reviewing:
             self.review.show_page(page)
+        elif self.organizing:
+            self.grid.select_pages([page])
         elif self.canvas.page_count:
             self.remember()
             self.canvas.go_to_page(page, y)
@@ -245,7 +257,7 @@ class DocumentView(QWidget):
 
     def _show_side(self) -> None:
         narrow = self.reviewing and self.width() < 900
-        self.side.setVisible(self._sidebar and not self.organizing and not narrow)
+        self.side.setVisible(self._sidebar and not narrow)
 
     # ------------------------------------------------------------ pages
     def target_pages(self) -> list[int]:
@@ -253,6 +265,9 @@ class DocumentView(QWidget):
         pages = self.grid if self.organizing else self.thumbs
         chosen = pages.selected_pages() if self.organizing or self.side.isVisible() else []
         return chosen or ([] if self.organizing else [self.page])
+
+    def shift_pages(self, step: int) -> None:
+        (self.grid if self.organizing else self.thumbs).shift_pages(step)
 
     def insert_position(self) -> int:
         chosen = self.target_pages()

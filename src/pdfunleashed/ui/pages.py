@@ -151,6 +151,10 @@ class PageList(QListView):
         self._pending: set[tuple] = set()
         self._failed: set[tuple] = set()
         self._drop_at: int | None = None
+        self._lifted: list[int] = []  # pages being dragged within the list
+        self._at = QPoint()
+        self._scroll = QTimer(self, interval=30)
+        self._scroll.timeout.connect(self._scroll_along)
         self.setModel(model)
         self.setItemDelegate(_Delegate(self))
         self.setViewMode(QListView.ViewMode.IconMode)
@@ -303,7 +307,9 @@ class PageList(QListView):
         return super().event(event)
 
     def keyPressEvent(self, event) -> None:
-        if event.matches(QKeySequence.StandardKey.Copy):
+        if self._lifted and event.key() == Qt.Key.Key_Escape:
+            self._lower()
+        elif event.matches(QKeySequence.StandardKey.Copy):
             self.copy_requested.emit()
         elif event.matches(QKeySequence.StandardKey.Paste):
             self.paste_requested.emit()
@@ -313,10 +319,74 @@ class PageList(QListView):
             super().keyPressEvent(event)
 
     # ------------------------------------------------------------ drag & drop
+    # Within the list we drag by ourselves: the pages visibly come along. Only when they leave it,
+    # for another tab or window, the system's drag and drop takes over.
     def startDrag(self, _actions) -> None:
-        pages = self.selected_pages()
-        if not pages:
+        self._lifted = self.selected_pages()
+        if self._lifted:
+            self.viewport().setCursor(Qt.CursorShape.ClosedHandCursor)
+            self._scroll.start()
+
+    def _lower(self) -> tuple[list[int], int | None]:
+        """End the drag: what was lifted, and where it would land."""
+        found = self._lifted, self._drop_at
+        self._lifted, self._drop_at = [], None
+        self._scroll.stop()
+        self.viewport().unsetCursor()
+        self.viewport().update()
+        return found
+
+    def mouseMoveEvent(self, event) -> None:
+        if not self._lifted:
+            super().mouseMoveEvent(event)
+            if self._lifted:
+                self._drag_to(event.position().toPoint())
+            elif self.grid and not event.buttons():
+                over = self.indexAt(event.position().toPoint()).isValid()
+                shapes = Qt.CursorShape
+                self.viewport().setCursor(shapes.OpenHandCursor if over else shapes.ArrowCursor)
             return
+        pos = event.position().toPoint()
+        if not event.buttons() & Qt.MouseButton.LeftButton:
+            self._lower()
+        elif self.viewport().rect().adjusted(-24, -24, 24, 24).contains(pos):
+            self._drag_to(pos)
+        else:
+            pages, _ = self._lower()
+            self._drag_out(pages)
+
+    def _drag_to(self, pos: QPoint) -> None:
+        self._at, self._drop_at = pos, self.drop_position(pos)
+        self.viewport().update()
+
+    def _scroll_along(self) -> None:
+        bar, height = self.verticalScrollBar(), self.viewport().height()
+        before = bar.value()
+        if self._at.y() < 40:
+            bar.setValue(before - 16)
+        elif self._at.y() > height - 40:
+            bar.setValue(before + 16)
+        if bar.value() != before:
+            self._drag_to(self._at)
+
+    def mouseReleaseEvent(self, event) -> None:
+        if not self._lifted:
+            super().mouseReleaseEvent(event)
+            return
+        pages, at = self._lower()
+        together = pages[-1] - pages[0] + 1 == len(pages)
+        if at is not None and not (together and pages[0] <= at <= pages[-1] + 1):  # else: no move
+            self.move_requested.emit(pages, at)
+
+    def shift_pages(self, step: int) -> None:
+        """Move the chosen pages one place towards the front or the back."""
+        pages = self.selected_pages()
+        if pages and step < 0 and pages[0] > 0:
+            self.move_requested.emit(pages, pages[0] - 1)
+        elif pages and step > 0 and pages[-1] < self.model().rowCount() - 1:
+            self.move_requested.emit(pages, pages[-1] + 2)
+
+    def _drag_out(self, pages: list[int]) -> None:
         drag = QDrag(self)
         drag.setMimeData(encode_pages(self._session, pages))
         drag.setPixmap(self._drag_picture(pages))
@@ -413,12 +483,44 @@ class PageList(QListView):
         row = self._drop_at - 1 if last else self._drop_at
         r = self.visualRect(self.model().index(row, 0))
         painter = QPainter(self.viewport())
-        painter.setPen(QPen(QColor(theme.tokens().accent), 3))
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        for n in self._lifted:  # where they come from
+            faded = QColor(theme.tokens().app_bg)
+            faded.setAlpha(170)
+            painter.fillRect(self.visualRect(self.model().index(n, 0)), faded)
+        painter.setPen(QPen(QColor(theme.tokens().accent), 4))
         if self._one_column():
             y = r.bottom() + 1 if last else r.top()
             painter.drawLine(r.left() + 4, y, r.right() - 4, y)
         else:
             gap = self.spacing() // 2 + 1
             x = r.right() + gap if last else r.left() - gap
+            x = max(2, min(x, self.viewport().width() - 3))
             painter.drawLine(x, r.top() + 4, x, r.bottom() - 4)
+        if self._lifted:
+            self._paint_lifted(painter)
         painter.end()
+
+    def _paint_lifted(self, painter: QPainter) -> None:
+        """The pages under the mouse, as a small pile."""
+        t, n = theme.tokens(), self._lifted[0]
+        shape = self.page_rect(QRect(0, 0, self.thumb_size, self.thumb_size), n)
+        page = QRect(QPoint(), shape.size() * 0.6)
+        page.moveCenter(self._at)
+        painter.setOpacity(0.9)
+        painter.setPen(QPen(QColor(t.accent), 2))
+        for k in range(min(2, len(self._lifted) - 1), -1, -1):
+            sheet = page.translated(5 * k, 5 * k)
+            painter.fillRect(sheet, Qt.GlobalColor.white)
+            if k == 0 and (pixmap := self.thumbnail(n)):
+                painter.drawPixmap(sheet, pixmap)
+            painter.drawRect(sheet)
+        painter.setOpacity(1)
+        if len(self._lifted) > 1:
+            badge = QRect(page.right() - 12, page.top() - 12, 28, 24)
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(t.accent))
+            painter.drawRoundedRect(badge, 12, 12)
+            painter.setPen(QColor(t.on_accent))
+            painter.drawText(badge, Qt.AlignmentFlag.AlignCenter, str(len(self._lifted)))

@@ -40,6 +40,7 @@ TABS: dict[str, tuple[str, tuple[tuple[str, ...], ...]]] = {
         ("comments",),
     )),
     "pages": ("S&eiten", (
+        ("pages_earlier", "pages_later"),
         ("rotate_left", "rotate_right"), ("duplicate", "delete_pages"),
         ("insert_pages", "page_text"), ("crop", "page_size"),
         ("export", "split", "merge"),

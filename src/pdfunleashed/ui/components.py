@@ -22,6 +22,12 @@ from . import theme
 from .icons import icon
 
 
+def on_top(widget: QWidget) -> None:
+    """For what floats over a page: its own cursor instead of the page's, and clicks end here."""
+    widget.setCursor(Qt.CursorShape.ArrowCursor)
+    widget.setAttribute(Qt.WidgetAttribute.WA_NoMousePropagation)
+
+
 class CommandBar(QToolBar):
     """The compact ribbon: icon above label. Qt's extension menu handles narrow windows."""
 

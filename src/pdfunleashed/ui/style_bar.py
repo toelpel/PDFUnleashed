@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (
 from . import theme
 from .actions import ActionRegistry
 from .canvas import PageCanvas
-from .components import IconButton
+from .components import IconButton, on_top
 from .edit_layer import SHAPES, EditLayer
 
 PALETTE = (
@@ -322,6 +322,7 @@ class SelectionBubble(QFrame):
 
     def __init__(self, canvas: PageCanvas, actions: ActionRegistry):
         super().__init__(canvas.viewport())
+        on_top(self)
         self._canvas = canvas
         self.setObjectName("bubble")
         row = QHBoxLayout(self)
@@ -367,6 +368,7 @@ class AreaBubble(QFrame):
 
     def __init__(self, layer: EditLayer):
         super().__init__(layer.canvas.viewport())
+        on_top(self)
         self._layer = layer
         self.setObjectName("bubble")
         self.row = QHBoxLayout(self)
