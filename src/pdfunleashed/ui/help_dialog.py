@@ -34,6 +34,7 @@ MOUSE = (
     ("Zurück und vor", "Daumentasten der Maus"),
     ("Verweis ansehen, ohne hinzugehen", "Zeiger auf dem Link ruhen lassen"),
     ("Ganzen Absatz bearbeiten", "Im Werkzeug «Bearbeiten» auf den Text klicken"),
+    ("Absatz verschieben", "Im Werkzeug «Bearbeiten» am Rand des Absatzes ziehen"),
     ("Mehrere Absätze neu schreiben", "Im Werkzeug «Bearbeiten» einen Rahmen darum ziehen"),
     ("Datei umbenennen", "Doppelklick auf den Tab"),
 )

@@ -15,8 +15,8 @@ TIPS: dict[str, str] = {
     "hand": "Verschiebt die Ansicht, indem man die Seite mit der Maus zieht.",
     "area": "Zieht einen Rahmen um einen Teil der Seite. Dessen Text oder Bild lässt sich "
             "danach kopieren oder als Tabelle übernehmen.",
-    "edit_tool": "Ein Klick auf Text öffnet den ganzen Absatz zum Umschreiben. Ein Rahmen um "
-                 "mehrere Absätze schreibt den Abschnitt neu. Bilder lassen sich verschieben.",
+    "edit_tool": "Ein Klick auf Text öffnet den ganzen Absatz zum Umschreiben. Am Rand lassen "
+                 "sich Absätze verschieben. Ein Rahmen um mehrere Absätze schreibt sie neu.",
     "add_text": "Setzt neuen Text an eine beliebige Stelle: klicken und tippen.",
     "add_image": "Wählt ein Bild von der Festplatte und setzt es auf die Seite.",
     "sign": "Setzt Ihre gezeichnete Unterschrift auf die Seite. "

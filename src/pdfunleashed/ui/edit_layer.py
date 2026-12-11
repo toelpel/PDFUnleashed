@@ -64,6 +64,8 @@ class _Drag:
     handle: str = ""
     stroke: list[QPointF] = field(default_factory=list)
     moved: bool = False
+    run: dict | None = None  # the text under the mouse at the start
+    rect: list[float] | None = None  # the paragraph that is moved, in page space
     keep_ratio: bool = True
 
 
@@ -427,7 +429,11 @@ class EditLayer(QObject):
             self._drag = _Drag("move", n, pos, pos)
         elif hit and not extend:
             self.select([])
-            self.edit_run(hit[0], hit[2], pos)
+            # A click opens the text; dragging from here marks a section.
+            self._drag = _Drag("marquee", n, pos, pos, run=hit[2])
+        elif not hit and not extend and (para := self._para_border(n, pos)):
+            self.select([])
+            self._drag = _Drag("para", n, pos, pos, rect=para)
         else:
             if not extend:
                 self.select([])
@@ -448,6 +454,10 @@ class EditLayer(QObject):
         if drag.kind == "ink":
             if (pos - drag.stroke[-1]).manhattanLength() >= 2:
                 drag.stroke.append(pos)
+        elif drag.kind == "para" and shift:
+            off = pos - drag.start
+            along = abs(off.x()) >= abs(off.y())
+            pos = QPointF(pos.x(), drag.start.y()) if along else QPointF(drag.start.x(), pos.y())
         elif drag.kind == "move":
             pos = self._snap(drag, pos, off=bool(mods & Qt.KeyboardModifier.AltModifier))
         elif drag.kind == "draw" and self.tool in SHAPES and shift:
@@ -511,6 +521,10 @@ class EditLayer(QObject):
                 self._commit_move(drag.page, drag.pos - drag.start)
             case "resize" if drag.moved:
                 self._commit_resize(drag)
+            case "para":
+                self._commit_para(drag)
+            case "marquee" if not drag.moved and drag.run:
+                self.edit_run(drag.page, drag.run, drag.start)
             case "marquee" if drag.moved:
                 self._commit_marquee(drag.page, QRectF(drag.start, drag.pos).normalized())
             case "area" if drag.moved:
@@ -541,6 +555,50 @@ class EditLayer(QObject):
             if x0 <= p.x() <= x1 and y0 <= p.y() <= y1:
                 return list(self.canvas.to_display(n).apply_rect((x0, y0, x1, y1)))
         return None
+
+    def _para_of(self, n: int, run: dict) -> list[float] | None:
+        """The paragraph a piece of text belongs to."""
+        x0, y0, x1, y1 = run["rect"]
+        x, y = (x0 + x1) / 2, (y0 + y1) / 2
+        around = [
+            r for r in (self.contents(n) or {}).get("paras", ())
+            if r[0] <= x <= r[2] and r[1] <= y <= r[3]
+        ]  # fmt: skip
+        return min(around, key=lambda r: (r[2] - r[0]) * (r[3] - r[1]), default=None)
+
+    def _para_box(self, n: int, rect: list[float]) -> QRectF:
+        x0, y0, x1, y1 = self._m(n).apply_rect(tuple(rect))
+        return QRectF(x0, y0, x1 - x0, y1 - y0).normalized().adjusted(-4, -3, 4, 3)
+
+    @staticmethod
+    def _grip(box: QRectF) -> QRectF:
+        """Where a paragraph's frame shows that it can be moved."""
+        return QRectF(box.left() - 11, box.top() - 11, 22, 22)
+
+    def _para_border(self, n: int, pos: QPointF) -> list[float] | None:
+        """The paragraph whose frame is under the mouse."""
+        seen = self._hover[2] if self._hover and self._hover[1] == "para" else None
+        if seen and self._hover[0] == n and self._grip(self._para_box(n, seen)).contains(pos):
+            return seen
+        for rect in (self.contents(n) or {}).get("paras", ()):
+            box = self._para_box(n, rect)
+            outer, inner = box.adjusted(-5, -5, 5, 5), box.adjusted(3, 3, -3, -3)
+            if outer.contains(pos) and not inner.contains(pos):
+                return rect
+        return None
+
+    def _commit_para(self, drag: _Drag) -> None:
+        if not drag.moved:
+            for run in (self.contents(drag.page) or {}).get("runs", ()):
+                if "scan" not in run and self._para_of(drag.page, run) == drag.rect:
+                    self.edit_run(drag.page, run)
+                    return
+            return
+        m, delta = self._m(drag.page).inverted(), drag.pos - drag.start
+        self.ask(drag.page, "move_text", {
+            "rect": drag.rect, "dx": m.a * delta.x() + m.c * delta.y(),
+            "dy": m.b * delta.x() + m.d * delta.y(),
+        })  # fmt: skip
 
     def _commit_marquee(self, n: int, area: QRectF) -> None:
         """Select the things inside, or rewrite the text if there is nothing else."""
@@ -594,6 +652,13 @@ class EditLayer(QObject):
         if self.tool == "edit":
             handle = self._handle_at(pos)
             hover = None if handle else self.hit(pos)
+            n = self.canvas.page_at(pos)
+            grip = self._hover and self._hover[0] == n and self._hover[1] in ("run", "para")
+            if grip and not handle and (rect := self._hovered_para()):
+                grip = self._grip(self._para_box(n, rect)).contains(pos)
+                hover = (n, "para", rect) if grip else hover
+            if not hover and not handle and n is not None and (rect := self._para_border(n, pos)):
+                hover = (n, "para", rect)
             if handle:
                 shape = {
                     "nw": Qt.CursorShape.SizeFDiagCursor, "se": Qt.CursorShape.SizeFDiagCursor,
@@ -617,6 +682,13 @@ class EditLayer(QObject):
         if hover != self._hover:
             self._hover = hover
             self._repaint()
+
+    def _hovered_para(self) -> list[float] | None:
+        """The paragraph that is shown with a frame."""
+        n, kind, what = self._hover
+        if kind == "para":
+            return what
+        return self._para_of(n, what) if kind == "run" and "scan" not in what else None
 
     def leave(self) -> None:
         if self._hover:
@@ -1062,7 +1134,9 @@ class EditLayer(QObject):
         self.clear_preview()
         self._open_editor(RunEditor(self, n, run))
 
-    def edit_section(self, n: int, rect: list[float], typed: str | None = None) -> None:
+    def edit_section(
+        self, n: int, rect: list[float], typed: str | None = None, run: dict | None = None
+    ) -> None:
         """Rewrite everything in a part of the page; ``typed`` is what was already changed."""
         before = self.editor
 
@@ -1070,7 +1144,7 @@ class EditLayer(QObject):
             if self.editor is not before:
                 return
             self.clear_preview()
-            editor = SectionEditor(self, n, found)
+            editor = SectionEditor(self, n, found, run)
             self._open_editor(editor)
             if typed is not None:
                 editor.set_text(typed)
@@ -1080,6 +1154,8 @@ class EditLayer(QObject):
                 return
             if isinstance(before, ParagraphEditor):
                 before._show(before.state, message)
+            elif run:
+                self.edit_line(n, run)
             else:
                 self.refused.emit(message)
 
@@ -1128,7 +1204,13 @@ class EditLayer(QObject):
 
         def wrong(_code: str, message: str) -> None:
             if clicked:
-                if turn == self._opening and self.editor is before and self.tool == "edit":
+                if turn != self._opening or self.editor is not before or self.tool != "edit":
+                    return
+                # Not as it is, but perhaps as a box of its own.
+                if rect := self._para_of(n, run):
+                    self.edit_section(n, [rect[0] - 1, rect[1] - 1, rect[2] + 1, rect[3] + 1],
+                                      run=run)  # fmt: skip
+                else:
                     self.edit_line(n, run)
             elif self.editor is before and isinstance(before, RunEditor):
                 before._show(before.state, message)
@@ -1317,13 +1399,33 @@ class EditLayer(QObject):
         n, kind, what = self._hover
         colour = QColor(accent)
         colour.setAlpha(170)
-        if kind == "run":
+        if kind in ("run", "para"):
+            if rect := self._hovered_para():
+                box = self._para_box(n, rect)
+                self._outline(painter, box.adjusted(3, 2, -3, -2).getCoords(), colour,
+                              Qt.PenStyle.DashLine)  # fmt: skip
+                self._paint_grip(painter, self._grip(box), accent)
+                return
             box = self._m(n).apply_rect(tuple(what["rect"]))
         elif what not in self.selection and (data := self._data(what)):
             box = self._quad(what, data).getCoords()
         else:
             return
         self._outline(painter, box, colour, Qt.PenStyle.DashLine)
+
+    @staticmethod
+    def _paint_grip(painter, r: QRectF, accent: QColor) -> None:
+        """A round knob with arrows in four directions."""
+        painter.setPen(QPen(QColor("#ffffff"), 1.5))
+        painter.setBrush(accent)
+        painter.drawEllipse(r.adjusted(1, 1, -1, -1))
+        c, far, tip = r.center(), 6.0, 2.2
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            end = c + QPointF(dx, dy) * far
+            painter.drawLine(c, end)
+            for side in (1, -1):
+                back = QPointF(-dx * tip - dy * side * tip, -dy * tip + dx * side * tip)
+                painter.drawLine(end, end + back)
 
     def _paint_selected(self, painter, ref: Ref, data: dict, accent: QColor) -> None:
         nudge = self._nudge * zoom_to_scale(self.canvas.zoom)
@@ -1403,6 +1505,9 @@ class EditLayer(QObject):
             tint.setAlpha(30)
             painter.fillRect(area, tint)
             self._paint_boxes(painter, [area])
+        elif drag.kind == "para":
+            r = self._para_box(drag.page, drag.rect)
+            self._paint_lifted(painter, r, r.translated(drag.pos - drag.start))
         elif drag.kind == "move":
             for ref, data in self.selected():
                 if ref.kind != "annot" or data["movable"]:

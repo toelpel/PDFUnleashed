@@ -108,10 +108,10 @@ class TurnDialog(_PagesForm):
         self.auto = QPushButton(tr("Automatisch gerade richten"))
         self.auto.clicked.connect(self._find)
         self.form.addRow(self.auto)
-        self.hint = label(
-            tr("Regler schieben oder die Seite mit der Maus drehen, bis die Zeilen den "
-               "Linien folgen."), "secondary",
-        )  # fmt: skip
+        self._help = tr(
+            "Regler schieben oder die Seite mit der Maus drehen, bis die Zeilen den Linien folgen."
+        )
+        self.hint = label(self._help, "secondary")
         self.hint.setWordWrap(True)
         self.hint.setFixedWidth(260)
         self.form.addRow(self.hint)
@@ -130,17 +130,23 @@ class TurnDialog(_PagesForm):
         self.slider.setValue(round(value * 10))
         self.slider.blockSignals(False)
         self.picture.set_angle(value)
+        self.error.hide()
+        self.hint.setText(self._help)
         self.ok.setEnabled(self.angle != 0)
 
     def _find(self) -> None:
         def found(result: dict, _payload) -> None:
-            if result["angle"]:
-                self.field.setValue(-result["angle"])
-            else:
-                self.show_error(tr("Auf dieser Seite wurden keine schiefen Zeilen erkannt."))
+            if result["angle"] is None:
+                self.show_error(
+                    tr("Auf dieser Seite wurden keine Textzeilen erkannt. Bitte von Hand drehen.")
+                )
+                return
+            self.field.setValue(-result["angle"])
+            if not self.angle:
+                self.hint.setText(tr("Die Seite ist bereits gerade."))
 
         self.view._worker.request(
-            "scan_check", {"session": self.view.session, "page": self.picture.page},
+            "tilt", {"session": self.view.session, "page": self.picture.page},
             found, lambda _code, message: self.show_error(message), priority=2,
             group=self.picture._group,
         )  # fmt: skip

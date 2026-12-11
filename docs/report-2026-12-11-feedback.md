@@ -13,7 +13,8 @@
 | Tooltips said little | Each command on the ribbon explains what it does | PASS |
 
 ## How a section is rewritten
-The real lines are taken out of the content stream (nothing is covered up) and the page is checked:
+The real lines are taken out of the page (nothing is covered up), from its content stream or, where
+that cannot be read with certainty, by MuPDF itself. The page is checked:
 all other glyphs and pixels must stay the same. The new text is an object of our own in a similar
 bundled font. This needs a click on "Frei umschreiben", or a frame drawn around the text, and the
 editor says so. It is one step to undo.
@@ -22,7 +23,7 @@ editor says so. It is one step to undo.
 - A rewritten section has one style; bold words, links and underlines do not move with the text.
 - Side-by-side columns and tables have to be rewritten one column at a time.
 - Scans are still edited line by line.
-- Text inside form XObjects or Type 3 fonts cannot be edited.
+- Text inside form XObjects or Type 3 fonts can be rewritten, but not moved in its own font.
 - Pages with form fields cannot be turned freely.
 
 NOT RUN: Windows 10, a clean PC, dragging with a physical mouse.

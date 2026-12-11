@@ -95,3 +95,18 @@ def test_turning_freely(qtbot, win, tmp_path):  # noqa: F811
     QTimer.singleShot(200, lambda: QApplication.activeModalWidget().reject())
     win.actions_["turn"].trigger()  # the button opens the dialog
     qtbot.wait(300)
+
+
+def test_a_straight_page_is_set_back_to_zero(qtbot, win, tmp_path):  # noqa: F811
+    from pdfunleashed.ui.turn_dialog import TurnDialog
+
+    doc = pymupdf.open()
+    doc.new_page().insert_textbox((72, 72, 500, 700), "Gerade Zeilen mit Text. " * 30)
+    doc.save(tmp_path / "Text.pdf")
+    d = TurnDialog(opened(qtbot, win, tmp_path / "Text.pdf"))
+    d.show()
+    d.field.setValue(-6.9)
+    d.auto.click()
+    qtbot.waitUntil(lambda: d.angle == 0, timeout=10000)
+    assert "gerade" in d.hint.text() and not d.ok.isEnabled() and not d.error.isVisible()
+    d.reject()

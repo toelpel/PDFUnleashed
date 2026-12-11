@@ -22,7 +22,7 @@ from . import fonts, system_fonts
 from .content_stream import ContentStreamError
 from .errors import PdfError
 from .font_codec import FontUnsupported, lacking
-from .objects import BASELINE, LINE_HEIGHT, PageContent
+from .objects import PageContent
 from .resources import PageState, set_resource
 from .text_edit import (
     _BLOCKED_BIDI,
@@ -704,7 +704,7 @@ def _verify(layout: Layout, lines: list[Line]) -> None:
     if len(slots) > MAX_CHARS:
         raise EditRefused("Dieser Textblock ist zu gross.")
     real = _Trace(layout.model.page)
-    if any(not real.has(s.x, s.y, s.style.points) for s in slots):
+    if any(not s.char.isspace() and not real.has(s.x, s.y, s.style.points) for s in slots):
         raise EditRefused("Dieser Text lässt sich nicht sicher zuordnen.")
     places = Counter((round(s.x, 1), round(s.y, 1)) for s in slots if not s.char.isspace())
     if any(n > 1 for n in places.values()) or any(_piled(ln) for ln in lines):
@@ -1003,152 +1003,6 @@ def _covers(a: pymupdf.Rect, b: pymupdf.Rect) -> bool:
     return a.x0 <= b.x0 and a.x1 >= b.x1 and a.y0 <= b.y0 and a.y1 >= b.y1
 
 
-# ------------------------------------------------------------------ rewriting a section freely
-@dataclass(slots=True)
-class Section:
-    """Lines that become a text object of our own, all in one style."""
-
-    layout: Layout
-    lines: list[Line]
-    text: str
-    obj: dict  # without its text
-    rect: list[float]
-
-
-def open_section(doc: pymupdf.Document, pno: int, rect: list[float]) -> Section:
-    try:
-        model = TextModel(doc, pno)
-    except ContentStreamError as exc:
-        raise EditRefused("Der Seiteninhalt lässt sich nicht sicher lesen.") from exc
-    page, area = doc[pno], pymupdf.Rect(rect)
-    first = next(
-        (
-            s for s in model.slots
-            if s.style.mode != 3 and s.char.strip()
-            and area.contains(pymupdf.Point(s.x, s.y - 0.3 * s.style.points))
-        ), None,
-    )  # fmt: skip
-    if first is None:
-        raise NoBlock("Hier ist kein Text, der sich bearbeiten lässt.")
-    layout = Layout(model, first.x, first.y)
-    if pymupdf.Point(layout.ux, layout.uy) * _turn(page) != pymupdf.Point(1, 0):
-        raise EditRefused("Nur waagrechter Text lässt sich frei umschreiben.")
-
-    def inside(ln: Line) -> bool:
-        box = _area(layout, ln.left, ln.right, ln.v, ln.size)
-        return area.contains((box.tl + box.br) / 2)
-
-    lines = [ln for ln in layout.lines if inside(ln)]
-    if not lines:
-        raise NoBlock("Hier ist kein Text, der sich bearbeiten lässt.")
-    if any(b.v - a.v < 0.5 * min(a.size, b.size) for a, b in pairwise(lines)):
-        raise EditRefused(
-            "Hier steht Text nebeneinander (Spalten oder eine Tabelle). "
-            "Bitte nur eine Spalte aufziehen."
-        )
-    _verify(layout, lines)
-    left, right = min(ln.left for ln in lines), max(ln.right for ln in lines)
-    size = Counter(round(c.key.style.points, 1) for ln in lines for c in ln.chars if c.slot)
-    size = size.most_common(1)[0][0]
-    look = Counter(c.key.style.font for ln in lines for c in ln.chars if c.slot)
-    codec = model.codec(look.most_common(1)[0][0])
-    family, bold, italic = fonts.describe(fonts.similar(codec.base_font if codec else "", 0))
-    real = _Trace(page)
-    colours = Counter(
-        hit[4] for ln in lines for c in ln.chars
-        if c.slot and (hit := real.has(c.slot.x, c.slot.y, 0))
-    )  # fmt: skip
-    parts, align = [], "left"
-    for block in _blocks(layout, lines):
-        if len(block.lines) > 1 and block.align in ("center", "right"):
-            align = block.align
-        if parts:
-            gap = block.lines[0].v - parts[-1][1]
-            parts.append(("\n\n" if gap > 1.6 * max(block.size, size) else "\n", 0.0))
-        parts.append(("".join(c for c, _ in block.runs() if c != SHY), block.lines[-1].v))
-    # The other font may be a little wider: lines should not break elsewhere only for that.
-    font = fonts.font(fonts.font_code(family, bold, italic))
-    wide = max(font.text_length(ln.text, size) + 1 for ln in lines)
-    width = max(right - left, min(wide, 1.08 * (right - left)))
-    steps = [b.v - a.v for a, b in pairwise(lines) if b.v - a.v < 2 * size]
-    leading = round(median(steps) / size, 3) if steps else LINE_HEIGHT
-    corner = pymupdf.Point(layout.to_page(left, lines[0].v)) * page.rotation_matrix
-    top = corner.y - BASELINE * size
-    return Section(
-        layout, lines, "".join(p for p, _ in parts),
-        {
-            "type": "text", "family": family, "bold": bold, "italic": italic, "size": size,
-            "color": colours.most_common(1)[0][0] if colours else "#000000", "align": align,
-            "leading": leading, "box": [corner.x, top, corner.x + width, top + size],
-        },
-        _extent(layout, lines),
-    )  # fmt: skip
-
-
-def _turn(page: pymupdf.Page) -> pymupdf.Matrix:
-    m = page.rotation_matrix
-    return pymupdf.Matrix(m.a, m.b, m.c, m.d, 0, 0)
-
-
-def _blocks(layout: Layout, lines: list[Line]) -> list[Block]:
-    out, rest = [], list(lines)
-    while rest:
-        layout.near = rest[0].slots[0]
-        block = layout.block()
-        mine = [ln for ln in block.lines if ln in rest]
-        joints = [j for ln, j in zip(block.lines, block.joints, strict=False) if ln in mine]
-        out.append(replace(block, lines=mine, joints=joints[: len(mine) - 1]))
-        rest = [ln for ln in rest if ln not in mine]
-    return out
-
-
-def describe_section(doc: pymupdf.Document, pno: int, rect: list[float]) -> dict:
-    """The text in a part of the page, for rewriting it freely."""
-    found = open_section(doc, pno, rect)
-    return {
-        "text": found.text, "rect": found.rect, "lines": len(found.lines),
-        "style": {k: found.obj[k] for k in ("family", "bold", "italic", "size", "color")},
-    }  # fmt: skip
-
-
-def edit_section(doc: pymupdf.Document, pno: int, rect, old: str, text: str) -> dict:
-    """Take real text out of the page and write new text there, as an object of our own."""
-    found = open_section(doc, pno, rect)
-    if found.text != old:
-        raise PdfError("stale", "Der Text hat sich inzwischen geändert. Bitte neu öffnen.")
-    if text == old:
-        raise EditRefused("Der Text ist unverändert.")
-    layout, lines, model = found.layout, found.lines, found.layout.model
-    before = _View(doc, pno, lines, layout, marks=False)
-    known = _render_warnings(doc, pno)
-    content = PageContent.load(doc, pno)
-    content.set_base(model.rewrite({id(s) for ln in lines for s in ln.slots}, {}))
-    content.store()
-    if _render_warnings(doc, pno) - known:
-        raise EditRefused("Der geänderte Seiteninhalt wäre fehlerhaft.")
-    before.check(doc, pno, [], _pixmap(doc[pno]))
-    marks = False
-    try:
-        before._marks(doc[pno])
-    except EditRefused:
-        marks = True  # they stay where they are
-    if not text.strip():
-        return {"made": [], "over": False, "marks": marks}
-    made = content.put({**found.obj, "text": text.rstrip()})
-    content.store()
-    page = doc[pno]
-    box = pymupdf.Rect(made["box"])
-    if box.y1 > page.rect.height or box.x1 > page.rect.width:
-        raise EditRefused("Der Text würde über den Seitenrand hinausragen.")
-    over = any(
-        ln not in lines
-        and _touch(_area(layout, ln.left, ln.right, ln.v, ln.size) * page.rotation_matrix,
-                   pymupdf.Rect(box.x0 + 1, box.y0, box.x1 - 1, box.y1 - 0.4 * made["size"]))
-        for ln in layout.lines
-    )  # fmt: skip
-    return {"made": [made["id"]], "over": over, "marks": marks}
-
-
 # ------------------------------------------------------------------ the gate
 class _Trace:
     """What MuPDF draws, findable by position."""
@@ -1215,7 +1069,7 @@ class _View:
                         "Dieser Text ist unterstrichen; die Linie würde nicht mitwandern."
                     )
 
-    def check(self, doc, pno, drawn: list[Glyph], empty: pymupdf.Pixmap) -> None:
+    def check(self, doc, pno, drawn: list[Glyph], empty, *, plain: bool = True) -> None:
         from .page_edit import strays
 
         page = doc[pno]
@@ -1254,7 +1108,7 @@ class _View:
                 new.append(after.glyphs[m])
         if len(used) < len(after.glyphs):
             raise EditRefused("Der neue Text liesse sich nicht eindeutig einsetzen.")
-        if any(g[1] == 0 and not chr(g[0]).isspace() for g in new):
+        if plain and any(g[1] == 0 and not chr(g[0]).isspace() for g in new):
             raise FontUnsupported("Ein Zeichen fehlt in der Schrift.")
         looks = {self.trace.glyphs[n][5][1:] for n in removed}
         if any(g[5][1:] not in looks for g in new if g[0] != 32):
@@ -1280,9 +1134,9 @@ class _View:
         masks = [_pixel_rect(r, page, pix, 2) for r in (*lines.values(), *wide)]
         if strays(self.pix, pix, masks, TOLERANCE):
             raise EditRefused("Andere Inhalte der Seite würden sich verändern.")
-        self._room(page, boxes, pix, empty)
+        self._room(page, boxes, pix, empty, plain)
 
-    def _room(self, page, boxes, pix, empty) -> None:
+    def _room(self, page, boxes, pix, empty, plain: bool) -> None:
         """New letters must be visible and lie on plain ground, not over something else."""
         old = pymupdf.Rect()
         for s in self.gone:
@@ -1291,7 +1145,7 @@ class _View:
             r for i in page.get_image_info() if (r := pymupdf.Rect(i["bbox"])).contains(old)
         ]  # fmt: skip
         n, ground_data = empty.n, empty.samples
-        for box in boxes:
+        for box in boxes if plain else ():
             x0, y0, x1, y1 = _pixel_rect(box, page, empty)
             if x1 <= x0 or y1 <= y0:
                 continue
@@ -1308,7 +1162,7 @@ class _View:
             # Text that was on a picture may stay on it.
             if not plain and not any(r.contains(box) for r in ground):
                 raise NoRoom("Nicht genug Platz: der neue Text würde andere Inhalte verdecken.")
-        shown = pix.samples
+        shown, unseen = pix.samples, 0
         for box in boxes:
             # Not the whole cell, so that the letter beside it does not count.
             inner = box + pymupdf.Rect(0.15 * box.width, 0, -0.15 * box.width, 0)
@@ -1318,7 +1172,11 @@ class _View:
                 == ground_data[y * empty.stride + x0 * n : y * empty.stride + x1 * n]
                 for y in range(y0, y1)
             ):
-                raise FontUnsupported("Ein Zeichen wäre unsichtbar: Es fehlt in der Schrift.")
+                if plain:
+                    raise FontUnsupported("Ein Zeichen wäre unsichtbar: Es fehlt in der Schrift.")
+                unseen += 1
+        if unseen > 0.1 * len(boxes):
+            raise EditRefused("Der Text wäre dort nicht zu sehen.")
 
 
 def _meet(a, b) -> bool:

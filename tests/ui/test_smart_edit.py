@@ -153,6 +153,57 @@ def test_dragging_over_text_opens_the_section(qtbot, letter):
     assert text.startswith("Der Besteller") and text.endswith("Freundliche Grüsse")
 
 
+def test_a_frame_may_start_on_the_text(qtbot, letter):
+    x0, y0, _, y1 = run_at(letter, "bezahlt")["rect"]
+    drag(letter, (x0 + 20, (y0 + y1) / 2 - 1), (560, 190))
+    qtbot.wait(100)
+    assert not isinstance(letter.layer.editor, RunEditor)
+    drag(letter, (x0 - 30, y0 - 20), (560, 190))
+    qtbot.waitUntil(lambda: isinstance(letter.layer.editor, SectionEditor), timeout=15000)
+
+
+def test_the_whole_paragraph_is_shown_and_moved(qtbot, win, letter):  # noqa: F811
+    layer, run = letter.layer, run_at(letter, "bezahlt")
+    QTest.mouseMove(letter.canvas.viewport(), at(letter, *middle(run["rect"])))
+    rect = layer._hovered_para()
+    assert rect[3] - rect[1] > 3 * (run["rect"][3] - run["rect"][1])
+    x0, y0 = rect[:2]
+    QTest.mouseMove(letter.canvas.viewport(), at(letter, x0 - 5, y0 - 5))  # the knob
+    assert layer._hover[1] == "para"
+    assert letter.canvas.viewport().cursor().shape() == Qt.CursorShape.SizeAllCursor
+    drag(letter, (x0 - 5, y0 - 5), (x0 + 35, y0 + 295))
+    ready(qtbot, win)
+    assert letter.state["undo"] == "Text verschieben"
+    moved = run_at(letter, "bezahlt")["rect"]
+    assert abs(moved[0] - run["rect"][0] - 40) < 2 and abs(moved[1] - run["rect"][1] - 300) < 2
+    win.actions_["undo"].trigger()
+    ready(qtbot, win)
+    assert abs(run_at(letter, "bezahlt")["rect"][1] - run["rect"][1]) < 0.1
+
+
+def test_text_in_a_form_object_can_be_rewritten(qtbot, win, tmp_path):  # noqa: F811
+    inner = pymupdf.open()
+    p = inner.new_page(width=595, height=842)
+    for n in range(3):
+        p.insert_text((72, 100 + 14 * n), f"Eine Zeile Nummer {n} in einem Formularobjekt")
+    doc = pymupdf.open()
+    doc.new_page(width=595, height=842).show_pdf_page(pymupdf.Rect(0, 0, 595, 842), inner, 0)
+    doc.save(tmp_path / "X.pdf")
+    win.open_path(tmp_path / "X.pdf")
+    qtbot.waitUntil(lambda: len(win.views()) == 1, timeout=15000)
+    view = win.current_view()
+    qtbot.waitUntil(lambda: view.canvas._rendered_once, timeout=15000)
+    win.ribbon.set_tab("edit")
+    ready(qtbot, win)
+    click(view, *middle(run_at(view, "Nummer 1")["rect"]))
+    qtbot.waitUntil(lambda: isinstance(view.layer.editor, SectionEditor), timeout=15000)
+    editor = view.layer.editor
+    assert editor.state == "same" and editor._ok.isEnabled()
+    editor._ok.click()  # unchanged: only the box is wanted
+    ready(qtbot, win)
+    assert len(view.layer.contents(0)["objects"]) == 1 and not view.layer.contents(0)["runs"]
+
+
 # ------------------------------------------------------------------ replacing
 def open_replace(qtbot, win, view, query, replacement):  # noqa: F811
     win.actions_["replace"].trigger()

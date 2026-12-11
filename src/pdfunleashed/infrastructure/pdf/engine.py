@@ -24,6 +24,7 @@ from . import (
     tables,
     text_flow,
     text_layer,
+    text_section,
 )
 from .document import PdfDocument, open_pdf
 from .errors import PdfError
@@ -236,6 +237,10 @@ class PdfEngine:
         self._page(session, page)
         return scan_clean.examine(self._doc(session).doc, page)
 
+    def tilt(self, session: str, page: int) -> dict:
+        self._page(session, page)
+        return {"angle": scan_clean.tilt(self._doc(session).doc, page)}
+
     def headings(self, session: str) -> list[dict]:
         return rebuild.headings(self._doc(session).doc)
 
@@ -359,7 +364,7 @@ class PdfEngine:
         """The text in a part of a page, for rewriting it freely."""
         self._page(session, page)
         try:
-            return text_flow.describe_section(self._doc(session).doc, page, rect)
+            return text_section.describe(self._doc(session).doc, page, rect)
         except EditRefused as exc:
             raise PdfError("refused", str(exc)) from exc
 

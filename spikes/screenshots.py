@@ -75,6 +75,9 @@ def smart_edit(win, view, wait, shot, out: Path) -> None:
     win.ribbon.set_tab("edit")
     wait(lambda: view.layer.contents(0) is not None, 5)
     run = next(r for r in view.layer.contents(0)["runs"] if "Meilensteine" in r["text"])
+    x0, y0, x1, y1 = view.canvas.page_matrix(0).apply_rect(tuple(run["rect"]))
+    QTest.mouseMove(view.canvas.viewport(), QPoint(round((x0 + x1) / 2), round((y0 + y1) / 2)))
+    shot("hover-paragraph-light")
     view.layer.edit_paragraph(0, run)
     wait(lambda: view.layer.editor is not None, 5)
     editor = view.layer.editor

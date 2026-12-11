@@ -298,7 +298,7 @@ class StyleBar(QWidget):
             return self.tr("{0} Objekte").format(count) if count > 1 else ""
         return {
             "edit": self.tr(
-                "Auf Text oder Bilder klicken. Ein Rahmen um mehrere Absätze schreibt sie neu."
+                "Auf Text oder Bilder klicken. Am Rand lässt sich ein Absatz verschieben."
             ),
             "add_text": self.tr("Klicken und lostippen, oder einen Rahmen aufziehen."),
             "add_image": self.tr("Klicken oder einen Rahmen aufziehen, dann ein Bild wählen."),

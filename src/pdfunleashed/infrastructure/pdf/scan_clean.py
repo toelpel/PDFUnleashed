@@ -18,6 +18,7 @@ from .page_layout import _move_annotation, _shown
 
 LOOK_PIXELS = 900  # longest side of the picture that is examined
 MAX_ANGLE, LEAST_ANGLE = 8.0, 0.25
+WIDE_ANGLE = 25.0  # for a page somebody looks at
 MAX_POINTS = 5000
 COVERING = 0.6  # of the page; then it is a scan
 
@@ -46,7 +47,7 @@ def examine(doc: pymupdf.Document, pno: int) -> dict:
     paper = _paper(b"".join(rows))
     blank = _is_blank(rows, paper) and not page.first_annot and not page.first_widget
     grey = any(_levels(doc, i["xref"]) for i in scans)
-    angle = 0.0 if blank or page.first_widget else _skew(rows, paper)
+    angle = 0.0 if blank or page.first_widget else _skew(rows, paper) or 0.0
     return {"scan": True, "blank": blank, "angle": angle, "grey": grey and not blank}
 
 
@@ -63,8 +64,28 @@ def _is_blank(rows: list[bytes], paper: int) -> bool:
     return dark < 0.0002 * (h - 2 * top) * (w - 2 * left)
 
 
-def _skew(rows: list[bytes], paper: int) -> float:
-    """Degrees by which lines of text go down to the right; 0 if that is not clear."""
+def tilt(doc: pymupdf.Document, pno: int) -> float | None:
+    """Degrees by which the lines of a page go down to the right as it is seen; None if unclear."""
+    page = doc[pno]
+    turn, ways = page.rotation_matrix, Counter()
+    for span in page.get_texttrace():
+        if span["type"] != 3:  # seen
+            x, y = span["dir"]
+            angle = math.degrees(math.atan2(x * turn.b + y * turn.d, x * turn.a + y * turn.c))
+            ways[round((angle + 45) % 90 - 45, 1)] += len(span["chars"])
+    if sum(ways.values()) >= 20:
+        angle, count = ways.most_common(1)[0]
+        near = sum(n for a, n in ways.items() if abs(a - angle) <= 0.15)
+        return angle if count and near > 0.5 * sum(ways.values()) else None
+    scale = min(2.0, LOOK_PIXELS / max(page.rect.width, page.rect.height))
+    pix = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), colorspace=pymupdf.csGRAY,
+                          alpha=False, annots=False)  # fmt: skip
+    rows = [pix.samples[y * pix.stride : y * pix.stride + pix.width] for y in range(pix.height)]
+    return _skew(rows, _paper(pix.samples), WIDE_ANGLE)
+
+
+def _skew(rows: list[bytes], paper: int, most: float = MAX_ANGLE) -> float | None:
+    """Degrees by which lines of text go down to the right; None if that is not clear."""
     h, w = len(rows), len(rows[0])
     top, left, limit = h // 25, w // 25, int(paper * 0.65)
     dark = bytes(1 if v < limit else 0 for v in range(256))
@@ -73,7 +94,7 @@ def _skew(rows: list[bytes], paper: int) -> float:
         here, below = rows[y].translate(dark), rows[y + 1].translate(dark)
         points += [(x, y) for x in range(left, w - left) if here[x] and not below[x]]
     if len(points) < 150:
-        return 0.0
+        return None
     points = points[:: max(1, len(points) // MAX_POINTS)]
 
     def merit(angle: float) -> float:
@@ -81,12 +102,14 @@ def _skew(rows: list[bytes], paper: int) -> float:
         bins = Counter(round(y - x * slope) for x, y in points)
         return sum(n * n for n in bins.values())
 
-    coarse = {a / 2: merit(a / 2) for a in range(int(-2 * MAX_ANGLE), int(2 * MAX_ANGLE) + 1)}
+    coarse = {a / 2: merit(a / 2) for a in range(int(-2 * most), int(2 * most) + 1)}
     best = max(coarse, key=coarse.get)
     fine = {best + k / 20: merit(best + k / 20) for k in range(-10, 11)}
     angle = max(fine, key=fine.get)
     usual = sorted(coarse.values())[len(coarse) // 2]
-    if fine[angle] < 1.6 * usual or fine[angle] < 1.05 * coarse[0.0] or abs(angle) >= MAX_ANGLE:
+    if fine[angle] < 1.6 * usual or abs(angle) >= most:
+        return None
+    if fine[angle] < 1.05 * coarse[0.0]:
         return 0.0
     return round(angle, 2) if abs(angle) >= LEAST_ANGLE else 0.0
 

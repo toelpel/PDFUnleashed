@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pymupdf
 
-from . import annotations, fonts, images, redaction, system_fonts, text_flow
+from . import annotations, fonts, images, redaction, system_fonts, text_flow, text_section
 from .errors import PdfError
 from .font_codec import FontUnsupported
 from .objects import PageContent, pdf_to_page
@@ -21,6 +21,7 @@ LABELS = {
     "scan_text": "Text im Scan ersetzen",
     "paragraph": "Absatz ändern",
     "section": "Abschnitt umschreiben",
+    "move_text": "Text verschieben",
     "replace": "Text ersetzen",
     "add": "Objekt hinzufügen",
     "update": "Objekt ändern",
@@ -63,6 +64,7 @@ def describe(doc: pymupdf.Document, pno: int) -> dict:
         for i, hit in enumerate(images.find_images(content))
     ]
     return {
+        "paras": text_section.paragraphs(doc, pno),
         "objects": objects,
         "images": pictures,
         "annots": annotations.listing(page),
@@ -185,7 +187,11 @@ def _paragraph(doc, pno, **args):
 
 
 def _section(doc, pno, rect, old, text):
-    return text_flow.edit_section(doc, pno, rect, old, text)
+    return text_section.rewrite(doc, pno, rect, old, text)
+
+
+def _move_text(doc, pno, rect, dx, dy):
+    return text_section.move(doc, pno, rect, dx, dy)
 
 
 def _replace_hits(doc, pno, hits, replacement, substitute=False):
@@ -521,6 +527,7 @@ _ACTIONS = {
     "scan_text": _scan_text,
     "paragraph": _paragraph,
     "section": _section,
+    "move_text": _move_text,
     "replace": _replace_hits,
     "add": _add,
     "update": _update,

@@ -151,7 +151,9 @@ class TextModel:
                 case "T*":
                     line, along = Matrix(1, 0, 0, 1, 0, -state.leading).then(line), 0.0
                 case "gs" if args:
-                    state = replace(state, gs=(*state.gs, args[0].value))
+                    # Word sets the same one again and again.
+                    rest = [g for g in state.gs if g != args[0].value]
+                    state = replace(state, gs=(*rest, args[0].value))
                 case "Tj" | "TJ" | "'" | '"':
                     before = line, along
                     if name in ("'", '"'):

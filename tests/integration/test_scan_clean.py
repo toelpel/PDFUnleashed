@@ -154,3 +154,25 @@ def test_form_fields_do_not_turn(tmp_path):
     with pytest.raises(PdfError, match="90"):
         d.turn([0], 2)
     d.close()
+
+
+@pytest.mark.parametrize("rotation", [0, 90, 180, 270])
+@pytest.mark.parametrize("angle", [0, 0.6, -6.9, 14])
+def test_tilt_of_real_text(rotation, angle):
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_textbox((72, 72, 500, 700), "Eine Seite mit richtigem Text. " * 30, fontsize=11)
+    page.set_rotation(rotation)
+    if angle:
+        scan_clean.straighten(doc, 0, -angle)  # turns clockwise
+    found = scan_clean.tilt(doc, 0)
+    assert found == pytest.approx(0 if rotation in (90, 270) and not angle else angle, abs=0.11)
+    if angle:
+        scan_clean.straighten(doc, 0, found)
+        assert abs(scan_clean.tilt(doc, 0)) <= 0.1
+
+
+def test_tilt_of_nothing_is_unknown():
+    doc = pymupdf.open()
+    doc.new_page()
+    assert scan_clean.tilt(doc, 0) is None

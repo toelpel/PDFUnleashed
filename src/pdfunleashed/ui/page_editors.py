@@ -564,14 +564,26 @@ class SectionEditor(ParagraphEditor):
 
     action = "section"
 
-    def __init__(self, layer: EditLayer, page: int, found: dict):
+    def __init__(self, layer: EditLayer, page: int, found: dict, run: dict | None = None):
         style = {**found["style"], "name": _SCREEN_FONT[found["style"]["family"]]}
-        super().__init__(layer, page, {**found, "runs": [[0, found["text"]]], "styles": [style]})
+        super().__init__(
+            layer, page, {**found, "runs": [[0, found["text"]]], "styles": [style]}, run
+        )
         self.free.hide()
         self.field.setAccessibleName(self.tr("Abschnitt umschreiben"))
 
     def _hint(self) -> str:
-        return self.tr("Der Abschnitt wird zu einem eigenen Textkasten in ähnlicher Schrift.")
+        return self.tr(
+            "Text ändern, oder mit dem Häkchen einen Textkasten daraus machen, der sich "
+            "verschieben lässt. Die Schrift wird durch eine ähnliche ersetzt."
+        )
+
+    def _accept(self) -> None:
+        if self.state == "same":  # the box itself is wanted
+            self.state = "ok"
+            self.done.emit(True)
+        else:
+            super()._accept()
 
     def set_text(self, text: str) -> None:
         self.field.selectAll()
