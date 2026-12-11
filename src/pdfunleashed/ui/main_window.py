@@ -540,6 +540,7 @@ class MainWindow(QMainWindow):
         view.search.replace_all.connect(lambda *a: self._replace_all(view, *a))
         view.layer.tool_finished.connect(self._base_tool)
         view.layer.selection_changed.connect(self._sync)
+        view.layer.refused.connect(view.notice)
         view.layer.read_wanted.connect(lambda n, box: self._recognise_area(view, n, box))
         view.layer.area_changed.connect(self._sync)
         view.layer.image_wanted.connect(lambda place: self._choose_image(view, place))

@@ -20,6 +20,7 @@ LABELS = {
     "text": "Text ersetzen",
     "scan_text": "Text im Scan ersetzen",
     "paragraph": "Absatz ändern",
+    "section": "Abschnitt umschreiben",
     "replace": "Text ersetzen",
     "add": "Objekt hinzufügen",
     "update": "Objekt ändern",
@@ -181,6 +182,10 @@ def _replace_text(doc, pno, needle, replacement, x, y, code="", font="", substit
 
 def _paragraph(doc, pno, **args):
     return text_flow.edit_block(doc, pno, **args)
+
+
+def _section(doc, pno, rect, old, text):
+    return text_flow.edit_section(doc, pno, rect, old, text)
 
 
 def _replace_hits(doc, pno, hits, replacement, substitute=False):
@@ -515,6 +520,7 @@ _ACTIONS = {
     "text": _replace_text,
     "scan_text": _scan_text,
     "paragraph": _paragraph,
+    "section": _section,
     "replace": _replace_hits,
     "add": _add,
     "update": _update,

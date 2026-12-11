@@ -391,9 +391,9 @@ class ParagraphEditor(_LiveEditor):
     action = "paragraph"
     STYLE = QTextFormat.Property.UserProperty
 
-    def __init__(self, layer: EditLayer, page: int, block: dict):
+    def __init__(self, layer: EditLayer, page: int, block: dict, run: dict | None = None):
         super().__init__(layer, page, block["rect"])
-        self.block = block
+        self.block, self.run = block, run
         self.field = QTextEdit()
         self.field.setObjectName("paragraph")
         self.field.setAcceptRichText(False)
@@ -407,6 +407,18 @@ class ParagraphEditor(_LiveEditor):
         row = QHBoxLayout()
         row.setSpacing(theme.SPACE_XS)
         row.addWidget(self.status, 1)
+        self.line = IconButton(icon_=icon("minus"), label=self.tr("Nur diese Zeile bearbeiten"))
+        self.line.clicked.connect(lambda: self.layer.edit_line(self.page, self.run))
+        self.line.setVisible(run is not None)
+        self.free = QPushButton(self.tr("Frei umschreiben"))
+        self.free.setToolTip(self.tr(
+            "Macht daraus einen eigenen Textkasten: beliebig lang, danach verschiebbar und frei "
+            "gestaltbar.\nDie Schrift wird durch eine ähnliche ersetzt, Hervorhebungen einzelner "
+            "Wörter gehen verloren."
+        ))  # fmt: skip
+        self.free.clicked.connect(self._free)
+        row.addWidget(self.line)
+        row.addWidget(self.free)
         row.addWidget(self._ok)
         row.addWidget(self._cancel)
         box = QVBoxLayout(self)
@@ -417,8 +429,23 @@ class ParagraphEditor(_LiveEditor):
         box.addWidget(self.swap, 0, Qt.AlignmentFlag.AlignLeft)
         box.addLayout(row)
         self.field.textChanged.connect(self._typed)
-        self._show("same", self.tr("Die Seite zeigt das Ergebnis beim Tippen. "
-                                   "Enter beginnt eine neue Zeile."))  # fmt: skip
+        self._show("same", self._hint())
+
+    def _hint(self) -> str:
+        return self.tr("Die Seite zeigt das Ergebnis beim Tippen. Enter beginnt eine neue Zeile.")
+
+    def _free(self) -> None:
+        typed = None if self._unchanged() else self.text()
+        self.layer.edit_section(self.page, self.rect, typed)
+
+    def text(self) -> str:
+        return "".join(t for _, t in self.runs())
+
+    def put_caret(self, at: int) -> None:
+        cursor = self.field.textCursor()
+        cursor.setPosition(max(0, min(at, self.field.document().characterCount() - 1)))
+        self.field.setTextCursor(cursor)
+        self.field.ensureCursorVisible()
 
     def _accept_label(self) -> str:
         return self.tr("Übernehmen (Ctrl+Enter)")
@@ -477,7 +504,7 @@ class ParagraphEditor(_LiveEditor):
                 "push": self.push.isChecked(), "substitute": self._substitute}  # fmt: skip
 
     def _unchanged(self) -> bool:
-        return "".join(t for _, t in self.runs()) == self.block["text"]
+        return self.text() == self.block["text"]
 
     def _typed(self) -> None:
         super()._typed()
@@ -512,7 +539,7 @@ class ParagraphEditor(_LiveEditor):
         view = self.layer.canvas.viewport().height()
         doc.setTextWidth(max(200, self.width() - 40))
         tall = round(doc.size().height()) + 8
-        self.field.setFixedHeight(max(64, min(tall, 240, round(view * 0.45))))
+        self.field.setFixedHeight(max(64, min(tall, 360, round(view * 0.45))))
         super().place()
 
     def eventFilter(self, _source, event) -> bool:
@@ -529,6 +556,45 @@ class ParagraphEditor(_LiveEditor):
 
     def focus(self) -> None:
         self.field.setFocus()
+
+
+class SectionEditor(ParagraphEditor):
+    """Rewrites a part of the page without regard to its old lines and fonts."""
+
+    action = "section"
+
+    def __init__(self, layer: EditLayer, page: int, found: dict):
+        style = {**found["style"], "name": ""}
+        super().__init__(layer, page, {**found, "runs": [[0, found["text"]]], "styles": [style]})
+        self.free.hide()
+        self.field.setAccessibleName(self.tr("Abschnitt umschreiben"))
+
+    def _hint(self) -> str:
+        return self.tr("Der Abschnitt wird zu einem eigenen Textkasten in ähnlicher Schrift.")
+
+    def set_text(self, text: str) -> None:
+        self.field.selectAll()
+        self.field.textCursor().insertText(text)
+
+    def _args(self) -> dict:
+        return {"rect": list(self.rect), "old": self.block["text"], "text": self.text()}
+
+    def apply(self) -> None:
+        if self.state == "ok":
+            self.layer.ask(self.page, self.action, self._args(), self.layer.select_made(self.page))
+
+    def _success(self, made: dict) -> str:
+        parts = []
+        if not made.get("made"):
+            parts.append(self.tr("Der Text wird gelöscht."))
+        elif made.get("over"):
+            parts.append(self.tr("Achtung: überdeckt anderen Text. Der Kasten lässt sich "
+                                 "nachher verschieben."))  # fmt: skip
+        else:
+            parts.append(self.tr("Passt, in ähnlicher Schrift."))
+        if made.get("marks"):
+            parts.append(self.tr("Links und Linien bleiben, wo sie sind."))
+        return " ".join([*parts, self.tr("Ctrl+Enter übernimmt.")])
 
 
 class NoteEditor(_Editor):

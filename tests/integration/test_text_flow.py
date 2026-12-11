@@ -483,3 +483,60 @@ def test_preview_keeps_nothing(engine):
     e.preview("s", page, scale=1.0, clip=[0, 0, 100, 100], action="replace", args=args)
     assert e._doc("s").doc[0].get_text() == before
     assert not e._doc("s").describe()["undo"]
+
+
+# ------------------------------------------------------------------ rewriting a section freely
+def test_a_section_becomes_a_box_of_its_own(tmp_path):
+    doc = paragraph()
+    doc[0].insert_text((72, 60), "Titel bleibt", fontsize=18)
+    doc[0].insert_text((72, 400), "Fuss bleibt", fontsize=9)
+    rect = [40, 85, 500, 300]
+    found = text_flow.describe_section(doc, 0, rect)
+    assert found["text"] == TEXT and found["style"]["size"] == SIZE
+    made = text_flow.edit_section(doc, 0, rect, TEXT, "Kurz.\n\nUnd lang. " + "Wort " * 100)
+    assert len(made["made"]) == 1 and not made["over"]
+    file = tmp_path / "neu.pdf"
+    doc.save(file, garbage=3)
+    text = pymupdf.open(file)[0].get_text()
+    assert "Auftraggeber" not in text and "Kurz." in text
+    assert "Titel bleibt" in text and "Fuss bleibt" in text
+    assert b"Auftraggeber" not in file.read_bytes()
+
+
+def test_a_long_section_says_that_it_covers_text():
+    doc = paragraph()
+    doc[0].insert_text((72, 230), "Steht darunter", fontsize=11)
+    made = text_flow.edit_section(doc, 0, [40, 85, 500, 200], TEXT, TEXT + " mehr" * 200)
+    assert made["over"]
+
+
+def test_a_section_can_be_emptied_and_side_by_side_is_refused():
+    doc = paragraph()
+    doc[0].insert_text((400, TOP), "Andere Spalte", fontsize=11)
+    with pytest.raises(EditRefused, match="nebeneinander"):
+        text_flow.describe_section(doc, 0, [40, 85, 580, 300])
+    text_flow.edit_section(doc, 0, [40, 85, 340, 300], TEXT, "")
+    assert doc[0].get_text().split() == ["Andere", "Spalte"]
+
+
+@pytest.mark.parametrize("turn", [90, 180, 270])
+def test_a_section_of_a_turned_page(turn):
+    doc = paragraph()
+    doc[0].set_rotation(turn)
+    with pytest.raises(EditRefused, match="waagrecht"):
+        text_flow.describe_section(doc, 0, [40, 85, 500, 300])
+
+
+def test_a_section_of_a_page_that_stands_upright_by_rotation():
+    doc = pymupdf.open()
+    page = doc.new_page(width=842, height=595)
+    page.insert_text((100, 400), "Steht richtig", fontsize=12, rotate=90)
+    page.set_rotation(90)
+    found = text_flow.describe_section(doc, 0, [60, 100, 200, 500])
+    assert found["text"] == "Steht richtig"
+    at = page.get_text("words")[0]
+    before = pymupdf.Rect(at[:4]) * page.rotation_matrix
+    text_flow.edit_section(doc, 0, [60, 100, 200, 500], found["text"], "Steht noch richtig")
+    page = doc[0]
+    after = pymupdf.Rect(page.get_text("words")[0][:4]) * page.rotation_matrix
+    assert abs(after.x0 - before.x0) < 2 and abs(after.y1 - before.y1) < 4

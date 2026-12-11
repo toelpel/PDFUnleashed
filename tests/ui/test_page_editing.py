@@ -57,7 +57,7 @@ def middle(rect):
 
 def test_replace_text_with_preview(qtbot, win, page):  # noqa: F811
     run = run_at(page, "Zahlbar")
-    click(page, *middle(run["rect"]))
+    page.layer.edit_line(0, run)
     editor = page.layer.editor
     assert isinstance(editor, RunEditor)
     assert editor.field.text() == run["text"]
@@ -76,7 +76,7 @@ def test_replace_text_with_preview(qtbot, win, page):  # noqa: F811
 
 
 def test_escape_discards_a_text_change(qtbot, win, page):  # noqa: F811
-    click(page, *middle(run_at(page, "Zahlbar")["rect"]))
+    page.layer.edit_line(0, run_at(page, "Zahlbar"))
     editor = page.layer.editor
     QTest.keyClicks(editor.field, "xx")
     QTest.keyClick(editor.field, Qt.Key.Key_Escape)
@@ -86,7 +86,7 @@ def test_escape_discards_a_text_change(qtbot, win, page):  # noqa: F811
 
 
 def test_impossible_text_explains_itself_and_stays(qtbot, page):
-    click(page, *middle(run_at(page, "Zahlbar")["rect"]))
+    page.layer.edit_line(0, run_at(page, "Zahlbar"))
     editor = page.layer.editor
     QTest.keyClicks(editor.field, " noch viel mehr Text" * 8)
     qtbot.waitUntil(lambda: editor.state == "refused", timeout=15000)
@@ -98,7 +98,7 @@ def test_impossible_text_explains_itself_and_stays(qtbot, page):
 
 
 def test_characters_missing_in_the_font(qtbot, win, page):  # noqa: F811
-    click(page, *middle(run_at(page, "Zahlbar")["rect"]))
+    page.layer.edit_line(0, run_at(page, "Zahlbar"))
     editor = page.layer.editor
     editor.field.setText(editor.run["text"].replace("Zahlbar", chr(0x10C) + "ahlbar"))
     editor._typed()

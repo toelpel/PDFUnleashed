@@ -21,7 +21,7 @@ from pdfunleashed.infrastructure.worker.client import WorkerClient
 
 from . import theme
 from .form_fields import FieldEditor, paint_fields
-from .page_editors import BoxEditor, NoteEditor, ParagraphEditor, RunEditor
+from .page_editors import BoxEditor, NoteEditor, ParagraphEditor, RunEditor, SectionEditor
 from .strokes import distance, line_box, relative, simplify
 
 if TYPE_CHECKING:
@@ -82,6 +82,7 @@ class EditLayer(QObject):
     tool_finished = Signal()  # a placing tool has done its work
     image_wanted = Signal(object)  # callback that takes a path
     read_wanted = Signal(int, list)  # page, part of it as it is seen: recognise its text
+    refused = Signal(str)  # why something cannot be edited
     area_changed = Signal()  # a part of a page was marked, or no longer is
 
     def __init__(self, canvas: PageCanvas, worker: WorkerClient, session: str):
@@ -102,6 +103,7 @@ class EditLayer(QObject):
         self._preview: tuple[tuple, QRectF, QPixmap] | None = None
         self.area: tuple[int, list[float]] | None = None  # page, rectangle as the page is seen
         self.cropping = False  # the handles of the selected image cut it instead of scaling it
+        self._opening = 0  # counts the clicks on text, whose paragraphs are read in the background
         self._nudge = QPointF()
         self._nudge_timer = QTimer(self, singleShot=True, interval=350)
         self._nudge_timer.timeout.connect(self._apply_nudge)
@@ -379,6 +381,7 @@ class EditLayer(QObject):
     # ------------------------------------------------------------ mouse
     def press(self, event) -> None:
         pos = event.position()
+        self._opening += 1
         if self.editor:
             typing = isinstance(self.editor, BoxEditor | NoteEditor)
             if not self.close_editor(apply=True) or typing:
@@ -424,7 +427,7 @@ class EditLayer(QObject):
             self._drag = _Drag("move", n, pos, pos)
         elif hit and not extend:
             self.select([])
-            self.edit_run(hit[0], hit[2])
+            self.edit_run(hit[0], hit[2], pos)
         else:
             if not extend:
                 self.select([])
@@ -509,7 +512,7 @@ class EditLayer(QObject):
             case "resize" if drag.moved:
                 self._commit_resize(drag)
             case "marquee" if drag.moved:
-                self.select(self._inside(drag.page, QRectF(drag.start, drag.pos).normalized()))
+                self._commit_marquee(drag.page, QRectF(drag.start, drag.pos).normalized())
             case "area" if drag.moved:
                 a, b = (
                     self._to_display(drag.page, drag.start),
@@ -539,6 +542,19 @@ class EditLayer(QObject):
                 return list(self.canvas.to_display(n).apply_rect((x0, y0, x1, y1)))
         return None
 
+    def _commit_marquee(self, n: int, area: QRectF) -> None:
+        """Select the things inside, or rewrite the text if there is nothing else."""
+        self.select(self._inside(n, area))
+        if self.selection:
+            return
+        box = QRectF(self._to_page(n, area.topLeft()), self._to_page(n, area.bottomRight()))
+        box = box.normalized()
+        for run in (self.contents(n) or {}).get("runs", ()):
+            x0, y0, x1, y1 = run["rect"]
+            if "scan" not in run and box.contains(QPointF((x0 + x1) / 2, (y0 + y1) / 2)):
+                self.edit_section(n, list(box.getCoords()))
+                return
+
     def _inside(self, n: int, area: QRectF) -> list[Ref]:
         found, out = self.contents(n) or {}, []
         for kind, (name, key) in _LISTS.items():
@@ -559,7 +575,7 @@ class EditLayer(QObject):
         elif (
             hit and hit[1] == "run" and "scan" not in hit[2]
             # The first click has opened the editor for the line.
-            and isinstance(self.editor, RunEditor) and self.editor.state == "same"
+            and type(self.editor) is RunEditor and self.editor.state == "same"
         ):  # fmt: skip
             self.edit_paragraph(hit[0], hit[2])
 
@@ -656,7 +672,7 @@ class EditLayer(QObject):
     def ask(self, page: int, action: str, args: dict, then=None) -> None:
         self.edit_requested.emit(page, action, args, then)
 
-    def _select_made(self, page: int) -> Callable[[dict], None]:
+    def select_made(self, page: int) -> Callable[[dict], None]:
         def then(made: dict) -> None:
             if self.tool != "edit":
                 return
@@ -739,7 +755,7 @@ class EditLayer(QObject):
         if ref.kind == "image":
             rect = self._m(ref.page).inverted().apply_rect(corners)
             self.ask(ref.page, "resize_picture", {"index": ref.key, "rect": list(rect)},
-                     self._select_made(ref.page))  # fmt: skip
+                     self.select_made(ref.page))  # fmt: skip
             return
         values = {"box": list(self._frame(ref.page, data).inverted().apply_rect(corners))}
         if data["type"] == "text":
@@ -773,7 +789,7 @@ class EditLayer(QObject):
             crop = within(corners, self._quad(ref, data).getCoords())
 
             def then(made: dict) -> None:
-                self._select_made(ref.page)(made)
+                self.select_made(ref.page)(made)
                 self.set_cropping(True)
 
             self.ask(ref.page, "crop_picture",
@@ -816,7 +832,7 @@ class EditLayer(QObject):
             path, style = self._shape_path(tool, drag.start, drag.pos), dict(self.style)
             self._ghost(n, lambda p: self._paint_path(p, path, tool, style))
             self.ask(n, "add", {"objects": [obj], "label": "Form hinzufügen"},
-                     self._select_made(n))  # fmt: skip
+                     self.select_made(n))  # fmt: skip
             self.tool_finished.emit()
 
     def _commit_ink(self, drag: _Drag) -> None:
@@ -832,7 +848,7 @@ class EditLayer(QObject):
     def _place_image(self, n: int, box: list[float]) -> None:
         def chosen(path: str) -> None:
             self.ask(n, "add", {"objects": [{"type": "image", "path": path, "box": box}],
-                                "label": "Bild hinzufügen"}, self._select_made(n))  # fmt: skip
+                                "label": "Bild hinzufügen"}, self.select_made(n))  # fmt: skip
 
         self.tool_finished.emit()
         self.image_wanted.emit(chosen)
@@ -849,7 +865,7 @@ class EditLayer(QObject):
         obj = {"type": "ink", "box": [x, y, x + w, y + h], "points": strokes,
                "stroke": PEN, "width": max(0.8, w / 90)}  # fmt: skip
         self.ask(n, "add", {"objects": [obj], "label": "Unterschrift einfügen"},
-                 self._select_made(n))  # fmt: skip
+                 self.select_made(n))  # fmt: skip
         self.tool_finished.emit()
 
     def _place_tick(self, n: int, box: list[float], dragged: bool) -> None:
@@ -878,7 +894,7 @@ class EditLayer(QObject):
         p, text = self._to_page(n, pos), self.style["stamp"]
         self.ask(n, "stamp", {"x": p.x(), "y": p.y(), "text": text,
                               "colour": STAMPS.get(text, "#b42318")},
-                 self._select_made(n))  # fmt: skip
+                 self.select_made(n))  # fmt: skip
         self.tool_finished.emit()
 
     # ------------------------------------------------------------ commands
@@ -936,20 +952,20 @@ class EditLayer(QObject):
             else o
             for o in objects
         ]
-        self.ask(n, "add", {"objects": shifted, "label": "Objekte einfügen"}, self._select_made(n))
+        self.ask(n, "add", {"objects": shifted, "label": "Objekte einfügen"}, self.select_made(n))
 
     def paste_image(self, path: str) -> None:
         n = self.canvas.current_page
         w, h = self.canvas.page_size(n)
         obj = {"type": "image", "path": path, "box": [w / 2, h / 2, w / 2, h / 2]}
-        self.ask(n, "add", {"objects": [obj], "label": "Bild einfügen"}, self._select_made(n))
+        self.ask(n, "add", {"objects": [obj], "label": "Bild einfügen"}, self.select_made(n))
 
     def paste_text(self, text: str) -> None:
         n = self.canvas.current_page
         w, h = self.canvas.page_size(n)
         obj = {"type": "text", "text": text[:5000], "box": [w * 0.15, h * 0.4, w * 0.85, h * 0.5],
                **{k: self.style[k] for k in TEXT_STYLE}}  # fmt: skip
-        self.ask(n, "add", {"objects": [obj], "label": "Text einfügen"}, self._select_made(n))
+        self.ask(n, "add", {"objects": [obj], "label": "Text einfügen"}, self.select_made(n))
 
     def mark(self, kind: str) -> bool:
         """Mark the selected text. False if there is none."""
@@ -1012,7 +1028,7 @@ class EditLayer(QObject):
         def apply(text: str, style: dict) -> None:
             if text.strip():
                 self.ask(n, "add", {"objects": [{**obj, **style, "text": text}],
-                                    "label": "Text hinzufügen"}, self._select_made(n))  # fmt: skip
+                                    "label": "Text hinzufügen"}, self.select_made(n))  # fmt: skip
 
         def area() -> QRectF:
             r, k = self.canvas.page_rect(n), zoom_to_scale(self.canvas.zoom)
@@ -1035,12 +1051,58 @@ class EditLayer(QObject):
         self._open_editor(BoxEditor(self, ref.page, area, data["text"], style, apply,
                                     grow=bool(data.get("fit"))))  # fmt: skip
 
-    def edit_run(self, n: int, run: dict) -> None:
+    def edit_run(self, n: int, run: dict, pos: QPointF | None = None) -> None:
+        """Edit the text at a place: its whole paragraph, or the line if that is all there is."""
+        if "scan" in run:
+            self.edit_line(n, run)
+        else:
+            self.edit_paragraph(n, run, pos=pos, clicked=True)
+
+    def edit_line(self, n: int, run: dict) -> None:
+        self.clear_preview()
         self._open_editor(RunEditor(self, n, run))
 
-    def edit_paragraph(self, n: int, run: dict, typed: tuple[str, str] | None = None) -> None:
-        """Edit the whole block around a run; ``typed`` is what was already changed in it."""
+    def edit_section(self, n: int, rect: list[float], typed: str | None = None) -> None:
+        """Rewrite everything in a part of the page; ``typed`` is what was already changed."""
         before = self.editor
+
+        def ready(found: dict, _payload) -> None:
+            if self.editor is not before:
+                return
+            self.clear_preview()
+            editor = SectionEditor(self, n, found)
+            self._open_editor(editor)
+            if typed is not None:
+                editor.set_text(typed)
+
+        def wrong(_code: str, message: str) -> None:
+            if self.editor is not before:
+                return
+            if isinstance(before, ParagraphEditor):
+                before._show(before.state, message)
+            else:
+                self.refused.emit(message)
+
+        self._worker.request(
+            "section", {"session": self._session, "page": n, "rect": rect}, ready, wrong,
+            priority=2, group=f"{self._group}:preview",
+        )  # fmt: skip
+
+    def edit_paragraph(
+        self, n: int, run: dict, typed: tuple[str, str] | None = None,
+        pos: QPointF | None = None, clicked: bool = False,
+    ) -> None:  # fmt: skip
+        """Edit the whole block around a run; ``typed`` is what was already changed in it.
+
+        After a mere click, a line that stands alone or is in no block is edited by itself.
+        """
+        before = self.editor
+        self._opening += 1
+        turn = self._opening
+        share = 1.0
+        if pos is not None:
+            left, _, right, _ = self._m(n).apply_rect(tuple(run["rect"]))
+            share = max(0.0, min((pos.x() - left) / max(1.0, right - left), 1.0))
         x0, y0, x1, y1 = run["rect"]
         along = run["dir"][0]
         at = {"x": (x0 + x1) / 2, "y": run["origin"][1]} if along else {
@@ -1049,14 +1111,26 @@ class EditLayer(QObject):
         def ready(block: dict, _payload) -> None:
             if self.editor is not before:
                 return  # something else was clicked meanwhile
+            if clicked:
+                if turn != self._opening or self.tool != "edit":
+                    return
+                alone = block["lines"] == 1 and block["text"].strip() == run["text"].strip()
+                if alone:
+                    self.edit_line(n, run)
+                    return
             self.clear_preview()
-            editor = ParagraphEditor(self, n, block)
+            editor = ParagraphEditor(self, n, block, run)
             self._open_editor(editor)
+            if pos is not None and (start := block["text"].find(run["text"].strip())) >= 0:
+                editor.put_caret(start + round(share * len(run["text"])))
             if typed:
                 editor.replace_first(*typed)
 
         def wrong(_code: str, message: str) -> None:
-            if self.editor is before and isinstance(before, RunEditor):
+            if clicked:
+                if turn == self._opening and self.editor is before and self.tool == "edit":
+                    self.edit_line(n, run)
+            elif self.editor is before and isinstance(before, RunEditor):
                 before._show(before.state, message)
 
         self._worker.request(
@@ -1070,7 +1144,7 @@ class EditLayer(QObject):
         def apply(text: str) -> None:
             if text.strip():
                 self.ask(n, "note", {"x": p.x(), "y": p.y(), "text": text.strip()},
-                         self._select_made(n))  # fmt: skip
+                         self.select_made(n))  # fmt: skip
 
         def area() -> QRectF:
             x, y = self._m(n).apply(p.x(), p.y())

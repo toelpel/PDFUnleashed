@@ -6,9 +6,9 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 from test_editing import data, open_copy, settle, win  # noqa: F401
-from test_page_editing import LEFT, at, click, middle, page, ready, run_at  # noqa: F401
+from test_page_editing import LEFT, at, click, drag, middle, page, ready, run_at  # noqa: F401
 
-from pdfunleashed.ui.page_editors import ParagraphEditor, RunEditor
+from pdfunleashed.ui.page_editors import ParagraphEditor, RunEditor, SectionEditor
 
 SENTENCE = "Der Besteller bezahlt die Rechnung innert dreissig Tagen nach Erhalt der Ware"
 
@@ -82,7 +82,7 @@ def test_escape_leaves_the_paragraph_alone(qtbot, win, letter):  # noqa: F811
 
 
 def test_the_button_takes_over_what_was_typed(qtbot, letter):
-    click(letter, *middle(run_at(letter, "bezahlt")["rect"]))
+    letter.layer.edit_line(0, run_at(letter, "bezahlt"))
     editor = letter.layer.editor
     assert isinstance(editor, RunEditor) and editor.whole.isVisible()
     editor.field.setText(editor.run["text"].replace("bezahlt", "überweist"))
@@ -104,6 +104,53 @@ def test_text_below_can_make_room(qtbot, win, letter):  # noqa: F811
     editor._accept()
     ready(qtbot, win)
     assert run_at(letter, "Grüsse")["rect"][1] > old[1] + 20
+
+
+# ------------------------------------------------------------------ whole sections
+def test_one_click_opens_the_paragraph_at_the_word(qtbot, win, letter):  # noqa: F811
+    _, y0, x1, y1 = run_at(letter, "bezahlt")["rect"]
+    click(letter, x1 - 1, (y0 + y1) / 2)
+    qtbot.waitUntil(lambda: isinstance(letter.layer.editor, ParagraphEditor), timeout=15000)
+    editor = letter.layer.editor
+    line = len(run_at(letter, "bezahlt")["text"])
+    assert abs(editor.field.textCursor().position() - line) <= 2
+    editor.line.click()  # and back to only this line
+    assert isinstance(letter.layer.editor, RunEditor)
+
+
+def test_a_line_that_stands_alone_is_edited_as_a_line(qtbot, letter):
+    run = run_at(letter, "Grüsse")
+    letter.layer.edit_run(0, run)
+    qtbot.waitUntil(lambda: letter.layer.editor is not None, timeout=15000)
+    assert isinstance(letter.layer.editor, RunEditor)
+
+
+def test_a_paragraph_is_rewritten_freely(qtbot, win, letter):  # noqa: F811
+    editor = edit_paragraph(qtbot, letter, "bezahlt")
+    put(editor, "dreissig", "sechzig")
+    editor.free.click()
+    qtbot.waitUntil(lambda: isinstance(letter.layer.editor, SectionEditor), timeout=15000)
+    editor = letter.layer.editor
+    assert "sechzig" in editor.field.toPlainText()
+    qtbot.waitUntil(lambda: editor.state == "ok", timeout=15000)
+    assert letter.layer._preview is not None and not letter.state["dirty"]
+    editor.set_text("Ganz neu geschrieben.\n\nMit einem zweiten Absatz.")
+    qtbot.waitUntil(lambda: editor.state == "ok", timeout=15000)
+    QTest.keyClick(editor.field, Qt.Key.Key_Return, Qt.KeyboardModifier.ControlModifier)
+    ready(qtbot, win)
+    assert letter.state["undo"] == "Abschnitt umschreiben"
+    assert len(letter.layer.contents(0)["objects"]) == 1 and len(letter.layer.selection) == 1
+    assert "Besteller" not in text_of(letter) or "Muster" in text_of(letter)
+    win.actions_["undo"].trigger()
+    ready(qtbot, win)
+    assert "dreissig" in text_of(letter) and not letter.layer.contents(0)["objects"]
+
+
+def test_dragging_over_text_opens_the_section(qtbot, letter):
+    drag(letter, (40, 80), (500, 190))
+    qtbot.waitUntil(lambda: isinstance(letter.layer.editor, SectionEditor), timeout=15000)
+    text = letter.layer.editor.field.toPlainText()
+    assert text.startswith("Der Besteller") and text.endswith("Freundliche Grüsse")
 
 
 # ------------------------------------------------------------------ replacing

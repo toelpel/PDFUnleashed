@@ -355,6 +355,14 @@ class PdfEngine:
         except EditRefused as exc:
             raise PdfError("refused", str(exc)) from exc
 
+    def section(self, session: str, page: int, rect: list[float]) -> dict:
+        """The text in a part of a page, for rewriting it freely."""
+        self._page(session, page)
+        try:
+            return text_flow.describe_section(self._doc(session).doc, page, rect)
+        except EditRefused as exc:
+            raise PdfError("refused", str(exc)) from exc
+
     def reading(self, session: str, page: int) -> dict:
         """What reading a page needs: its text, links and comments."""
         return {
