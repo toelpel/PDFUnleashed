@@ -172,6 +172,7 @@ class Ribbon(QWidget):
         row.addStretch(1)
         row.addWidget(self.search, 2)
         row.addWidget(theme_button)
+        self._row = row
         box = QVBoxLayout(self)
         box.setContentsMargins(0, 0, 0, 0)
         box.setSpacing(0)
@@ -183,6 +184,10 @@ class Ribbon(QWidget):
     @property
     def tab(self) -> str:
         return list(TABS)[self.tabs.currentIndex()]
+
+    def add_notice(self, button: QToolButton) -> None:
+        """Something to know that is not about the document, at the right end."""
+        self._row.insertWidget(self._row.count() - 1, button)
 
     def set_tab(self, name: str) -> None:
         self.tabs.setCurrentIndex(list(TABS).index(name))

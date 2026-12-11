@@ -88,10 +88,10 @@ def _windows(pids: list[int]) -> list[int]:
 
 
 def _alive(pids: Iterable[int]) -> list[int]:
-    return [p for p in pids if _ended(p, 0) is False]
+    return [p for p in pids if ended(p, 0) is False]
 
 
-def _ended(pid: int, wait_ms: int) -> bool:
+def ended(pid: int, wait_ms: int) -> bool:
     handle = _kernel.OpenProcess(_SYNCHRONIZE, False, pid)
     if not handle:
         return True

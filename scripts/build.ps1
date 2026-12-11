@@ -1,6 +1,7 @@
 #Requires -Version 5.1
 # Portable folder: python.org's signed embeddable Python + locked wheels + our package.
 # Produces dist\PDFUnleashed, smoke-tests it, then writes ZIP and SHA256. See docs/adr/0003-packaging.md.
+param([string]$Version)  # without: the one in pyproject.toml
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 Set-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
@@ -54,13 +55,13 @@ Get-ChildItem -LiteralPath $qt -Filter 'msvcp140*.dll' | Copy-Item -Destination 
 uv run --locked python scripts\make_icon.py "$root\PDF Unleashed.ico"; Assert-Exit 'Programmsymbol'
 
 # --- starter, documents
-$version = (Select-String -Path pyproject.toml -Pattern '^version = "([\d.]+)').Matches[0].Groups[1].Value
+if (-not $Version) { $Version = (Select-String -Path pyproject.toml -Pattern '^version = "([\d.]+)').Matches[0].Groups[1].Value }
+if ($Version -notmatch '^\d{1,4}\.\d{1,4}\.\d{1,4}$') { throw "Keine Versionsnummer: $Version" }
 $now = Get-Date
 $stamp = $now.ToString('dd.MM.yyyy, HH:mm', [cultureinfo]::InvariantCulture)  # shown to the user
-$build = $now.ToString('yyyy.M.d.Hmm', [cultureinfo]::InvariantCulture)
-Set-Content -LiteralPath "$root\build.txt" -Value $stamp -Encoding ascii
+Set-Content -LiteralPath "$root\build.txt" -Value $Version, $stamp -Encoding ascii
 $source = 'build\portable\launcher.cs'
-(Get-Content -Raw -Encoding UTF8 packaging\launcher.cs).Replace('@VERSION@', $version).Replace('@BUILD@', $build).Replace('@STAMP@', $stamp) | Set-Content -LiteralPath $source -Encoding UTF8
+(Get-Content -Raw -Encoding UTF8 packaging\launcher.cs).Replace('@VERSION@', $Version).Replace('@STAMP@', $stamp) | Set-Content -LiteralPath $source -Encoding UTF8
 $csc = "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 $icon = "/win32icon:$root\PDF Unleashed.ico"
 # The C# compiler that comes with Windows; what it makes needs nothing that Windows lacks.
@@ -87,12 +88,12 @@ try {
 
 $zip = 'dist\PDFUnleashed-win-x64.zip'
 Compress-Archive -Path $root -DestinationPath $zip -Force
-(Get-FileHash -LiteralPath $zip).Hash | Set-Content -LiteralPath "$zip.sha256"
+"$((Get-FileHash -LiteralPath $zip).Hash.ToLower())  $(Split-Path -Leaf $zip)" | Set-Content -LiteralPath "$zip.sha256"
 
 # --- setup program: the ZIP with a window around it; tried out in a sandbox folder
 $setup = 'dist\PDF-Unleashed-Setup.exe'
 $source = 'build\portable\setup.cs'
-(Get-Content -Raw -Encoding UTF8 packaging\setup.cs).Replace('@VERSION@', $version).Replace('@BUILD@', $build).Replace('@STAMP@', $stamp) | Set-Content -LiteralPath $source -Encoding UTF8
+(Get-Content -Raw -Encoding UTF8 packaging\setup.cs).Replace('@VERSION@', $Version).Replace('@STAMP@', $stamp) | Set-Content -LiteralPath $source -Encoding UTF8
 & $csc /nologo /target:winexe /platform:x64 /optimize+ /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll "/resource:$zip,program.zip" $icon "/out:$setup" $source; Assert-Exit 'Setup'
 $box = Join-Path $env:TEMP "PDF Unleashed Pr$([char]0xFC)fung $PID"
 try {
@@ -109,6 +110,9 @@ try {
     Remove-Item -Recurse -Force -LiteralPath $box -ErrorAction SilentlyContinue
     Remove-Item -Recurse -Force -LiteralPath 'HKCU:\Software\PDFUnleashedSandbox' -ErrorAction SilentlyContinue
 }
-(Get-FileHash -LiteralPath $setup).Hash | Set-Content -LiteralPath "$setup.sha256"
+"$((Get-FileHash -LiteralPath $setup).Hash.ToLower())  $(Split-Path -Leaf $setup)" | Set-Content -LiteralPath "$setup.sha256"
 $mb = [math]::Round((Get-ChildItem -LiteralPath $root -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)
+# --- what installed copies look at to learn of a newer version (ADR-0009)
+$about = [ordered]@{ version = $Version; size = (Get-Item -LiteralPath $zip).Length; sha256 = (Get-FileHash -LiteralPath $zip).Hash.ToLower() }
+[IO.File]::WriteAllText((Join-Path (Get-Location) 'dist\update.json'), ($about | ConvertTo-Json))
 Write-Host "PASS $zip (Ordner $mb MB, ZIP $([math]::Round((Get-Item $zip).Length / 1MB)) MB)"

@@ -6,8 +6,10 @@ import contextlib
 import ctypes
 import multiprocessing
 import os
+import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 from PySide6.QtCore import QLibraryInfo, QLocale, QObject, QTimer, QTranslator, Signal
@@ -72,6 +74,22 @@ def install(argv: list[str]) -> int:
         places = setup.Places(
             base / setup.NAME, base / "Menu", base / "Desktop", r"Software\PDFUnleashedSandbox"
         )
+    try:
+        return _install(root, places, argv)
+    finally:
+        if "--restart" in argv:  # the new version, or the old one if that was not possible
+            target = (places or setup.Places()).target
+            files = argv[argv.index("--restart") + 1 :]
+            with contextlib.suppress(OSError):
+                subprocess.Popen([target / setup.STARTER, *setup.MODULE, *files], cwd=target)
+
+
+def _install(root: Path, places: setup.Places | None, argv: list[str]) -> int:
+    if "--wait" in argv:  # for the program that is being updated, with its helpers
+        processes.ended(int(argv[argv.index("--wait") + 1]), 60_000)
+        until = time.monotonic() + 20
+        while setup.others(places) and time.monotonic() < until:
+            time.sleep(0.2)
     if "--close" in argv and not processes.close(setup.others(places)):
         return 3
     try:
@@ -117,9 +135,15 @@ def main() -> int:
     for path in files:
         window.open_path(path)
     QTimer.singleShot(0, lambda: window.recover(window.store.orphans()))
+    ending: list[bool] = []  # Windows is shutting down, not a time to begin something
+    app.commitDataRequest.connect(lambda _manager: ending.append(True))
+    window.start_updates(data_folder())
     window.offer_setup()
     try:
-        return app.exec()
+        code = app.exec()
+        if not ending:
+            window.finish_updates()
+        return code
     finally:
         if doorbell:
             doorbell.close()

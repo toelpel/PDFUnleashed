@@ -1,7 +1,8 @@
 [project]
 name = "pdfunleashed"
-version = "0.1.0"
-description = "Lokaler Windows-PDF-Editor"
+version = "0.9.0"
+description = "PDFs lesen, bearbeiten und ordnen. Lokal, auf Windows."
+readme = "README.md"
 requires-python = ">=3.14,<3.15"
 license = "AGPL-3.0-only"
 dependencies = [
@@ -14,6 +15,9 @@ ocr = [
     "rapidocr==3.10.1",
     "onnxruntime==1.32.0",
 ]
+
+[project.urls]
+Homepage = "https://github.com/toelpel/PDFUnleashed"
 
 [project.gui-scripts]
 pdfunleashed = "pdfunleashed.app:main"

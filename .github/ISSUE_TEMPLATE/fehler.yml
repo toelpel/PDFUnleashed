@@ -1,0 +1,28 @@
+name: Fehler melden / Bug report
+description: Etwas funktioniert nicht wie erwartet. / Something does not work as expected.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Bitte **keine privaten PDFs** hochladen: Alles hier ist öffentlich. / Please do not upload private PDFs."
+  - type: textarea
+    id: what
+    attributes:
+      label: Was ist passiert, und was haben Sie erwartet? / What happened, what did you expect?
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes:
+      label: Wie lässt es sich nachstellen? / How can it be reproduced?
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: "Datei › Über PDF Unleashed"
+    validations: { required: true }
+  - type: input
+    id: windows
+    attributes:
+      label: Windows
+      placeholder: Windows 11 25H2

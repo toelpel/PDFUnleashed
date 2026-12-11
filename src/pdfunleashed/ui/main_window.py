@@ -65,6 +65,7 @@ from .status_bar import StatusBar
 from .table_dialog import TableDialog
 from .theme import ThemeManager, ThemeMode
 from .turn_dialog import TurnDialog
+from .updates import Updates
 
 APP_NAME = "PDF Unleashed"
 OBJECT_MIME = "application/x-pdfunleashed-objects"
@@ -144,6 +145,10 @@ class MainWindow(QMainWindow):
         self.speech = SpeechBar(self._settings)
         self.speech.stopped.connect(self._sync)
         self.speech.problem.connect(lambda text: self.message.show_message("info", text))
+        self.updates = Updates(self, self._settings)
+        self.updates.said.connect(self.message.show_message)
+        self.updates.wants_restart.connect(self.close)
+        self.ribbon.add_notice(self.updates.button)
         self.empty = HomePage([
             ("merge", self.tr("Zusammenführen"), "combine"),
             ("images_to_pdf", self.tr("Bilder zu PDF"), "images"),
@@ -211,6 +216,9 @@ class MainWindow(QMainWindow):
                 lambda: self._default_action.setVisible(not setup.is_default())
             )
         fill(file, None, "shortcuts")
+        if setup.portable_root():
+            file.addAction(self.updates.search)
+            file.addAction(self.updates.automatic)
         file.addAction(self.tr("Über PDF Unleashed")).triggered.connect(lambda: about(self))
         fill(file, None, "close_tab", "quit")
 
@@ -587,6 +595,7 @@ class MainWindow(QMainWindow):
         if view.typing:
             view.settle(lambda: self._settle(view, then))
         elif view.busy:
+            self.updates.restart = False
             self.message.show_message("info", f"{view.path.name}: {view.busy}")
         elif not view.state["dirty"]:
             then()
@@ -597,6 +606,8 @@ class MainWindow(QMainWindow):
                     self.save(view, then)
                 case dialogs.DISCARD:
                     then()
+                case _:
+                    self.updates.restart = False
 
     def _remove(self, view: DocumentView, *, keep_folder: bool = False) -> None:
         if view not in self.views():
@@ -1581,6 +1592,17 @@ class MainWindow(QMainWindow):
         )
 
     # ------------------------------------------------------------ setup
+    def start_updates(self, data: Path) -> None:
+        if version := self.updates.start(data):
+            self.message.show_message(
+                "success",
+                self.tr("PDF Unleashed wurde auf Version {0} aktualisiert.").format(version),
+                (self.tr("Was ist neu?"), self.updates.show_news),
+            )
+
+    def finish_updates(self) -> None:
+        self.updates.finish([p for p in map(Path, self._settings["session"]) if p.is_file()])
+
     def offer_setup(self) -> None:
         """Once, and only in the downloaded portable folder."""
         if setup.portable_root() and not setup.is_installed() and not self._settings["asked"]:

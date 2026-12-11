@@ -15,6 +15,8 @@ from pdfunleashed.infrastructure.storage.sessions import SessionStore
 
 from .dialogs import _choose, tr
 
+SOURCE = "https://github.com/toelpel/PDFUnleashed"
+
 
 class Installer(QObject):
     """Copies the program in the background; the window stays responsive."""
@@ -63,8 +65,8 @@ def about(parent: QWidget) -> None:
     box.setTextFormat(Qt.TextFormat.PlainText)
     version = setup.build() or tr("Entwicklung")
     box.setInformativeText(
-        tr("Version vom {0}\n\nOrdner: {1}\n\nFreie Software unter der Lizenz AGPL-3.0.")
-        .format(version, root or Path(__file__).resolve().parents[2])
+        tr("Version {0}\n\nOrdner: {1}\n\nFreie Software unter der Lizenz AGPL-3.0.\nQuelltext: {2}")
+        .format(version, root or Path(__file__).resolve().parents[2], SOURCE)
     )  # fmt: skip
     box.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
     box.exec()
@@ -116,6 +118,7 @@ def uninstall() -> int:
         return 1
     kept = store.orphans()  # unsaved work is never removed along with the program
     store.close()
+    shutil.rmtree(data / "updates", ignore_errors=True)
     if not kept:
         shutil.rmtree(data, ignore_errors=True)
     setup.unregister()

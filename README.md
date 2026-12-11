@@ -1,20 +1,117 @@
+<div align="center">
+
 # PDF Unleashed
 
-Local, offline PDF editor for Windows: view, edit, comment, organise, recognise, redact,
-compare and print PDFs.
-No account, no cloud, no telemetry. Requirements: `PRD.md`. Status: `docs/report-2026-12-11.md`.
+**PDFs lesen, bearbeiten, ordnen und unterschreiben. Kostenlos, und alles bleibt auf Ihrem Computer.**
 
-## Use
-Run `PDF-Unleashed-Setup.exe`: start menu, optional desktop icon, no administrator. It then opens
-the Windows settings where PDF Unleashed can be chosen as the program for PDFs. Without installing:
-unzip `PDFUnleashed-win-x64.zip` and start **PDF Unleashed.exe**.
+[![Herunterladen](https://img.shields.io/github/v/release/toelpel/PDFUnleashed?label=Herunterladen&style=for-the-badge&color=0866db)](https://github.com/toelpel/PDFUnleashed/releases/latest)
 
-## Develop
-```powershell
-.\scripts\bootstrap.ps1                  # install locked environment
-uv run pdfunleashed [file.pdf]           # start the app
-.\scripts\test.ps1                       # lint, tests, native edit gate
-.\scripts\build.ps1                      # setup program, portable folder and ZIP in dist\
-```
+[Installieren](#installieren) · [Was es kann](#was-es-kann) · [Handbuch](docs/handbuch.md) · [Häufige Fragen](#häufige-fragen) · [English](README.en.md)
 
-Licence: AGPL-3.0-only (`LICENSE`).
+<img src="docs/images/text-bearbeiten.png" alt="Ein Absatz wird direkt im PDF umgeschrieben" width="900">
+
+</div>
+
+Ein Tippfehler im fertigen PDF, ein Formular ohne Formularfelder, ein Scan, in dem sich nichts suchen
+lässt: PDF Unleashed erledigt das in einem Programm, das aussieht wie ein normales Büroprogramm. Ohne
+Abo, ohne Konto, ohne Werbung und ohne dass Ihre Dokumente irgendwohin hochgeladen werden.
+
+## Installieren
+
+1. **[PDF-Unleashed-Setup.exe herunterladen](https://github.com/toelpel/PDFUnleashed/releases/latest/download/PDF-Unleashed-Setup.exe)** (rund 150 MB, für Windows 11)
+2. Öffnen und auf **Installieren** klicken. Administratorrechte braucht es nicht.
+
+> **Windows warnt vor dem Programm?** Das Programm ist nicht signiert, weil ein Zertifikat jedes Jahr Geld
+> kostet. Klicken Sie auf **Weitere Informationen** und dann auf **Trotzdem ausführen**.
+
+Neue Versionen kommen danach von selbst: Sie werden im Hintergrund geladen und installiert, wenn Sie
+das Programm schliessen.
+
+Lieber ohne Installation? Die **[ZIP-Datei](https://github.com/toelpel/PDFUnleashed/releases/latest/download/PDFUnleashed-win-x64.zip)** entpacken und **PDF Unleashed.exe** starten.
+
+## Was es kann
+
+### Text ändern, als wäre es Word
+
+Auf einen Absatz klicken und schreiben. Der Text fliesst neu um und behält, wo möglich, seine Schrift.
+Es wird nichts überdeckt: Der alte Text ist wirklich weg. Bilder lassen sich verschieben, zuschneiden und
+ersetzen, und mit «Suchen und ersetzen» ändern Sie ein Wort im ganzen Dokument.
+
+### Seiten ordnen
+
+Seiten mit der Maus verschieben, drehen, löschen, duplizieren oder aus anderen PDFs einfügen. Dazu
+Seitenzahlen, Kopf- und Fusszeilen, Wasserzeichen, Zusammenführen und Aufteilen.
+
+<img src="docs/images/seiten-ordnen.png" alt="Alle Seiten eines Dokuments im Überblick" width="900">
+
+### Scans und Fotos durchsuchbar machen
+
+Die Texterkennung läuft auf Ihrem Computer. Was sie nicht sicher lesen konnte, zeigt sie Ihnen zum
+Prüfen, statt still zu raten. Schiefe oder graue Scans richtet sie gerade und hellt sie auf.
+
+<img src="docs/images/texterkennung.png" alt="Erkannter Text neben dem Scan, mit unsicheren Wörtern zum Prüfen" width="900">
+
+### Schwärzen und schützen
+
+Namen, Kontonummern oder ganze Absätze markieren und schwärzen: Der Inhalt wird aus der Datei entfernt
+und nicht bloss verdeckt. Oder die Datei mit einem Passwort verschlüsseln.
+
+<img src="docs/images/schwaerzen.png" alt="Persönliche Angaben sind zum Schwärzen markiert" width="900">
+
+### Und sonst noch
+
+| | |
+|---|---|
+| ✍️ **Unterschreiben und ausfüllen** | Unterschrift einfügen, Formulare ausfüllen, Kästchen ankreuzen, auch in Formularen ohne Felder |
+| 💬 **Kommentieren** | Markieren, unterstreichen, Notizen, Stempel, Zeichnungen |
+| 🇨🇭 **QR-Rechnungen lesen** | Betrag, Konto und Referenz kopieren; warnt, wenn eine andere IBAN aufgedruckt ist |
+| 🔍 **Vergleichen** | Zwei Fassungen nebeneinander, jede Änderung markiert |
+| 📄 **Umwandeln** | Nach Word, Tabellen nach Excel, Seiten als Bilder, Bilder zu PDF |
+| 🗜️ **Verkleinern** | Grosse Dateien für den E-Mail-Versand schrumpfen |
+| 📚 **Viele Dateien auf einmal** | Text erkennen, verkleinern, umbenennen und mehr, als Stapel |
+| 🖨️ **Drucken** | Mehrere Seiten pro Blatt oder als Broschüre |
+| 🔊 **Vorlesen** | Mit den Stimmen von Windows |
+| 🌙 **Dunkles Design** | Dazu Sepia und Nacht für die Seiten selbst |
+
+<table>
+<tr>
+<td><img src="docs/images/start.png" alt="Startseite mit den zuletzt verwendeten Dateien"></td>
+<td><img src="docs/images/dunkel.png" alt="Dunkles Design"></td>
+</tr>
+</table>
+
+Wie alles geht, steht im **[Handbuch](docs/handbuch.md)**.
+
+## Ihre Dokumente bleiben bei Ihnen
+
+- Es gibt kein Konto, keine Cloud, keine Werbung und keine Statistik.
+- Dokumente, Dateinamen und Texte verlassen Ihren Computer nie.
+- Die einzige Verbindung ins Internet: einmal am Tag die Frage an GitHub, ob es eine neue Version gibt.
+  Das lässt sich unter **Datei** abschalten.
+- Ihre Originaldatei wird erst ersetzt, wenn die neue Fassung geprüft ist.
+
+## Häufige Fragen
+
+**Was kostet es?** Nichts, auch nicht im Büro. PDF Unleashed ist freie Software.
+
+**Läuft es auf Windows 10, Mac oder Linux?** Getestet ist es auf Windows 11. Auf Windows 10 läuft es
+vermutlich, geprüft ist das nicht. Für Mac und Linux gibt es keine Version.
+
+**Kann es jedes PDF bearbeiten?** Fast. Manche Dateien sind so gebaut, dass sich eine Stelle nicht sauber
+ändern lässt. Dann sagt das Programm das, statt die Datei zu beschädigen.
+
+**Darf ich mich beim Schwärzen darauf verlassen?** Der Inhalt unter der Markierung wird entfernt, und das
+Programm prüft das Ergebnis. Kontrollieren Sie heikle Dokumente vor dem Weitergeben trotzdem selbst.
+
+**Wie werde ich es wieder los?** In den Windows-Einstellungen unter «Apps».
+
+**Etwas geht nicht, oder Sie haben eine Idee?** [Schreiben Sie es hier](https://github.com/toelpel/PDFUnleashed/issues/new/choose), gerne auf Deutsch. Bitte laden Sie dabei keine privaten
+PDFs hoch.
+
+## Mitmachen
+
+Programmiert wird in Python. Wie Sie es einrichten, steht in [CONTRIBUTING.md](CONTRIBUTING.md), was sich geändert hat
+in [CHANGELOG.md](CHANGELOG.md).
+
+Lizenz: [AGPL-3.0](LICENSE). Sie dürfen das Programm frei benutzen, weitergeben und verändern; wer eine veränderte
+Fassung weitergibt, muss auch deren Quelltext offenlegen. Es enthält [freie Software anderer](docs/licenses/README.md), darunter MuPDF, Qt und RapidOCR.

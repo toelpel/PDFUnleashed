@@ -158,11 +158,12 @@ def test_the_default_program_is_asked_of_windows(monkeypatch):
     assert setup.Places().desktop.is_dir()
     monkeypatch.setattr(setup, "PROG_ID", "Nobody.Has.This")
     assert setup.is_default() is False
-    with winreg.OpenKey(
-        winreg.HKEY_CURRENT_USER,
-        r"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.pdf\UserChoice",
-    ) as key:
-        monkeypatch.setattr(setup, "PROG_ID", winreg.QueryValueEx(key, "ProgId")[0])
+    choice = r"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.pdf\UserChoice"
+    try:
+        chosen = read(choice, "ProgId")
+    except OSError:
+        pytest.skip("nobody has chosen a program for PDFs on this computer")
+    monkeypatch.setattr(setup, "PROG_ID", chosen)
     assert setup.is_default() is True
 
 

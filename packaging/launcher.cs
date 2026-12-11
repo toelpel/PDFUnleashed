@@ -9,8 +9,8 @@ using System.Windows.Forms;
 [assembly: AssemblyProduct("PDF Unleashed")]
 [assembly: AssemblyCopyright("AGPL-3.0")]
 [assembly: AssemblyVersion("@VERSION@")]
-[assembly: AssemblyFileVersion("@BUILD@")]
-[assembly: AssemblyInformationalVersion("@STAMP@")]
+[assembly: AssemblyFileVersion("@VERSION@")]
+[assembly: AssemblyInformationalVersion("@VERSION@ (@STAMP@)")]
 
 static class Launcher
 {

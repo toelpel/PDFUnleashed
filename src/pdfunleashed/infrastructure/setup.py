@@ -24,7 +24,7 @@ APP_ID = "PDFUnleashed.App"
 PROG_ID = "PDFUnleashed.Document"
 NAME = "PDF Unleashed"
 MODULE = ("-m", "pdfunleashed.app")
-_STARTER = Path("runtime") / "pythonw.exe"
+STARTER = Path("runtime") / "pythonw.exe"
 
 
 def _desktop() -> Path:
@@ -79,12 +79,12 @@ class Places:
 def portable_root() -> Path | None:
     """The folder of the packaged program, None when running from source."""
     root = Path(sys.executable).resolve().parent.parent
-    ours = (root / _STARTER).is_file() and (root / "app" / "pdfunleashed").is_dir()
+    ours = (root / STARTER).is_file() and (root / "app" / "pdfunleashed").is_dir()
     return root if ours else None
 
 
 def is_installed(places: Places | None = None) -> bool:
-    return ((places or Places()).target / _STARTER).is_file()
+    return ((places or Places()).target / STARTER).is_file()
 
 
 def runs_installed(places: Places | None = None) -> bool:
@@ -92,13 +92,24 @@ def runs_installed(places: Places | None = None) -> bool:
     return root is not None and root == (places or Places()).target.resolve()
 
 
-def build() -> str:
-    """Which version this is: the time it was built. Empty when running from source."""
-    root = portable_root()
+def _stamp(root: Path | None) -> list[str]:
+    """What the build wrote down: the version, and when it was built."""
     try:
-        return (root / "build.txt").read_text("utf-8").strip() if root else ""
-    except OSError:
-        return ""
+        text = (root / "build.txt").read_text("utf-8") if root else ""
+    except OSError, ValueError:
+        return []
+    return [line.strip() for line in text.splitlines() if line.strip()]
+
+
+def version(root: Path | None = None) -> str:
+    """Of this program, or of the one in ``root``. Empty when running from source."""
+    return next(iter(_stamp(root or portable_root())), "")
+
+
+def build() -> str:
+    """Version and time, as shown to the user. Empty when running from source."""
+    lines = _stamp(portable_root())
+    return f"{lines[0]} ({lines[1]})" if len(lines) > 1 else "".join(lines)
 
 
 def others(places: Places | None = None) -> list[int]:
@@ -126,6 +137,8 @@ def install(root: Path, places: Places | None = None, *, desktop: bool = False) 
         old = target.with_name(f"{target.name}.old-{uuid.uuid4().hex[:6]}")
         try:
             shutil.copytree(root, fresh)
+            if others(places):  # started in the meantime
+                raise PermissionError(f"{NAME} is running")
             if target.exists():
                 os.replace(target, old)  # fails as a whole while the program is running
             try:
@@ -142,7 +155,7 @@ def install(root: Path, places: Places | None = None, *, desktop: bool = False) 
 
 
 def _register(places: Places, *, desktop: bool = False) -> None:
-    starter = places.target / _STARTER
+    starter = places.target / STARTER
     icon = places.target / f"{NAME}.ico"
     for link in (places.shortcut, *([places.desktop_shortcut] if desktop else [])):
         link.parent.mkdir(parents=True, exist_ok=True)
@@ -171,8 +184,8 @@ def _register(places: Places, *, desktop: bool = False) -> None:
         ("InstallLocation", str(places.target)), ("UninstallString", f"{command} --uninstall"),
     ):  # fmt: skip
         _set(places.uninstall, name, value)
-    if version := build():
-        _set(places.uninstall, "DisplayVersion", version)
+    if number := version(places.target):
+        _set(places.uninstall, "DisplayVersion", number)
     for name in ("NoModify", "NoRepair"):
         _set(places.uninstall, name, 1)
     _notify_shell()
@@ -252,7 +265,7 @@ def _delete_tree(key: str) -> None:
 def remove_folder_later(places: Places | None = None) -> None:
     """Delete the program folder once this process, which runs from it, has ended."""
     target = (places or Places()).target.resolve()
-    if target.name != NAME or not (target / _STARTER).is_file() or '"' in str(target):
+    if target.name != NAME or not (target / STARTER).is_file() or '"' in str(target):
         return
     system = Path(os.environ["SYSTEMROOT"]) / "System32"
     subprocess.Popen(

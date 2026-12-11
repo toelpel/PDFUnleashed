@@ -214,7 +214,7 @@ QFrame#dropZone[active="true"] { background: $selection; border-color: $accent; 
 QFrame#card { background: $panel; border: 1px solid $border; border-radius: 8px; }
 QToolButton[role="tile"] {
     background: $panel; color: $text; border: 1px solid $border; border-radius: 8px;
-    padding: 12px 8px 10px 8px; min-width: 116px;
+    padding: 12px 8px 10px 8px; min-width: 116px; min-height: 50px;
 }
 QToolButton[role="tile"]:hover { background: $hover; border-color: $border_control; }
 QToolButton[role="tile"]:pressed { background: $pressed; }

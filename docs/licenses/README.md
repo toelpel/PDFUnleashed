@@ -13,4 +13,7 @@ Runtime inventory, generated from the lockfile (`uv run pip-licenses`), checked 
 | ISC | Lucide icons 1.89.0 (`lucide-LICENSE.txt`) |
 
 The project itself is AGPL-3.0 (`LICENSE`). The portable build also contains Python (PSF-2.0).
-Full licence texts and corresponding sources must be collected per release; that is not done yet.
+Licence texts are in `app\*.dist-info` and here. Sources: this project at the tag of the release on
+[GitHub](https://github.com/toelpel/PDFUnleashed); the packages, in the exact versions of `uv.lock`, on
+[PyPI](https://pypi.org); Qt for Python on [code.qt.io](https://code.qt.io/cgit/pyside/pyside-setup.git/); MuPDF on
+[GitHub](https://github.com/ArtifexSoftware/mupdf).

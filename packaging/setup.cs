@@ -14,8 +14,8 @@ using System.Windows.Forms;
 [assembly: AssemblyProduct("PDF Unleashed")]
 [assembly: AssemblyCopyright("AGPL-3.0")]
 [assembly: AssemblyVersion("@VERSION@")]
-[assembly: AssemblyFileVersion("@BUILD@")]
-[assembly: AssemblyInformationalVersion("@STAMP@")]
+[assembly: AssemblyFileVersion("@VERSION@")]
+[assembly: AssemblyInformationalVersion("@VERSION@ (@STAMP@)")]
 
 static class Work
 {
@@ -139,7 +139,7 @@ class SetupWindow : Form
         Place(text, 102, 62, 380, 72);
         text.ForeColor = Color.FromArgb(82, 96, 122);
         text.Text = "PDFs lesen, bearbeiten und ordnen. Alles bleibt lokal.\n"
-            + "Administratorrechte sind nicht nötig.\nVersion vom @STAMP@";
+            + "Administratorrechte sind nicht nötig.\nVersion @VERSION@ (@STAMP@)";
         Check(desktop, 136, "Verknüpfung auf dem &Desktop");
         Check(standard, 136, "Als &Standard-App für PDF wählen");
         Check(run, 166, "PDF Unleashed s&tarten");
@@ -220,7 +220,7 @@ class SetupWindow : Form
         }
         done = true;
         title.Text = "Fertig installiert";
-        text.Text = "Version vom @STAMP@ – im Startmenü.\n"
+        text.Text = "Version @VERSION@ (@STAMP@) – im Startmenü.\n"
             + "Für den Standard öffnen sich die Windows-Einstellungen: dort bei «.pdf» PDF Unleashed wählen.";
         standard.Visible = run.Visible = true;
         go.Text = "&Fertig";

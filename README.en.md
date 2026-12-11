@@ -1,0 +1,43 @@
+# PDF Unleashed
+
+**Read, edit, organise and sign PDFs on Windows. Free, and everything stays on your computer.**
+
+[Deutsch](README.md) · [Download](https://github.com/toelpel/PDFUnleashed/releases/latest)
+
+> The program itself currently speaks German only.
+
+<img src="docs/images/text-bearbeiten.png" alt="Rewriting a paragraph directly in the PDF" width="900">
+
+## Install
+
+Download **[PDF-Unleashed-Setup.exe](https://github.com/toelpel/PDFUnleashed/releases/latest/download/PDF-Unleashed-Setup.exe)** (about 150 MB, Windows 11) and open it. No administrator rights
+needed. New versions install themselves when you close the program.
+
+The program is not signed, so Windows may warn you: choose **More info**, then **Run anyway**.
+If you prefer not to install it, unzip
+**[PDFUnleashed-win-x64.zip](https://github.com/toelpel/PDFUnleashed/releases/latest/download/PDFUnleashed-win-x64.zip)** and start **PDF Unleashed.exe**.
+
+## What it does
+
+- **Edit text** by clicking on a paragraph. It reflows, and the old text is really removed, not covered up.
+- **Organise pages:** move, turn, delete, insert, merge, split, number, watermark.
+- **Recognise text** in scans and photos on your own computer; uncertain words are shown for checking.
+- **Redact** so that the content is removed from the file, and protect files with a password.
+- **Sign, fill in forms, comment, compare** two versions, read Swiss QR bills.
+- **Convert** to Word, tables to Excel, pages to images and images to PDF.
+- **Shrink** files, process **many files at once**, print booklets, read aloud, dark mode.
+
+| | |
+|---|---|
+| ![Organising pages](docs/images/seiten-ordnen.png) | ![Text recognition](docs/images/texterkennung.png) |
+| ![Redaction](docs/images/schwaerzen.png) | ![Dark mode](docs/images/dunkel.png) |
+
+## Privacy
+
+No account, no cloud, no ads, no telemetry. Your documents never leave your computer. The only
+connection is to GitHub, once a day, to ask for a new version; you can switch that off in the
+**Datei** menu.
+
+## Contributing and licence
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Licence: [AGPL-3.0](LICENSE), with [third-party components](docs/licenses/README.md).

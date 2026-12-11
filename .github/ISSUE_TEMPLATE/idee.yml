@@ -1,0 +1,9 @@
+name: Idee / Feature request
+description: Was würden Sie gerne tun können? / What would you like to be able to do?
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Was möchten Sie erreichen? / What are you trying to do?
+    validations: { required: true }

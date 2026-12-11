@@ -163,7 +163,7 @@ class HomePage(QWidget):
 
     def _place_tiles(self) -> None:
         """As many side by side as there is room for."""
-        step = 130
+        step = 146
         columns = min(len(self._tiles), max(3, (min(self.width(), 1120) - 48) // step))
         if columns == self._columns:
             return
