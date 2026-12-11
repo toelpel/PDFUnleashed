@@ -57,7 +57,7 @@ uv run --locked python scripts\make_icon.py "$root\PDF Unleashed.ico"; Assert-Ex
 # --- starter, documents
 if (-not $Version) { $Version = (Select-String -Path pyproject.toml -Pattern '^version = "([\d.]+)').Matches[0].Groups[1].Value }
 if ($Version -notmatch '^\d{1,4}\.\d{1,4}\.\d{1,4}$') { throw "Keine Versionsnummer: $Version" }
-$now = Get-Date
+$now = [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTime]::UtcNow, 'UTC', 'W. Europe Standard Time')  # GitHub's computers run on UTC
 $stamp = $now.ToString('dd.MM.yyyy, HH:mm', [cultureinfo]::InvariantCulture)  # shown to the user
 Set-Content -LiteralPath "$root\build.txt" -Value $Version, $stamp -Encoding ascii
 $source = 'build\portable\launcher.cs'

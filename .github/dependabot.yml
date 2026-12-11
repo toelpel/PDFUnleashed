@@ -10,3 +10,7 @@ updates:
     schedule: { interval: monthly }
     groups:
       python: { patterns: ['*'] }
+    ignore:
+      # Newer versions change how text is removed; our redaction tests fail with 1.28.6 (ADR-0001).
+      - dependency-name: pymupdf
+        update-types: ['version-update:semver-major', 'version-update:semver-minor', 'version-update:semver-patch']

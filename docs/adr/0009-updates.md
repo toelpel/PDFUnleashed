@@ -32,3 +32,9 @@ user or the installed version is sent. This is the only network access of the pr
 ## Consequences
 - Each update loads about 150 MB. There are no partial updates.
 - Versions from before 0.9.0 have no updater and need the setup program once more.
+
+## Tested on 2026-12-11, Windows 11
+- PASS: a copy in a sandbox folder, marked 0.8.9, found release 0.9.0 on GitHub, loaded and checked it, and
+  installed it after its window was closed; with restart, the new version came up and tidied up.
+- PASS: refusing damaged, incomplete, wrong and unsafe downloads; waiting for a running copy.
+- NOT RUN: behind a company proxy; Windows 10; Windows shutting down during the swap.
