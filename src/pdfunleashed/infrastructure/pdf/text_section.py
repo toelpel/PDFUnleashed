@@ -451,7 +451,9 @@ def _move(doc, pno, area: pymupdf.Rect, dx: float, dy: float) -> dict:
         glyphs = _moved(layout, line, 0.0, n)
         for g in glyphs:
             g.x, g.y = g.x + dx, g.y + dy
-        groups.setdefault(min(s.op for s in line.slots), []).extend(glyphs)
+        # Every piece stays where it is in the stream, so that everything else about it does too.
+        for slot, g in zip(line.slots, glyphs, strict=True):
+            groups.setdefault(slot.op, []).append(g)
     for at, glyphs in groups.items():
         if any(g.style.gs != model.places[at].state.gs for g in glyphs):
             raise EditRefused("Dieser Absatz mischt verschiedene Transparenzen.")

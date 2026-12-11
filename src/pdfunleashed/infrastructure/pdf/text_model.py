@@ -7,6 +7,7 @@ is changed, its positions are compared with what MuPDF really draws.
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass, replace
 
 import pymupdf
@@ -101,7 +102,33 @@ class TextModel:
         self.places: dict[int, Place] = {}
         self.codecs: dict[str, FontCodec | None] = {}
         self._fonts = {f[4]: f[0] for f in self.page.get_fonts(full=True) if f[6] == 0}
+        self._plain = self._states_change_nothing()
         self._run()
+
+    def _states_change_nothing(self) -> bool:
+        """Word sets full opacity again and again; that is no difference between two texts."""
+        names = set()
+        for op in self.ops:
+            if op.operator == "gs" and op.operands:
+                names.add(op.operands[0].value.decode("latin-1"))
+        if not names:
+            return True
+        doc, owner, path = self.doc, self.page.xref, "Resources"
+        for key in ("", "/ExtGState"):
+            path = (path + key).lstrip("/")
+            kind, value = doc.xref_get_key(owner, path)
+            if kind == "xref":
+                owner, path = int(value.split()[0]), ""
+        for name in names:
+            kind, value = doc.xref_get_key(owner, f"{path}/{name}".lstrip("/"))
+            if kind == "xref":
+                value = doc.xref_object(int(value.split()[0]), compressed=True)
+            rest = re.sub(
+                r"/Type\s*/ExtGState|/(CA|ca)\s+1(\.0*)?(?![\d.])|/BM\s*/Normal", "", value
+            )
+            if kind not in ("xref", "dict") or "".join(rest.split()).strip("<>"):
+                return False
+        return True
 
     def codec(self, name: str) -> FontCodec | None:
         if name not in self.codecs:
@@ -150,7 +177,7 @@ class TextModel:
                     line, along = Matrix(*n), 0.0
                 case "T*":
                     line, along = Matrix(1, 0, 0, 1, 0, -state.leading).then(line), 0.0
-                case "gs" if args:
+                case "gs" if args and not self._plain:
                     # Word sets the same one again and again.
                     rest = [g for g in state.gs if g != args[0].value]
                     state = replace(state, gs=(*rest, args[0].value))

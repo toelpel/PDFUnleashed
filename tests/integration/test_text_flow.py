@@ -604,3 +604,22 @@ def test_bullets_belong_to_their_line():
         page.insert_text((108, 100 + 16 * n), text, fontsize=11)
     found = text_section.describe(doc, 0, [60, 80, 300, 130])
     assert found["text"] == "- Erster Punkt\n- Zweiter Punkt"
+
+
+@pytest.mark.parametrize(("state", "mixed"), [("<</Type/ExtGState/BM/Normal/ca 1>>", False),
+                                              ("<</ca 0.5>>", True)])  # fmt: skip
+def test_states_that_change_nothing_are_ignored(state, mixed):
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 100), "Erste Zeile des Titels")
+    page.insert_text((72, 114), "zweite Zeile des Titels")
+    page.clean_contents()
+    xref = page.get_contents()[0]
+    doc.xref_set_key(page.xref, "Resources/ExtGState", f"<</GS7 {state}>>")
+    stream = doc.xref_stream(xref)
+    at = stream.rindex(b"BT")
+    doc.update_stream(xref, stream[:at] + b"/GS7 gs " + stream[at:])
+    states = {s.style.gs for s in TextModel(doc, 0).slots}
+    assert len(states) == (2 if mixed else 1)
+    text_section.move(doc, 0, text_section.paragraphs(doc, 0)[0], 30, 200)
+    assert doc[0].search_for("zweite Zeile")[0].y0 > 300
