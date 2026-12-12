@@ -2,7 +2,7 @@
 
 Was sich für Benutzerinnen und Benutzer ändert. Die neuste Version steht zuoberst.
 
-## Noch nicht veröffentlicht
+## 0.10.0
 
 - **Gedruckte Formulare ausfüllen:** Leere Linien und Kästchen werden erkannt; klicken, schreiben, mit Tab weiter
 - **Unterschrift** mit Ihrem Namen in Handschrift schreiben oder von einem Foto übernehmen

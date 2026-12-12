@@ -1,6 +1,6 @@
 [project]
 name = "pdfunleashed"
-version = "0.9.0"
+version = "0.10.0"
 description = "PDFs lesen, bearbeiten und ordnen. Lokal, auf Windows."
 readme = "README.md"
 requires-python = ">=3.14,<3.15"
