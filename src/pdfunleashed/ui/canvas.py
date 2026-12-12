@@ -186,6 +186,7 @@ class PageCanvas(QAbstractScrollArea):
             self._current = -1  # announce it even if the number stayed the same
             self._set_current(n)
         self.layer.pages_changed()
+        self.measure.forget()
 
     def set_blank_mode(self, on: bool) -> None:
         """Read the pages again, with or without the empty places to fill in."""
@@ -867,7 +868,7 @@ class PageCanvas(QAbstractScrollArea):
             self.viewport().setCursor(Qt.CursorShape.ClosedHandCursor)
         elif left and self._tool == "measure":
             self.setFocus()
-            self.measure.press(event.position(), _shift(event))
+            self.measure.press(event.position(), _shift(event), _alt(event))
         elif left and self.layer.active:
             self.setFocus()
             self.layer.press(event)
@@ -890,7 +891,7 @@ class PageCanvas(QAbstractScrollArea):
         elif self._dragging:
             self._select(self._anchor, self._caret(event.position()))
         elif self._tool == "measure":
-            self.measure.move(event.position(), _shift(event))
+            self.measure.move(event.position(), _shift(event), _alt(event))
         elif self.layer.active:
             self.layer.move(event)
         elif not self.presenting:
@@ -908,7 +909,7 @@ class PageCanvas(QAbstractScrollArea):
         panned, self._pan_from = self._pan_from, None
         if self._tool == "measure" and not panned:
             if event.button() == Qt.MouseButton.LeftButton:
-                self.measure.release(event.position(), _shift(event))
+                self.measure.release(event.position(), _shift(event), _alt(event))
             self._update_cursor(event.position())
             return
         if self.layer.active and not panned:
@@ -1047,3 +1048,8 @@ class PageCanvas(QAbstractScrollArea):
 
 def _shift(event) -> bool:
     return bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
+
+
+def _alt(event) -> bool:
+    """Alt: measure where the mouse is, not on the nearest corner."""
+    return bool(event.modifiers() & Qt.KeyboardModifier.AltModifier)

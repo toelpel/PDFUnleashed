@@ -60,7 +60,7 @@ def run(conn: Connection) -> None:
                 case (
                     "contents" | "attachments" | "attachment_save" | "inspect" | "rename" | "names" | "save" | "change" | "outline" | "search"
                     | "extract" | "create" | "merge" | "export_image" | "export_text" | "export_word" | "margins"
-                    | "looks_scanned"
+                    | "looks_scanned" | "corners"
                     | "paragraph" | "section" | "tilt"
                     | "hits" | "sensitive" | "redaction" | "redact"
                     | "properties" | "protect" | "optimise" | "optimise_save"

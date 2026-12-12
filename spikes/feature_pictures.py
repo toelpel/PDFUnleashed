@@ -110,6 +110,8 @@ def main() -> int:
             px, py = view.canvas.page_matrix(0).apply(ox + x * m, oy + y * m)
             return QPointF(px, py).toPoint()
 
+        QTest.mouseMove(vp, at(1, 1))  # the corners of the drawing are read
+        wait(seconds=1.0)
         QTest.mousePress(vp, Qt.MouseButton.LeftButton, pos=at(0, 7.6))
         QTest.mouseMove(vp, at(5, 7.6))
         QTest.mouseRelease(vp, Qt.MouseButton.LeftButton, pos=at(11, 7.6))

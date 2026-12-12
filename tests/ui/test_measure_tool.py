@@ -77,3 +77,20 @@ def test_other_tools_clear_the_measurements(qtbot, win, view):  # noqa: F811
     assert view.canvas.measure.items
     win.actions_["select"].trigger()
     assert not view.canvas.measure.items
+
+
+def test_points_go_onto_the_corners_of_the_drawing(qtbot, win, open_copy):  # noqa: F811
+    view = open_copy("flat_form")
+    settle(qtbot, win)
+    win.actions_["measure"].trigger()
+    layer = view.canvas.measure
+    vp = view.canvas.viewport()
+    QTest.mouseMove(vp, at(view, 101, 143))  # asks for the corners of the page
+    key = view.canvas.page_key(0)
+    qtbot.waitUntil(lambda: layer._corners.get(key) is not None, timeout=15000)
+    drag(view, (101.5, 143), (398.5, 141))  # a bit beside both ends of the name line
+    (m,) = layer.items
+    assert m.points == [(100.0, 142.0), (400.0, 142.0)]
+    layer.clear()
+    drag(view, (101.5, 143), (398.5, 141), Qt.KeyboardModifier.AltModifier)
+    assert layer.items[0].points[0] != (100.0, 142.0)  # Alt: where the mouse is

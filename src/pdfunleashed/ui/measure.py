@@ -16,6 +16,8 @@ if TYPE_CHECKING:
 
 COLOUR = QColor("#d1366f")  # stands out on drawings, which are mostly black, blue and grey
 CLOSE_RADIUS = 8.0  # pixels: a click this near the first point closes the area
+SNAP_RADIUS = 9.0  # pixels: a point this near a corner of the drawing goes onto it
+CELL = 12.0  # points: corners are kept in a grid of this size to find them quickly
 
 
 @dataclass
@@ -37,7 +39,8 @@ class MeasureLayer(QObject):
         self.kind = "length"
         self.scale = Scale()
         self.items: list[Measurement] = []
-        self._hover: tuple[float, float] | None = None
+        self._corners: dict[tuple, dict | None] = {}  # page key -> grid of corners
+        self._snapped: tuple[int, tuple[float, float]] | None = None  # shown while it holds
 
     # ------------------------------------------------------------ geometry
     def _to_page(self, n: int, pos: QPointF) -> tuple[float, float]:
@@ -72,16 +75,60 @@ class MeasureLayer(QObject):
         return None
 
     # ------------------------------------------------------------ input
-    def press(self, pos: QPointF, shift: bool) -> None:
+    # ------------------------------------------------------------ snapping
+    def _grid(self, n: int) -> dict | None:
+        key = self.canvas.page_key(n)
+        if key not in self._corners:
+            self._corners[key] = None
+
+            def found(points: list, _payload) -> None:
+                grid: dict[tuple[int, int], list] = {}
+                for x, y in points:
+                    grid.setdefault((int(x // CELL), int(y // CELL)), []).append((x, y))
+                self._corners[key] = grid
+
+            self.canvas._worker.request(
+                "corners", {"session": self.canvas._session, "page": n}, found,
+                lambda *_: None, priority=7, group=f"measure:{self.canvas._session}",
+            )  # fmt: skip
+        return self._corners[key]
+
+    def _snap(self, n: int, p: tuple[float, float], free: bool) -> tuple[float, float]:
+        """The nearest end or corner of the drawing, if it is close enough."""
+        self._snapped = None
+        grid = None if free else self._grid(n)
+        if not grid:
+            return p
+        m = self.canvas.page_matrix(n)
+        reach = SNAP_RADIUS / max(1e-6, (m.a**2 + m.b**2) ** 0.5)
+        cx, cy, k = int(p[0] // CELL), int(p[1] // CELL), int(reach // CELL) + 1
+        best, best_d = None, reach
+        for i in range(cx - k, cx + k + 1):
+            for j in range(cy - k, cy + k + 1):
+                for q in grid.get((i, j), ()):
+                    d = ((q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2) ** 0.5
+                    if d <= best_d:
+                        best, best_d = q, d
+        if best is None:
+            return p
+        self._snapped = (n, best)
+        return best
+
+    def forget(self) -> None:
+        """The pages changed: their corners must be read again."""
+        self._corners.clear()
+
+    # ------------------------------------------------------------ input
+    def press(self, pos: QPointF, shift: bool, free: bool = False) -> None:
         n = self.canvas.page_at(pos)
         m = self.current
         if m is None:
             if n is None:
                 return
-            p = self._to_page(n, pos)
+            p = self._snap(n, self._to_page(n, pos), free)
             self.items.append(Measurement(n, self.kind, [p, p]))
         elif m.kind == "area":
-            p = self._point(m, pos, shift)
+            p = self._point(m, pos, shift, free)
             first = self._to_view(m.page, m.points[0])
             if len(m.points) > 3 and (first - pos).manhattanLength() < CLOSE_RADIUS:
                 self.finish()
@@ -90,21 +137,26 @@ class MeasureLayer(QObject):
             m.points.append(p)
         self.canvas.viewport().update()
 
-    def _point(self, m: Measurement, pos: QPointF, shift: bool) -> tuple[float, float]:
+    def _point(self, m: Measurement, pos: QPointF, shift: bool, free: bool) -> tuple[float, float]:
         p = self._to_page(m.page, pos)
-        return measure.snapped(m.points[-2], p) if shift and len(m.points) >= 2 else p
+        if shift and len(m.points) >= 2:
+            self._snapped = None
+            return measure.snapped(m.points[-2], p)
+        return self._snap(m.page, p, free)
 
-    def move(self, pos: QPointF, shift: bool) -> None:
+    def move(self, pos: QPointF, shift: bool, free: bool = False) -> None:
         if m := self.current:
-            m.points[-1] = self._point(m, pos, shift)
+            m.points[-1] = self._point(m, pos, shift, free)
             self.changed.emit(self.describe(m))
-            self.canvas.viewport().update()
+        elif (n := self.canvas.page_at(pos)) is not None:
+            self._snap(n, self._to_page(n, pos), free)  # shows where a click would start
+        self.canvas.viewport().update()
 
-    def release(self, pos: QPointF, shift: bool) -> None:
+    def release(self, pos: QPointF, shift: bool, free: bool = False) -> None:
         m = self.current
         if m is None or m.kind != "length":
             return
-        m.points[-1] = self._point(m, pos, shift)
+        m.points[-1] = self._point(m, pos, shift, free)
         if measure.length(m.points) * self.canvas.page_matrix(m.page).a < 3:
             self.items.pop()  # a click without a drag
         else:
@@ -148,6 +200,7 @@ class MeasureLayer(QObject):
 
     def clear(self) -> None:
         self.items.clear()
+        self._snapped = None
         self.canvas.viewport().update()
 
     def set_scale(self, scale: Scale) -> None:
@@ -159,10 +212,16 @@ class MeasureLayer(QObject):
     # ------------------------------------------------------------ painting
     def paint(self, painter: QPainter, n: int) -> None:
         mine = [m for m in self.items if m.page == n]
-        if not mine:
+        snapped = self._snapped if self._snapped and self._snapped[0] == n else None
+        if not mine and not snapped:
             return
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        if snapped:  # the point is exactly on the drawing
+            at = self._to_view(n, snapped[1])
+            painter.setPen(QPen(COLOUR, 1.5))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawRect(QRectF(at.x() - 5, at.y() - 5, 10, 10))
         for m in mine:
             points = [self._to_view(n, p) for p in m.points]
             path = QPainterPath(points[0])

@@ -143,3 +143,28 @@ def _distinct(blanks: list[dict]) -> list[dict]:
         if not any((r & pymupdf.Rect(k["rect"])).get_area() > 0.5 * r.get_area() for k in kept):
             kept.append(b)
     return kept
+
+
+MAX_CORNERS = 20_000
+
+
+def corners(page: pymupdf.Page) -> list[list[float]]:
+    """Ends of lines and corners of shapes, for measuring exactly on drawings."""
+    seen: set[tuple[float, float]] = set()
+    for path in page.get_drawings():
+        for item in path["items"]:
+            if item[0] in ("l", "c"):
+                points = (item[1], item[-1])
+            elif item[0] == "re":
+                r = item[1]
+                points = (r.tl, r.tr, r.br, r.bl)
+            elif item[0] == "qu":
+                q = item[1]
+                points = (q.ul, q.ur, q.lr, q.ll)
+            else:
+                continue
+            for p in points:
+                seen.add((round(p.x, 2), round(p.y, 2)))
+                if len(seen) >= MAX_CORNERS:
+                    return [list(p) for p in seen]
+    return [list(p) for p in seen]

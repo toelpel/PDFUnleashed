@@ -43,3 +43,9 @@ def test_filled_places_are_no_longer_offered(page):
 def test_a_page_of_text_has_no_blanks(fixtures):
     with pymupdf.open(fixtures / "outline_50_pages.pdf") as doc:
         assert blanks.find(doc[0]) == []
+
+
+def test_corners_of_drawings_for_measuring(page):
+    found = {tuple(p) for p in blanks.corners(page)}
+    assert (100.0, 142.0) in found and (400.0, 142.0) in found  # ends of the name line
+    assert {(60.0, 250.0), (72.0, 250.0), (72.0, 262.0), (60.0, 262.0)} <= found  # a box

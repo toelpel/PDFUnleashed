@@ -388,6 +388,10 @@ class PdfEngine:
             "pictures": [list(i["bbox"]) for i in self._page(session, page).get_image_info()],
         }
 
+    def corners(self, session: str, page: int) -> list[list[float]]:
+        """Ends and corners of what is drawn on a page, in page space."""
+        return blank_places.corners(self._page(session, page))
+
     def contents(self, session: str, page: int) -> dict:
         """What can be selected and edited on a page."""
         self._page(session, page)
