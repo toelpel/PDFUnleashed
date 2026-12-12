@@ -66,3 +66,19 @@ def test_shift_snaps_to_45_degrees(end, expected):
     assert (x, y) == pytest.approx(
         tuple(v / math.hypot(*expected) * math.hypot(*end) for v in expected), abs=0.01
     )
+
+
+@pytest.mark.parametrize(("conversion", "unit", "label"), [
+    (25.4 / 72 * 50 / 1000, "m", "1:50"),
+    (25.4 / 72 * 100, "mm", "1:100"),
+    (1 / 72 * 96 / 12, "ft", "1:96"),  # 1/8 inch = 1 foot
+    (1 / 72 * 96 / 12, " FT ", "1:96"),
+])  # fmt: skip
+def test_scale_from_a_plans_own_number_format(conversion, unit, label):
+    assert Scale.from_pdf(conversion, unit).label() == label
+
+
+@pytest.mark.parametrize(("conversion", "unit"), [(1, "furlong"), (0, "m"), (-1, "m"),
+                                                  (float("nan"), "m"), (1, "sq m")])  # fmt: skip
+def test_no_scale_from_what_is_not_one(conversion, unit):
+    assert Scale.from_pdf(conversion, unit) is None

@@ -631,6 +631,31 @@ def flat_form():
     return doc
 
 
+@fixture
+def scaled_plan():
+    """A plan that states its own scales, as drawing programs write them.
+
+    Most of the page is 1:50 (a wall from (60, 100) to (343.46, 100) is 5 m long); a detail
+    at the bottom right is 1:10.
+    """
+    doc, page = _a4()
+    page.insert_text((60, 70), "Grundriss 1:50, Detail 1:10", fontsize=12)
+    page.draw_line((60, 100), (60 + 283.4646, 100), width=2)
+    page.draw_rect((350, 600, 550, 800), width=1)
+    h = page.rect.height  # viewports are in PDF coordinates: y counts from the bottom
+
+    def port(box, ratio, metres_per_point):
+        x0, y0, x1, y1 = box
+        return (f"<</Type/Viewport/BBox[{x0} {h - y1} {x1} {h - y0}]/Measure<</Type/Measure"
+                f"/Subtype/RL/R({ratio})/X[<</Type/NumberFormat/U(m)/C {metres_per_point}>>]"
+                "/D[<</U(m)/C 1>>]/A[<</U(sq m)/C 1>>]>>>>")  # fmt: skip
+
+    mm = 25.4 / 72
+    doc.xref_set_key(page.xref, "VP", "[" + port((40, 40, 560, 590), "1 : 50", mm * 50 / 1000)
+                     + port((340, 590, 560, 810), "1 : 10", mm * 10 / 1000) + "]")  # fmt: skip
+    return doc
+
+
 ENCRYPTED_PASSWORD = "geheim"
 
 

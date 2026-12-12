@@ -38,7 +38,9 @@ class MeasureLayer(QObject):
         self.canvas = canvas
         self.kind = "length"
         self.scale = Scale()
+        self.own_scale = False  # set by the user; until then a plan's own scale is used
         self.items: list[Measurement] = []
+        self._scales: dict[tuple, list | None] = {}  # page key -> the plan's own scales
         self._corners: dict[tuple, dict | None] = {}  # page key -> grid of corners
         self._snapped: tuple[int, tuple[float, float]] | None = None  # shown while it holds
 
@@ -53,19 +55,35 @@ class MeasureLayer(QObject):
     def current(self) -> Measurement | None:
         return self.items[-1] if self.items and not self.items[-1].done else None
 
+    def scale_at(self, n: int, p: tuple[float, float] | None = None) -> tuple[Scale, bool]:
+        """The scale for a point on page ``n``, and whether it is the plan's own."""
+        if not self.own_scale:
+            for item in self._file_scales(n) or ():
+                x0, y0, x1, y1 = item["r"]
+                if p is None or (x0 <= p[0] <= x1 and y0 <= p[1] <= y1):
+                    return Scale(item["factor"]), True
+        return self.scale, False
+
     def describe(self, m: Measurement) -> str:
+        scale = self.scale_at(m.page, m.points[0])[0]
         if m.kind == "area" and len(m.points) >= 3:
-            a = measure.format_area(self.scale.mm(1) ** 2 * measure.area(m.points))
+            a = measure.format_area(scale.mm(1) ** 2 * measure.area(m.points))
             ring = measure.length([*m.points, m.points[0]])
-            return f"{a} · {self.tr('Umfang')} {measure.format_length(self.scale.mm(ring))}"
-        return measure.format_length(self.scale.mm(measure.length(m.points)))
+            return f"{a} · {self.tr('Umfang')} {measure.format_length(scale.mm(ring))}"
+        return measure.format_length(scale.mm(measure.length(m.points)))
+
+    def scale_label(self, n: int) -> str:
+        scale, own = self.scale_at(n)
+        if own:
+            return self.tr("Massstab {0} (aus der Datei)").format(scale.label())
+        return self.tr("Massstab {0}").format(scale.label())
 
     def summary(self) -> str:
         """The latest finished measurement, or the scale while there is none yet."""
         done = [m for m in self.items if m.done]
         if done:
             return self.describe(done[-1])
-        return self.tr("Massstab {0}").format(self.scale.label())
+        return self.scale_label(max(0, self.canvas.current_page))
 
     def last_length(self) -> float | None:
         """Points of the latest finished length, to set the scale from."""
@@ -114,9 +132,29 @@ class MeasureLayer(QObject):
         self._snapped = (n, best)
         return best
 
+    def _file_scales(self, n: int) -> list | None:
+        if not 0 <= n < self.canvas.page_count:
+            return None
+        key = self.canvas.page_key(n)
+        if key not in self._scales:
+            self._scales[key] = None
+
+            def found(scales: list, _payload) -> None:
+                self._scales[key] = scales
+                if scales and not self.own_scale:
+                    self.changed.emit(self.summary())
+                    self.canvas.viewport().update()
+
+            self.canvas._worker.request(
+                "scales", {"session": self.canvas._session, "page": n}, found,
+                lambda *_: None, priority=7, group=f"measure:{self.canvas._session}",
+            )  # fmt: skip
+        return self._scales[key]
+
     def forget(self) -> None:
-        """The pages changed: their corners must be read again."""
+        """The pages changed: their corners and scales must be read again."""
         self._corners.clear()
+        self._scales.clear()
 
     # ------------------------------------------------------------ input
     def press(self, pos: QPointF, shift: bool, free: bool = False) -> None:
@@ -205,6 +243,7 @@ class MeasureLayer(QObject):
 
     def set_scale(self, scale: Scale) -> None:
         self.scale = scale
+        self.own_scale = True
         if done := [m for m in self.items if m.done]:
             self.changed.emit(self.describe(done[-1]))
         self.canvas.viewport().update()

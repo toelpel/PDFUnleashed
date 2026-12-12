@@ -151,20 +151,19 @@ MAX_CORNERS = 20_000
 def corners(page: pymupdf.Page) -> list[list[float]]:
     """Ends of lines and corners of shapes, for measuring exactly on drawings."""
     seen: set[tuple[float, float]] = set()
-    for path in page.get_drawings():
+    for path in page.get_cdrawings():  # plain tuples: twice as fast on large plans
         for item in path["items"]:
             if item[0] in ("l", "c"):
                 points = (item[1], item[-1])
             elif item[0] == "re":
-                r = item[1]
-                points = (r.tl, r.tr, r.br, r.bl)
+                x0, y0, x1, y1 = item[1]
+                points = ((x0, y0), (x1, y0), (x1, y1), (x0, y1))
             elif item[0] == "qu":
-                q = item[1]
-                points = (q.ul, q.ur, q.lr, q.ll)
+                points = tuple(item[1])
             else:
                 continue
-            for p in points:
-                seen.add((round(p.x, 2), round(p.y, 2)))
+            for x, y in points:
+                seen.add((round(x, 2), round(y, 2)))
                 if len(seen) >= MAX_CORNERS:
                     return [list(p) for p in seen]
     return [list(p) for p in seen]

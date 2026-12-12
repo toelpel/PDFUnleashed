@@ -26,6 +26,7 @@ from . import (
     text_flow,
     text_layer,
     text_section,
+    viewports,
 )
 from . import blanks as blank_places
 from .document import PdfDocument, open_pdf
@@ -393,6 +394,10 @@ class PdfEngine:
     def corners(self, session: str, page: int) -> list[list[float]]:
         """Ends and corners of what is drawn on a page, in page space."""
         return blank_places.corners(self._page(session, page))
+
+    def scales(self, session: str, page: int) -> list[dict]:
+        """The scales a plan states for areas of a page."""
+        return viewports.scales(self._page(session, page))
 
     def contents(self, session: str, page: int) -> dict:
         """What can be selected and edited on a page."""

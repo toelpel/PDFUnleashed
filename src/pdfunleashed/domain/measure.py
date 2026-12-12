@@ -11,6 +11,9 @@ MM_PER_POINT = 25.4 / 72
 _RATIO = re.compile(r"^\s*(\d+(?:[.,]\d+)?)\s*:\s*(\d+(?:[.,]\d+)?)\s*$")
 
 Point = tuple[float, float]
+# Units that plans name in their measure dictionary (PDF 32000-1, 12.9), in millimetres.
+UNIT_MM = {"mm": 1.0, "cm": 10.0, "dm": 100.0, "m": 1000.0, "km": 1e6, "in": 25.4, '"': 25.4,
+           "ft": 304.8, "'": 304.8, "yd": 914.4, "mi": 1609344.0}  # fmt: skip
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,6 +44,17 @@ class Scale:
         if points <= 0 or real_mm <= 0:
             raise ValueError("Die Länge muss grösser als null sein.")
         return cls(real_mm / (points * MM_PER_POINT))
+
+    @classmethod
+    def from_pdf(cls, conversion: float, unit: str) -> Scale | None:
+        """From a plan's own number format: one point on the page is ``conversion`` ``unit``.
+
+        None for a unit that is not a length this program knows.
+        """
+        mm = UNIT_MM.get(unit.strip().lower())
+        if mm is None or not math.isfinite(conversion) or conversion <= 0:
+            return None
+        return cls(conversion * mm / MM_PER_POINT)
 
     def label(self) -> str:
         """Rounded to three significant digits: a scale found by measuring is never exact."""

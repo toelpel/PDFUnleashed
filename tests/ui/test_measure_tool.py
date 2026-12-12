@@ -94,3 +94,24 @@ def test_points_go_onto_the_corners_of_the_drawing(qtbot, win, open_copy):  # no
     layer.clear()
     drag(view, (101.5, 143), (398.5, 141), Qt.KeyboardModifier.AltModifier)
     assert layer.items[0].points[0] != (100.0, 142.0)  # Alt: where the mouse is
+
+
+def test_a_plan_brings_its_own_scale(qtbot, win, open_copy, monkeypatch):  # noqa: F811
+    from pdfunleashed.domain import measure
+
+    view = open_copy("scaled_plan", "Grundriss")
+    settle(qtbot, win)
+    win.actions_["measure"].trigger()
+    layer = view.canvas.measure
+    qtbot.waitUntil(lambda: "aus der Datei" in layer.summary(), timeout=5000)
+    assert layer.summary() == "Massstab 1:50 (aus der Datei)"
+    qtbot.waitUntil(lambda: "aus der Datei" in win.status.size_label.text(), timeout=5000)
+    drag(view, (60, 100), (60 + 283.4646, 100))  # the wall: 10 cm on paper
+    assert layer.summary() == "5 m"
+    drag(view, (360, 700), (360 + 141.7323, 700))  # 5 cm in the detail at 1:10
+    assert layer.summary() == measure.format_length(500)
+    # A scale the user sets wins over the plan's own.
+    monkeypatch.setattr(dialogs.ScaleDialog, "exec", lambda d: (d.ratio.setCurrentText("1:100"),
+                                                                d.accept(), d.result())[2])  # fmt: skip
+    win._set_scale()
+    assert layer.own_scale and layer.summary() == "5 m"
