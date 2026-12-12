@@ -193,7 +193,9 @@ def main() -> int:
         mixing.close()
 
         # Two documents side by side.
-        win.tabs.setCurrentIndex(next(i for i in range(win.tabs.count()) if win.tabs.tabData(i) is view))
+        win.tabs.setCurrentIndex(
+            next(i for i in range(win.tabs.count()) if win.tabs.tabData(i) is view)
+        )
         win.open_path(archive / "2026" / "Offerte Malerarbeiten.pdf")
         wait(lambda: win.current_view() not in (view, fview), 15)
         offer = win.current_view()
