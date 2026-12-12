@@ -98,6 +98,8 @@ class PdfEngine:
                 select = doc.duplicate(**args)
             case "interleave":
                 select = doc.interleave(**args)
+            case "every_page":
+                doc.on_every_page(**args)
             case "blank":
                 select = doc.insert_blank(**args)
             case "file":

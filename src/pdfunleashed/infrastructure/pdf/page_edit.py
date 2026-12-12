@@ -294,7 +294,7 @@ def _add(doc, pno, objects: list[dict]):
 
     # A picture with transparency makes MuPDF blend the whole page, which shifts the edges
     # of other text by one level. Real changes to other content differ far more than that.
-    pictures = any(o.get("path") for o in objects)
+    pictures = any(o.get("path") or o.get("clone") for o in objects)
     _guarded(doc, pno, content, change, tolerance=BLEND_TOLERANCE if pictures else 0)
     return {"made": made}
 

@@ -17,6 +17,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QAbstractSpinBox,
+    QCheckBox,
     QComboBox,
     QDialog,
     QDialogButtonBox,
@@ -138,6 +139,28 @@ class InterleaveDialog(_Form):
         order = [str(n + 1) for n in page_range.interleaved(self._count, self.reverse)]
         shown = ", ".join(order[:8]) + (", …" if len(order) > 8 else "")
         self.preview.setText(tr("Seiten {0}").format(shown))
+
+
+class InitialsDialog(_Form):
+    """Where the initials go on every page. ``corner``, ``width_mm``, ``skip_last``."""
+
+    def __init__(self, parent: QWidget, count: int):
+        super().__init__(parent, tr("Kürzel auf allen Seiten"), tr("Einfügen"))
+        self.place = self.row(tr("Stelle:"), QComboBox())
+        for key, text in (("bottom_right", tr("Unten rechts")), ("bottom_left", tr("Unten links")),
+                          ("top_right", tr("Oben rechts"))):  # fmt: skip
+            self.place.addItem(text, key)
+        self.width_mm = self.row(tr("Breite:"), QDoubleSpinBox(minimum=5, maximum=80, decimals=0,
+                                                              suffix=" mm"))  # fmt: skip
+        self.width_mm.setValue(15)
+        self.skip_last = QCheckBox(tr("Nicht auf der letzten Seite (dort steht die Unterschrift)"))
+        self.skip_last.setChecked(count > 1)
+        self.skip_last.setEnabled(count > 1)
+        self.form.addRow("", self.skip_last)
+
+    @property
+    def corner(self) -> str:
+        return self.place.currentData()
 
 
 class ScaleDialog(_Form):
@@ -418,8 +441,9 @@ class _Picture(QLabel):
 class SignatureDialog(_Form):
     """Draw, type or photograph a signature. ``value()`` gives strokes or a picture."""
 
-    def __init__(self, parent: QWidget):
-        super().__init__(parent, tr("Neue Unterschrift"), tr("Übernehmen"))
+    def __init__(self, parent: QWidget, *, initials: bool = False):
+        title = tr("Neues Kürzel") if initials else tr("Neue Unterschrift")
+        super().__init__(parent, title, tr("Übernehmen"))
         self.tabs = QTabWidget()
         self.tabs.setDocumentMode(True)
         # Drawing
@@ -432,7 +456,7 @@ class SignatureDialog(_Form):
         column.addWidget(again, 0, Qt.AlignmentFlag.AlignLeft)
         self.tabs.addTab(drawing, tr("Zeichnen"))
         # Typing
-        self.name = QLineEdit(placeholderText=tr("Ihr Name"))
+        self.name = QLineEdit(placeholderText=tr("Ihr Kürzel") if initials else tr("Ihr Name"))
         self.name.setAccessibleName(tr("Name"))
         self.font = QComboBox()
         self.font.setAccessibleName(tr("Schrift"))

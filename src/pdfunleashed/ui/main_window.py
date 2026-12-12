@@ -77,7 +77,8 @@ TAB_TOOLS = {
     "ocr": (*_READ_TOOLS, "ocr_area"), "protect": (*_READ_TOOLS, "redact"), "edit": (*EDIT_TOOLS, "hand"), "comment": (*_READ_TOOLS, "note", "stamp", "ink"),
 }  # fmt: skip
 _PDF_FILTER = "PDF-Dateien (*.pdf)"
-SIGNATURE_FILE = "signature.png"  # beside the settings: a picture of the signature
+# Beside the settings: pictures of the signature and the initials.
+INK_FILES = {"signature": "signature.png", "initials": "initials.png"}
 _PAGE_ACTIONS = (
     "pages_earlier", "pages_later",
     "rotate_left", "rotate_right", "turn", "duplicate", "delete_pages", "paste_pages",
@@ -267,7 +268,16 @@ class MainWindow(QMainWindow):
         measuring.addAction(self.tr("Massstab festlegen …")).triggered.connect(self._set_scale)
         self.ribbon.add_menu("measure", measuring)
         signing = QMenu(self)
-        signing.addAction(self.tr("Neue Unterschrift …")).triggered.connect(self._new_signature)
+        signing.addAction(self.tr("Neue Unterschrift …")).triggered.connect(
+            lambda: self._new_signature()
+        )
+        signing.addSeparator()
+        signing.addAction(self.tr("Kürzel auf allen Seiten …")).triggered.connect(
+            lambda: self._with_view(self._initials_everywhere)
+        )
+        signing.addAction(self.tr("Neues Kürzel …")).triggered.connect(
+            lambda: self._new_signature("initials")
+        )
         self.ribbon.add_menu("sign", signing)
         self._choice("spread", (
             ("", self.tr("Eine Seite")), ("pair", self.tr("Zwei Seiten")),
@@ -1510,15 +1520,18 @@ class MainWindow(QMainWindow):
         if ok and text.strip():
             self._use_stamp(text.strip()[:60])
 
-    def _signature(self) -> list | None:
+    def _stored_ink(self, key: str) -> list | None:
         """Drawn strokes and their height / width, or ["image", path, height / width]."""
-        stored = self._settings["signature"]
+        stored = self._settings[key]
         if len(stored) == 2:
             return stored
         if len(stored) == 3 and stored[0] == "image":
-            picture = self._settings.folder / SIGNATURE_FILE
+            picture = self._settings.folder / INK_FILES[key]
             return ["image", str(picture), stored[2]] if picture.is_file() else None
         return None
+
+    def _signature(self) -> list | None:
+        return self._stored_ink("signature")
 
     def _sign(self) -> None:
         if self._signature() or self._new_signature():
@@ -1526,25 +1539,46 @@ class MainWindow(QMainWindow):
         else:
             self._base_tool()
 
-    def _new_signature(self) -> bool:
-        dialog = dialogs.SignatureDialog(self)
+    def _new_signature(self, key: str = "signature") -> bool:
+        """Draw, type or photograph the signature, or the initials when ``key`` says so."""
+        dialog = dialogs.SignatureDialog(self, initials=key == "initials")
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return False
         value = dialog.value()
         if isinstance(value, QImage):
-            picture = self._settings.folder / SIGNATURE_FILE
+            picture = self._settings.folder / INK_FILES[key]
             picture.parent.mkdir(parents=True, exist_ok=True)
             if not value.save(str(picture), "PNG"):
                 self.message.show_message(
                     "error", self.tr("Die Unterschrift liess sich nicht speichern.")
                 )
                 return False
-            value = ["image", SIGNATURE_FILE, value.height() / value.width()]
-        self._settings["signature"] = value
+            value = ["image", INK_FILES[key], value.height() / value.width()]
+        self._settings[key] = value
+        if key == "initials":
+            return True
         for view in self.views():
             view.layer.signature = self._signature()
         self._set_tool("sign")
         return True
+
+    def _initials_everywhere(self, view: DocumentView) -> None:
+        """The initials in a corner of every page, as contracts often want them."""
+        if not (self._stored_ink("initials") or self._new_signature("initials")):
+            return
+        count = len(view.model.pages)
+        dialog = dialogs.InitialsDialog(self, count)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        stored = self._stored_ink("initials")
+        width = dialog.width_mm.value() * dialogs.MM
+        if stored[0] == "image":
+            obj = {"type": "image", "path": stored[1], "ratio": stored[2]}
+        else:
+            obj = {"type": "ink", "points": stored[0], "stroke": "#10306e",
+                   "width": max(0.8, width / 90), "ratio": stored[1]}  # fmt: skip
+        pages = list(range(count - 1 if dialog.skip_last.isChecked() else count))
+        view.change("every_page", pages=pages, obj=obj, width=width, corner=dialog.corner)
 
     # ------------------------------------------------------------ navigation
     def _search_files(self) -> None:

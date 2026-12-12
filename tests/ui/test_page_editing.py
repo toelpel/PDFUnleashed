@@ -384,3 +384,38 @@ def test_ticking_quickly(qtbot, win, page):  # noqa: F811
     qtbot.waitUntil(
         lambda: (c := page.layer.contents(0)) is not None and len(c["objects"]) == 4, timeout=10000
     )
+
+
+def test_initials_on_every_page(qtbot, win, open_copy, monkeypatch):  # noqa: F811
+    view = open_copy("outline_50_pages")
+    asked = []
+
+    def initials(dialog):
+        asked.append(dialog.windowTitle())
+        dialog.tabs.setCurrentIndex(1)
+        dialog.name.setText("AM")
+        dialog.accept()
+        return dialog.result()
+
+    def where(dialog):
+        assert dialog.skip_last.isChecked()
+        dialog.place.setCurrentIndex(1)  # bottom left
+        dialog.accept()
+        return dialog.result()
+
+    monkeypatch.setattr(dialogs.SignatureDialog, "exec", initials)
+    monkeypatch.setattr(dialogs.InitialsDialog, "exec", where)
+    win._initials_everywhere(view)
+    settle(qtbot, win)
+    assert asked == ["Neues Kürzel"]
+    assert win._settings["initials"][:2] == ["image", "initials.png"]
+    assert view.state["undo"] == "Kürzel auf allen Seiten"
+    win.actions_["save"].trigger()
+    settle(qtbot, win)
+    with pymupdf.open(view.path) as doc:
+        assert all(doc[n].get_images() for n in range(49)) and not doc[49].get_images()
+        box = doc[0].get_image_rects(doc[0].get_images()[0][0])[0]
+        assert box.x0 == pytest.approx(28.35, abs=0.5)
+    win._initials_everywhere(view)  # asks only where, the initials are known
+    assert asked == ["Neues Kürzel"]
+    settle(qtbot, win)

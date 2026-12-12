@@ -315,3 +315,55 @@ def test_bad_objects_change_nothing(open_doc):
             doc.edit(0, "add", {"objects": [bad]})
     assert doc.copy.path.stat().st_size == size
     assert not doc.copy.dirty
+
+
+def _three_pages(tmp_path):
+    src = pymupdf.open()
+    for i in range(3):
+        src.new_page(width=595, height=842).insert_text((72, 100), f"Vertrag Seite {i + 1}")
+    src[2].set_rotation(90)  # a page turned for reading still gets them bottom right
+    path = tmp_path / "vertrag.pdf"
+    src.save(path)
+    return PdfDocument.open(path, tmp_path / "work", None)
+
+
+def test_initials_on_every_page_but_the_last(tmp_path):
+    path = tmp_path / "kuerzel.png"
+    ink = Image.new("RGBA", (200, 100), (0, 0, 0, 0))
+    for x in range(10, 190):
+        ink.putpixel((x, 50), (16, 48, 110, 255))
+    ink.save(path)
+    doc = _three_pages(tmp_path)
+    obj = {"type": "image", "path": str(path), "ratio": 0.5}
+    doc.on_every_page([0, 1], obj, 51.0, "bottom_right")
+    assert doc.copy.undo_label == "Kürzel auf allen Seiten"
+    out = saved(doc, tmp_path)
+    xrefs = [{i[0] for i in out[n].get_images(full=True)} for n in range(3)]
+    assert xrefs[0] and xrefs[0] == xrefs[1] and not xrefs[2]  # stored once, shared
+    for n in (0, 1):
+        box = out[n].get_image_rects(next(iter(xrefs[n])))[0]
+        assert box.x1 == pytest.approx(595 - 28.35, abs=0.5)
+        assert box.y1 == pytest.approx(842 - 28.35, abs=0.5)
+        assert box.width == pytest.approx(51, abs=0.5)
+    out.close()
+    doc.undo()
+    assert not any(doc.doc[n].get_images() for n in range(3))
+    doc.close()
+
+
+def test_drawn_initials_and_a_turned_page(tmp_path):
+    doc = _three_pages(tmp_path)
+    strokes = [[[0, 0.5], [0.5, 1], [1, 0]]]
+    obj = {"type": "ink", "points": strokes, "stroke": "#10306e", "width": 1.0, "ratio": 0.6}
+    doc.on_every_page([0, 1, 2], obj, 40.0, "bottom_left")
+    out = saved(doc, tmp_path)
+    for n in range(3):
+        shown = out[n].rect  # rotated page: as it is seen
+        drawn = [d["rect"] * out[n].rotation_matrix for d in out[n].get_drawings()]
+        assert drawn, n
+        r = drawn[-1]
+        assert r.x0 < 0.25 * shown.width and r.y1 > 0.75 * shown.height, (n, r)
+    out.close()
+    with pytest.raises(PdfError):
+        doc.on_every_page([0], {**obj, "ratio": 0.6}, 40.0, "middle")
+    doc.close()

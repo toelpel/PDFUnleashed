@@ -532,6 +532,40 @@ class PdfDocument:
                      [n for n, _ in pages])  # fmt: skip
 
     # ------------------------------------------------------------ page content
+    CORNERS = ("bottom_right", "bottom_left", "top_right")
+
+    def on_every_page(self, pages: Sequence[int], obj: dict, width: float, corner: str) -> None:
+        """The same small object, e.g. initials, in a corner of each page: one change.
+
+        ``obj``: an ink or image object (``path`` for a picture), without box; ``width`` in
+        points, the height follows from ``ratio``. A picture is stored once and shared.
+        """
+        chosen = self._checked(pages)
+        if (
+            corner not in self.CORNERS
+            or not 4 <= width <= 300
+            or obj.get("type") not in ("ink", "image")
+        ):
+            raise PdfError("bad_request", "Diese Angaben ergeben kein Kürzel.")
+        ratio = float(obj.pop("ratio"))
+        margin = 10 * 72 / 25.4
+
+        def apply(doc):
+            first = None
+            for n in chosen:
+                w, h = doc[n].rect.width, doc[n].rect.height  # as the page is seen
+                bw, bh = width, width * ratio
+                x = margin if corner == "bottom_left" else w - margin - bw
+                y = margin if corner == "top_right" else h - margin - bh
+                item = {**obj, "box": [x, y, x + bw, y + bh]}
+                if first and item["type"] == "image":
+                    item.pop("path", None)
+                    item["clone"] = {"page": first[0], "id": first[1]}
+                made = page_edit.apply(doc, n, "add", {"objects": [item]})["made"]
+                first = first or (n, made[0])
+
+        self._change("Kürzel auf allen Seiten", apply, chosen)
+
     def edit(self, page: int, action: str, args: dict) -> dict:
         """Change what one page shows; see :mod:`page_edit`."""
         self._checked([page])
