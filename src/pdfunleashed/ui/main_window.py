@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 import uuid
 from collections.abc import Callable
 from pathlib import Path
@@ -95,6 +96,7 @@ class MainWindow(QMainWindow):
         self._quitting = False
         self._ocr: WorkerClient | None = None
         self._opening: set[Path] = set()
+        self._file_search = None  # the dialog, kept with its results while the window lives
         self.setWindowTitle(APP_NAME)
         self.setWindowIcon(icon("app"))
         self.resize(1280, 860)
@@ -191,7 +193,7 @@ class MainWindow(QMainWindow):
         file = self._file_menu
         fill(file, "new", "open")
         self._recent_menu = file.addMenu(self.tr("Zuletzt verwendet"))
-        fill(file, None, "save", "save_as", "rename", "reveal", "export", "shrink", "rebuild", "compare", None, "print", "properties", "attachments", None, "merge", "split", "batch",
+        fill(file, None, "save", "save_as", "rename", "reveal", "export", "shrink", "rebuild", "compare", None, "print", "properties", "attachments", None, "search_files", "merge", "split", "batch",
              "images_to_pdf", None)  # fmt: skip
         modes = file.addMenu(icon("palette"), self.tr("Design"))
         group = QActionGroup(self)
@@ -252,6 +254,9 @@ class MainWindow(QMainWindow):
                 lambda _=False, k=kind: self._use_tick(k)
             )
         self.ribbon.add_menu("tick", ticks)
+        finding = QMenu(self)
+        fill(finding, "find", "replace", None, "search_files")
+        self.ribbon.add_menu("find", finding)
         measuring = QMenu(self)
         for kind, text, name in (("length", self.tr("Strecke messen"), "ruler"),
                                  ("area", self.tr("Fläche messen"), "square")):  # fmt: skip
@@ -369,6 +374,7 @@ class MainWindow(QMainWindow):
         on_view("undo", lambda v: v.change("undo"))
         on_view("redo", lambda v: v.change("redo"))
         on_view("find", self._find)
+        a["search_files"].triggered.connect(self._search_files)
         on_view("replace", self._replace)
         on_view("find_next", lambda v: v.search.step(1))
         on_view("find_prev", lambda v: v.search.step(-1))
@@ -1541,6 +1547,44 @@ class MainWindow(QMainWindow):
         return True
 
     # ------------------------------------------------------------ navigation
+    def _search_files(self) -> None:
+        from .file_search import FileSearchDialog
+
+        if self._file_search is None:
+            view = self.current_view()
+            folder = view.path.parent if view else self._documents()
+            documents = lambda: [(v.session, v.path.name) for v in self.views()]  # noqa: E731
+            self._file_search = FileSearchDialog(self, self._worker, documents, folder)
+            self._file_search.open_hit.connect(self._show_hit)
+        dialog = self._file_search
+        dialog.show()
+        dialog.raise_()
+        dialog.activateWindow()
+        dialog.field.setFocus()
+        dialog.field.selectAll()
+
+    def _show_hit(self, where, page: int, query: str) -> None:
+        """Open a hit of the file search, on its page, with the query marked."""
+        target = next((v for v in self.views() if where in (v.session, v.path)), None)
+        if target is None:
+            self.open_path(Path(where))
+        else:
+            self.tabs.setCurrentIndex(self.views().index(target))
+        until = time.monotonic() + 20
+
+        def ready() -> None:
+            view = target or next((v for v in self.views() if v.path == Path(where).resolve()),
+                                  None)  # fmt: skip
+            if view is None or not view.canvas.page_count:
+                if time.monotonic() < until:
+                    QTimer.singleShot(100, ready)
+                return
+            view.canvas.go_to_page(min(page, view.canvas.page_count - 1))
+            view.search.field.setText(query)
+            view.search.open_search()
+
+        ready()
+
     def _find(self, view: DocumentView) -> None:
         self._organize(False)
         view.search.open_search()

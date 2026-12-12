@@ -45,6 +45,8 @@ SPECS: dict[str, Spec] = {
     "copy": Spec("Kopieren", "copy", ("Ctrl+C",)),
     "find": Spec("Suchen", "search", ("Ctrl+F",)),
     "replace": Spec("Suchen und ersetzen", "replace", ("Ctrl+H",), short="Ersetzen"),
+    "search_files": Spec("In Dateien suchen …", "folder-search", ("Ctrl+Shift+F",),
+                         needs_document=False, short="In Dateien"),
     "find_next": Spec("Nächster Treffer", "chevron-down", ("F3",)),
     "find_prev": Spec("Vorheriger Treffer", "chevron-up", ("Shift+F3",)),
     "select": Spec("Auswählen", "mouse-pointer-2", ("V",), group="tool"),

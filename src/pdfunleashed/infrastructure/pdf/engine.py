@@ -446,20 +446,58 @@ class PdfEngine:
         return {"w": pix.width, "h": pix.height, "stride": pix.stride}, pix.samples
 
     def text(self, session: str, page: int) -> list[dict]:
-        flags = pymupdf.TEXT_PRESERVE_WHITESPACE | pymupdf.TEXT_MEDIABOX_CLIP
-        lines = []
-        shown = self._page(session, page)
-        blocks = shown.get_text("rawdict", flags=flags)["blocks"]
-        symbols.mend(shown, [
-            span["chars"] for b in blocks for ln in b.get("lines", ()) for span in ln["spans"]
-        ])  # fmt: skip
-        for block in blocks:
-            for line in block.get("lines", ()):
-                chars = [c for span in line["spans"] for c in span["chars"]]
-                lines.append(
-                    {
-                        "t": "".join(c["c"] for c in chars).replace(symbols.UNKNOWN, "�"),
-                        "r": [[round(v, 2) for v in c["bbox"]] for c in chars for _ in c["c"]],
-                    }
-                )
-        return lines
+        return _lines(self._page(session, page))
+
+    def search_file(
+        self, query: str, case: bool = False, words: bool = False, path: str = "",
+        session: str = "",
+    ) -> dict:  # fmt: skip
+        """Matches in a whole file, or in an open document, with a little text around each."""
+        if session:
+            return _search_pages(self._doc(session).doc, query, case, words)
+        try:
+            doc = pymupdf.open(path)
+        except Exception:
+            return {"hits": [], "unreadable": True}
+        with doc:
+            if doc.needs_pass:
+                return {"hits": [], "locked": True}
+            return _search_pages(doc, query, case, words)
+
+
+MAX_FILE_HITS = 50
+SNIPPET = 48  # characters before and after a match
+
+
+def _lines(shown: pymupdf.Page) -> list[dict]:
+    flags = pymupdf.TEXT_PRESERVE_WHITESPACE | pymupdf.TEXT_MEDIABOX_CLIP
+    lines = []
+    blocks = shown.get_text("rawdict", flags=flags)["blocks"]
+    symbols.mend(shown, [
+        span["chars"] for b in blocks for ln in b.get("lines", ()) for span in ln["spans"]
+    ])  # fmt: skip
+    for block in blocks:
+        for line in block.get("lines", ()):
+            chars = [c for span in line["spans"] for c in span["chars"]]
+            lines.append(
+                {
+                    "t": "".join(c["c"] for c in chars).replace(symbols.UNKNOWN, "�"),
+                    "r": [[round(v, 2) for v in c["bbox"]] for c in chars for _ in c["c"]],
+                }
+            )
+    return lines
+
+
+def _search_pages(doc: pymupdf.Document, query: str, case: bool, words: bool) -> dict:
+    hits, chars = [], 0
+    for n in range(doc.page_count):
+        text = PageText(_lines(doc[n]))
+        chars += len(text.chars)
+        for a, b in find(text, query, case=case, words=words):
+            before = " ".join(text.text(max(0, a - SNIPPET), a).split())
+            after = " ".join(text.text(b, min(len(text.chars), b + SNIPPET)).split())
+            hits.append({"page": n, "before": before, "match": " ".join(text.text(a, b).split()),
+                         "after": after})  # fmt: skip
+            if len(hits) >= MAX_FILE_HITS:
+                return {"hits": hits, "more": True, "pages": doc.page_count}
+    return {"hits": hits, "pages": doc.page_count, "no_text": chars == 0}

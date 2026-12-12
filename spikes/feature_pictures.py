@@ -160,6 +160,32 @@ def main() -> int:
         fview.layer.close_editor(apply=False, force=True)
         fview.state["dirty"] = False
 
+        # Searching a folder.
+        archive = tmp / "Ablage"
+        (archive / "2026").mkdir(parents=True)
+        plan(archive / "Grundriss Wohnung 3.2.pdf")
+        build_fixtures.flat_form().save(archive / "2026" / "Anmeldung Velotour.pdf")
+        doc = pymupdf.open()
+        for i, (title, text) in enumerate((
+            ("Offerte Malerarbeiten", "Wohnung 3.2: Wände und Decken streichen, Fr. 4'800.00"),
+            ("Protokoll Eigentümerversammlung", "Die Wohnung 3.2 erhält neue Fenster."),
+        )):  # fmt: skip
+            page = doc.new_page()
+            page.insert_text((72, 90), title, fontsize=18)
+            page.insert_textbox(pymupdf.Rect(72, 120, 520, 400), text, fontsize=11)
+            single = pymupdf.open()
+            single.insert_pdf(doc, from_page=i, to_page=i)
+            single.save(archive / "2026" / f"{title}.pdf")
+        win.actions_["search_files"].trigger()
+        finder = win._file_search
+        finder.set_folder(archive)
+        finder.field.setText("Wohnung 3.2")
+        finder.start()
+        wait(lambda: finder.go.isVisible(), 20)
+        finder.place.setItemText(1, "C:\Ablage")  # no real path in the picture
+        shot("in-dateien-suchen", finder)
+        finder.close()
+
         # Fronts and backs.
         mixing = dialogs.InterleaveDialog(win, 12)
         mixing.show()
