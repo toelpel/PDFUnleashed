@@ -22,6 +22,7 @@ from pdfunleashed.infrastructure.worker.client import WorkerClient
 from . import theme
 from .edit_layer import EditLayer
 from .link_peek import LinkPeek
+from .measure import MeasureLayer
 
 TILE = 1024  # device pixels
 GAP = theme.SPACE_L
@@ -127,6 +128,7 @@ class PageCanvas(QAbstractScrollArea):
         self._pressed: QPointF | None = None
         self._lifted: tuple[tuple, QPixmap] | None = None
         self.layer = EditLayer(self, worker, session)
+        self.measure = MeasureLayer(self)
         self.peek = LinkPeek(self, worker, session)
         self.setFrameShape(QAbstractScrollArea.Shape.NoFrame)
         self.viewport().setMouseTracking(True)
@@ -614,6 +616,7 @@ class PageCanvas(QAbstractScrollArea):
             painter.setPen(QPen(QColor(t.border), 1))
             painter.drawRect(rect.adjusted(-0.5, -0.5, 0.5, 0.5))
             self.layer.paint(painter, n, rect)
+            self.measure.paint(painter, n)
             if self._flash and self._flash[0] == n:
                 x0, y0, x1, y1 = self.page_matrix(n).apply_rect(self._flash[1])
                 painter.setPen(QPen(QColor(theme.LIGHT.accent), 3))
@@ -767,6 +770,8 @@ class PageCanvas(QAbstractScrollArea):
     def set_tool(self, tool: str) -> None:
         self._tool = tool
         self.layer.set_tool(tool)
+        if tool != "measure":
+            self.measure.clear()
         if self.layer.active and self.has_selection():
             self._select(None, None)
         self._update_cursor(None)
@@ -846,6 +851,9 @@ class PageCanvas(QAbstractScrollArea):
             bars = QPoint(self.horizontalScrollBar().value(), self.verticalScrollBar().value())
             self._pan_from = (event.position().toPoint(), bars)
             self.viewport().setCursor(Qt.CursorShape.ClosedHandCursor)
+        elif left and self._tool == "measure":
+            self.setFocus()
+            self.measure.press(event.position(), _shift(event))
         elif left and self.layer.active:
             self.setFocus()
             self.layer.press(event)
@@ -867,6 +875,8 @@ class PageCanvas(QAbstractScrollArea):
             self.verticalScrollBar().setValue(bars.y() - delta.y())
         elif self._dragging:
             self._select(self._anchor, self._caret(event.position()))
+        elif self._tool == "measure":
+            self.measure.move(event.position(), _shift(event))
         elif self.layer.active:
             self.layer.move(event)
         elif not self.presenting:
@@ -882,6 +892,11 @@ class PageCanvas(QAbstractScrollArea):
         start, self._pressed = self._pressed, None
         selecting, self._dragging = self._dragging, False
         panned, self._pan_from = self._pan_from, None
+        if self._tool == "measure" and not panned:
+            if event.button() == Qt.MouseButton.LeftButton:
+                self.measure.release(event.position(), _shift(event))
+            self._update_cursor(event.position())
+            return
         if self.layer.active and not panned:
             if event.button() == Qt.MouseButton.LeftButton:
                 self.layer.release_mouse()
@@ -899,6 +914,9 @@ class PageCanvas(QAbstractScrollArea):
             self._update_cursor(event.position())
 
     def mouseDoubleClickEvent(self, event) -> None:
+        if self._tool == "measure":
+            self.measure.finish()
+            return
         if self._pages and self.layer.active:
             self.layer.double_click(event)
         if not self._pages or self._tool != "select":
@@ -924,6 +942,8 @@ class PageCanvas(QAbstractScrollArea):
         shape = Qt.CursorShape.ArrowCursor
         if self._tool == "hand":
             shape = Qt.CursorShape.OpenHandCursor
+        elif self._tool == "measure":
+            shape = Qt.CursorShape.CrossCursor
         elif pos is not None and self._pages:
             n, x, y = self._viewport_to_display(pos)
             p = self._pages[n]
@@ -969,6 +989,8 @@ class PageCanvas(QAbstractScrollArea):
     def keyPressEvent(self, event) -> None:
         if self.layer.active and self._pages and self.layer.key(event):
             return
+        if self._tool == "measure" and self.measure.key(event):
+            return
         v, h = self.verticalScrollBar(), self.horizontalScrollBar()
         match event.key():
             case Qt.Key.Key_Escape if self.has_selection():
@@ -1007,3 +1029,7 @@ class PageCanvas(QAbstractScrollArea):
 
     def scrollContentsBy(self, _dx: int, _dy: int) -> None:
         pass  # painted from the scroll positions; see _scrolled
+
+
+def _shift(event) -> bool:
+    return bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)

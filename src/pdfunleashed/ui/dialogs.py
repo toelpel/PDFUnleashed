@@ -37,6 +37,7 @@ from PySide6.QtWidgets import (
 )
 
 from pdfunleashed.domain import page_range
+from pdfunleashed.domain.measure import Scale
 
 from . import signature_image, theme
 from .components import label
@@ -137,6 +138,43 @@ class InterleaveDialog(_Form):
         order = [str(n + 1) for n in page_range.interleaved(self._count, self.reverse)]
         shown = ", ".join(order[:8]) + (", …" if len(order) > 8 else "")
         self.preview.setText(tr("Seiten {0}").format(shown))
+
+
+class ScaleDialog(_Form):
+    """The scale of a plan: typed, or from a line of known length. ``scale`` when accepted."""
+
+    COMMON = ("1:1", "1:10", "1:20", "1:50", "1:100", "1:200", "1:500", "1:1000", "1:2000")
+
+    def __init__(self, parent: QWidget, current: Scale, last_length: float | None):
+        super().__init__(parent, tr("Massstab festlegen"), tr("Übernehmen"))
+        self._last = last_length
+        self.scale: Scale | None = None
+        self.ratio = self.row(tr("Massstab:"), QComboBox(editable=True))
+        self.ratio.addItems(self.COMMON)
+        self.ratio.setCurrentText(current.label())
+        self.known = self.row(tr("Oder:"), QDoubleSpinBox(minimum=0, maximum=1e6, decimals=3,
+                                                         suffix=" m"))  # fmt: skip
+        self.known.setSpecialValueText(tr("–"))
+        hint = label(
+            tr("Die zuletzt gemessene Strecke ist so lang in Wirklichkeit.") if last_length
+            else tr("Messen Sie zuerst eine bekannte Strecke, um den Massstab daraus zu "
+                    "bestimmen."), "secondary",
+        )  # fmt: skip
+        hint.setWordWrap(True)
+        self.form.addRow("", hint)
+        self.known.setEnabled(bool(last_length))
+
+    def accept(self) -> None:
+        try:
+            if self._last and self.known.value() > 0:
+                self.scale = Scale.from_known(self._last, self.known.value() * 1000)
+            else:
+                self.scale = Scale.parse(self.ratio.currentText())
+        except ValueError as exc:
+            self.error.setText(str(exc))
+            self.error.show()
+            return
+        super().accept()
 
 
 class BlankPageDialog(_Form):

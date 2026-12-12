@@ -1,0 +1,79 @@
+"""Measuring lengths and areas on the page, at the scale of a plan."""
+
+import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtTest import QTest
+from test_editing import data, open_copy, settle, win  # noqa: F401
+from test_page_editing import at, click, drag
+
+from pdfunleashed.ui import dialogs
+
+LEFT = Qt.MouseButton.LeftButton
+
+
+@pytest.fixture
+def view(qtbot, win, open_copy):  # noqa: F811
+    v = open_copy("base14_text")
+    settle(qtbot, win)
+    return v
+
+
+def test_a_length_at_full_size_and_on_a_plan(qtbot, win, view, monkeypatch):  # noqa: F811
+    win.actions_["measure"].trigger()
+    assert win.ribbon.tab == "extras" and win._tool == "measure"
+    original = view.path.read_bytes()
+    drag(view, (72, 300), (72 + 283.4646, 300))  # 10 cm on paper
+    layer = view.canvas.measure
+    assert [m.done for m in layer.items] == [True]
+    assert layer.summary() == "10 cm"
+    view.canvas.viewport().grab()  # draws line and label
+
+    def known(dialog):
+        dialog.known.setValue(5)  # that line is 5 m in reality
+        dialog.accept()
+        return dialog.result()
+
+    monkeypatch.setattr(dialogs.ScaleDialog, "exec", known)
+    win._set_scale()
+    assert layer.scale.label() == "1:50"
+    assert layer.summary() == "5 m"
+    QGuiApplication.clipboard().clear()
+    QTest.keyClick(view.canvas, Qt.Key.Key_C, Qt.KeyboardModifier.ControlModifier)
+    assert QGuiApplication.clipboard().text() == "5 m"
+    # Nothing is written into the document.
+    assert not view.state["dirty"] and view.path.read_bytes() == original
+
+
+def test_shift_makes_the_line_straight(qtbot, win, view):  # noqa: F811
+    win.actions_["measure"].trigger()
+    drag(view, (100, 300), (300, 310), Qt.KeyboardModifier.ShiftModifier)
+    (m,) = view.canvas.measure.items
+    assert m.points[-1][1] == pytest.approx(300, abs=0.5)
+
+
+def test_an_area_is_closed_by_a_double_click(qtbot, win, view, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(dialogs.ScaleDialog, "exec", lambda d: (d.ratio.setCurrentText("1:100"),
+                                                                d.accept(), d.result())[2])  # fmt: skip
+    win._set_scale()
+    win._use_measure("area")
+    corners = [(100, 100), (100 + 72, 100), (100 + 72, 100 + 72), (100, 100 + 72)]
+    vp = view.canvas.viewport()
+    for x, y in corners:
+        click(view, x, y)
+        QTest.mouseMove(vp, at(view, x + 1, y + 1))
+    QTest.mouseDClick(vp, LEFT, pos=at(view, *corners[-1]))
+    (m,) = view.canvas.measure.items
+    assert m.done and len(m.points) == 4
+    assert view.canvas.measure.summary() == "6.45 m² · Umfang 10.16 m"
+    view.canvas.viewport().grab()
+    QTest.keyClick(view.canvas, Qt.Key.Key_Escape)
+    assert not view.canvas.measure.items
+
+
+def test_other_tools_clear_the_measurements(qtbot, win, view):  # noqa: F811
+    win.actions_["measure"].trigger()
+    drag(view, (72, 300), (300, 300))
+    assert view.canvas.measure.items
+    win.actions_["select"].trigger()
+    assert not view.canvas.measure.items

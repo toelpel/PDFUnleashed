@@ -1,0 +1,68 @@
+import math
+
+import pytest
+
+from pdfunleashed.domain import measure
+from pdfunleashed.domain.measure import Scale
+
+A4_WIDTH = 595.2756  # points: 210 mm
+
+
+@pytest.mark.parametrize("text, factor", [
+    ("1:100", 100), (" 1 : 50 ", 50), ("2:1", 0.5), ("100", 100), ("1:2,5", 2.5),
+])  # fmt: skip
+def test_scales_as_people_write_them(text, factor):
+    assert Scale.parse(text).factor == pytest.approx(factor)
+
+
+@pytest.mark.parametrize("text", ["", "abc", "1:0", "0:5", "-1:100", "1:2:3"])
+def test_bad_scales_are_explained(text):
+    with pytest.raises(ValueError, match="Massstab"):
+        Scale.parse(text)
+
+
+def test_paper_width_at_full_size_and_on_a_plan():
+    assert Scale().mm(A4_WIDTH) == pytest.approx(210)
+    assert Scale.parse("1:100").mm(A4_WIDTH) == pytest.approx(21000)
+    assert measure.format_length(Scale().mm(A4_WIDTH)) == "21 cm"
+    assert measure.format_length(Scale.parse("1:100").mm(A4_WIDTH)) == "21 m"
+
+
+def test_scale_from_a_known_length():
+    s = Scale.from_known(A4_WIDTH / 2, 5000)  # half the page width is 5 m
+    assert s.factor == pytest.approx(5000 / 105)
+    assert Scale.from_known(72, 25.4).label() == "1:1"
+    assert Scale(0.5).label() == "2:1"
+    assert Scale(1234.5).label() == "1:1'230"
+    assert Scale(49.95).label() == "1:50" and Scale(2.537).label() == "1:2.54"
+    with pytest.raises(ValueError):
+        Scale.from_known(0, 10)
+
+
+def test_length_area_and_centre():
+    square = [(0, 0), (72, 0), (72, 72), (0, 72)]
+    assert measure.length(square) == 216
+    assert measure.area(square) == 72 * 72
+    assert measure.area(list(reversed(square))) == 72 * 72
+    assert measure.centre(square) == (36, 36)
+    one_inch = Scale().mm(72)
+    assert measure.format_area(one_inch**2) == "645 mm²"
+    assert measure.format_area(Scale.parse("1:100").mm(72) ** 2) == "6.45 m²"
+
+
+def test_formats():
+    assert measure.format_length(12.345) == "12.3 mm"
+    assert measure.format_length(250) == "25 cm"
+    assert measure.format_length(1_250_000) == "1'250 m"
+    assert measure.format_area(50_000) == "500 cm²"
+
+
+@pytest.mark.parametrize("end, expected", [
+    ((100, 3), (100.045, 0)), ((3, 100), (0, 100.045)), ((70, 72), (100.42, 100.42)),
+])  # fmt: skip
+def test_shift_snaps_to_45_degrees(end, expected):
+    x, y = measure.snapped((0, 0), end)
+    assert math.hypot(x, y) == pytest.approx(math.hypot(*end))
+    assert (x, y) == pytest.approx(
+        tuple(v / math.hypot(*expected) * math.hypot(*end) for v in expected), abs=0.01
+    )

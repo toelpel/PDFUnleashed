@@ -72,7 +72,7 @@ OBJECT_MIME = "application/x-pdfunleashed-objects"
 EDIT_TOOLS = ("edit", "add_text", "add_image", "sign", "tick", *SHAPES, "ink")
 _READ_TOOLS = ("select", "hand", "area")
 TAB_TOOLS = {
-    "start": _READ_TOOLS, "view": _READ_TOOLS, "pages": _READ_TOOLS, "extras": _READ_TOOLS,
+    "start": _READ_TOOLS, "view": _READ_TOOLS, "pages": _READ_TOOLS, "extras": (*_READ_TOOLS, "measure"),
     "ocr": (*_READ_TOOLS, "ocr_area"), "protect": (*_READ_TOOLS, "redact"), "edit": (*EDIT_TOOLS, "hand"), "comment": (*_READ_TOOLS, "note", "stamp", "ink"),
 }  # fmt: skip
 _PDF_FILTER = "PDF-Dateien (*.pdf)"
@@ -252,6 +252,15 @@ class MainWindow(QMainWindow):
                 lambda _=False, k=kind: self._use_tick(k)
             )
         self.ribbon.add_menu("tick", ticks)
+        measuring = QMenu(self)
+        for kind, text, name in (("length", self.tr("Strecke messen"), "ruler"),
+                                 ("area", self.tr("Fläche messen"), "square")):  # fmt: skip
+            measuring.addAction(icon(name), text).triggered.connect(
+                lambda _=False, k=kind: self._use_measure(k)
+            )
+        measuring.addSeparator()
+        measuring.addAction(self.tr("Massstab festlegen …")).triggered.connect(self._set_scale)
+        self.ribbon.add_menu("measure", measuring)
         signing = QMenu(self)
         signing.addAction(self.tr("Neue Unterschrift …")).triggered.connect(self._new_signature)
         self.ribbon.add_menu("sign", signing)
@@ -303,7 +312,7 @@ class MainWindow(QMainWindow):
         a["next_tab"].triggered.connect(lambda: self._cycle(1))
         a["prev_tab"].triggered.connect(lambda: self._cycle(-1))
         for name in ("select", "hand", "add_text", "add_image", *SHAPES, "ink", "note", "stamp",
-                     "area", "ocr_area", "tick"):  # fmt: skip
+                     "area", "ocr_area", "tick", "measure"):  # fmt: skip
             a[name].triggered.connect(lambda _=False, name=name: self._pick_tool(name))
         a["edit_tool"].triggered.connect(lambda: self._pick_tool("edit"))
         a["sign"].triggered.connect(self._sign)
@@ -560,6 +569,9 @@ class MainWindow(QMainWindow):
         view.layer.area_changed.connect(self._sync)
         view.layer.image_wanted.connect(lambda place: self._choose_image(view, place))
         view.layer.signature = self._signature()
+        view.canvas.measure.changed.connect(
+            lambda text: self.status.set_info(text) if view is self.current_view() else None
+        )
         bubble = view.area_bubble
         bubble.text_wanted.connect(lambda: self._copy_area_text(view))
         bubble.image_wanted.connect(
@@ -1457,6 +1469,22 @@ class MainWindow(QMainWindow):
             view.layer.style["tick"] = kind
         self._set_tool("tick")
 
+    def _use_measure(self, kind: str) -> None:
+        for view in self.views():
+            view.canvas.measure.kind = kind
+            view.canvas.measure.finish()
+        self._set_tool("measure")
+
+    def _set_scale(self) -> None:
+        if not (view := self.current_view()):
+            return
+        layer = view.canvas.measure
+        dialog = dialogs.ScaleDialog(self, layer.scale, layer.last_length())
+        if dialog.exec() == QDialog.DialogCode.Accepted and dialog.scale:
+            layer.set_scale(dialog.scale)
+            self._set_tool("measure")
+            self._sync()
+
     def _own_stamp(self) -> None:
         text, ok = QInputDialog.getText(self, self.tr("Stempel"), self.tr("Text des Stempels:"))
         if ok and text.strip():
@@ -1705,7 +1733,7 @@ class MainWindow(QMainWindow):
         self._tool = tool
         self.actions_["edit_tool" if tool == "edit" else tool].setChecked(True)
         if tool not in TAB_TOOLS[self.ribbon.tab]:
-            tabs = ("start", "edit", "comment", "protect", "ocr")
+            tabs = ("start", "edit", "comment", "protect", "ocr", "extras")
             self.ribbon.set_tab(next(t for t in tabs if tool in TAB_TOOLS[t]))
         for view in self.views():
             view.canvas.set_tool(tool)
@@ -1888,6 +1916,8 @@ class MainWindow(QMainWindow):
         self.status.set_state(view.busy or saved)
         if len(pages) > 1:
             self.status.set_info(self.tr("{0} von {1} Seiten gewählt").format(len(pages), count))
+        elif self._tool == "measure":
+            self.status.set_info(c.measure.summary())
         else:
             self.status.set_size(*c.page_size(here))
         ready = not view.busy

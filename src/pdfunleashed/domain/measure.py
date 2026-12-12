@@ -1,0 +1,104 @@
+"""Lengths and areas on a page, at the scale of a plan. Page space is in points (1/72 inch)."""
+
+from __future__ import annotations
+
+import itertools
+import math
+import re
+from dataclasses import dataclass
+
+MM_PER_POINT = 25.4 / 72
+_RATIO = re.compile(r"^\s*(\d+(?:[.,]\d+)?)\s*:\s*(\d+(?:[.,]\d+)?)\s*$")
+
+Point = tuple[float, float]
+
+
+@dataclass(frozen=True, slots=True)
+class Scale:
+    """How many millimetres in reality one millimetre on paper stands for."""
+
+    factor: float = 1.0
+
+    @classmethod
+    def parse(cls, text: str) -> Scale:
+        """«1:100», «1 : 50», «2:1» or a plain «100». Raises ValueError with a message."""
+        text = text.strip()
+        m = _RATIO.match(text)
+        try:
+            if m:
+                paper, real = (float(v.replace(",", ".")) for v in m.groups())
+            else:
+                paper, real = 1.0, float(text.replace(",", "."))
+        except ValueError:
+            raise ValueError(f"«{text}» ist kein Massstab. Beispiel: 1:100") from None
+        if paper <= 0 or real <= 0 or not math.isfinite(real / paper):
+            raise ValueError("Ein Massstab braucht zwei Zahlen grösser als null.")
+        return cls(real / paper)
+
+    @classmethod
+    def from_known(cls, points: float, real_mm: float) -> Scale:
+        """The scale at which a line of ``points`` on the page is ``real_mm`` long."""
+        if points <= 0 or real_mm <= 0:
+            raise ValueError("Die Länge muss grösser als null sein.")
+        return cls(real_mm / (points * MM_PER_POINT))
+
+    def label(self) -> str:
+        """Rounded to three significant digits: a scale found by measuring is never exact."""
+        if self.factor >= 1:
+            return f"1:{_number(_significant(self.factor), 2)}"
+        return f"{_number(_significant(1 / self.factor), 2)}:1"
+
+    def mm(self, points: float) -> float:
+        return points * MM_PER_POINT * self.factor
+
+
+def length(points: list[Point]) -> float:
+    return sum(math.dist(a, b) for a, b in itertools.pairwise(points))
+
+
+def area(points: list[Point]) -> float:
+    """Of a closed polygon (shoelace formula), in square points."""
+    n = len(points)
+    twice = sum(
+        points[i][0] * points[(i + 1) % n][1] - points[(i + 1) % n][0] * points[i][1]
+        for i in range(n)
+    )
+    return abs(twice) / 2
+
+
+def centre(points: list[Point]) -> Point:
+    return sum(p[0] for p in points) / len(points), sum(p[1] for p in points) / len(points)
+
+
+def snapped(start: Point, end: Point) -> Point:
+    """The end moved onto the nearest multiple of 45° from the start."""
+    dx, dy = end[0] - start[0], end[1] - start[1]
+    r = math.hypot(dx, dy)
+    angle = round(math.atan2(dy, dx) / (math.pi / 4)) * (math.pi / 4)
+    return start[0] + r * math.cos(angle), start[1] + r * math.sin(angle)
+
+
+def _significant(value: float, digits: int = 3) -> float:
+    return round(value, digits - 1 - math.floor(math.log10(abs(value))))
+
+
+def _number(value: float, digits: int) -> str:
+    """Swiss style: 1'250.5; trailing zeros dropped."""
+    text = f"{value:,.{digits}f}".replace(",", "'")
+    return text.rstrip("0").rstrip(".") if "." in text else text
+
+
+def format_length(mm: float) -> str:
+    if mm >= 1000:
+        return f"{_number(mm / 1000, 2)} m"
+    if mm >= 100:
+        return f"{_number(mm / 10, 1)} cm"
+    return f"{_number(mm, 1)} mm"
+
+
+def format_area(mm2: float) -> str:
+    if mm2 >= 1_000_000:
+        return f"{_number(mm2 / 1_000_000, 2)} m²"
+    if mm2 >= 10_000:
+        return f"{_number(mm2 / 100, 1)} cm²"
+    return f"{_number(mm2, 0)} mm²"

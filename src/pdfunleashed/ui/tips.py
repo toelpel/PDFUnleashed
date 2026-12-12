@@ -31,6 +31,8 @@ TIPS: dict[str, str] = {
     "stamp": "Setzt einen Stempel wie «Genehmigt» oder «Entwurf» auf die Seite.",
     "highlight": "Markiert Text wie mit dem Leuchtstift: zuerst Text auswählen, dann klicken.",
     "underline": "Unterstreicht den ausgewählten Text als Kommentar. Der Text selbst bleibt gleich.",
+    "interleave": "Für Scanner, die nur eine Seite scannen: zuerst alle Vorderseiten, dann alle "
+                  "Rückseiten. Danach folgt jede Rückseite ihrer Vorderseite.",
     "strikeout": "Streicht den ausgewählten Text als Kommentar durch. Gelöscht wird er nicht.",
     "comments": "Zeigt links eine Liste aller Kommentare. Ein Klick springt zur Stelle.",
     "zoom_in": "Zeigt die Seite grösser.",
@@ -86,6 +88,8 @@ TIPS: dict[str, str] = {
               "Mit Vorschau der Qualität.",
     "rebuild": "Erstellt aus einem Scan ein sauberes neues Dokument mit echtem Text.",
     "batch": "Wendet dieselbe Aufgabe auf viele Dateien an, etwa Texterkennung oder Verkleinern.",
+    "measure": "Misst Strecken und Flächen auf Plänen, im Massstab des Plans. Shift: gerade "
+               "Linien. Ins Dokument wird nichts geschrieben.",
     "table": "Übernimmt eine Tabelle der Seite nach Excel oder in die Zwischenablage.",
     "codes": "Liest QR-Codes der Seite, auch Schweizer QR-Rechnungen mit IBAN und Betrag.",
     "compare": "Zeigt, was sich zwischen zwei Fassungen eines Dokuments geändert hat.",
