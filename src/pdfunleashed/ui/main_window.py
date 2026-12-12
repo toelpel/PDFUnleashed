@@ -159,10 +159,12 @@ class MainWindow(QMainWindow):
             ("merge", self.tr("Zusammenführen"), "combine"),
             ("images_to_pdf", self.tr("Bilder zu PDF"), "images"),
             ("with:ocr_all", self.tr("Text erkennen"), "scan-search"),
+            ("with:fill", self.tr("Formular ausfüllen"), "text-cursor-input"),
             ("with:sign", self.tr("Unterschreiben"), "signature"),
             ("with:shrink", self.tr("Verkleinern"), "shrink"),
             ("with:codes", self.tr("QR-Rechnung"), "qr-code"),
             ("batch", self.tr("Mehrere Dateien"), "layers"),
+            ("search_files", self.tr("In Ordner suchen"), "folder-search"),
         ])  # fmt: skip
         self.stack = QStackedWidget()
         self.stack.addWidget(self.empty)
@@ -175,6 +177,7 @@ class MainWindow(QMainWindow):
         self.panes.addWidget(self.beside)
         self._pair: DocumentView | None = None
         self._following = False  # «Gemeinsam blättern» is moving the other document
+        self._sidebar_for_pair = False  # the sidebar changes for side by side, not by choice
         self.status = StatusBar(a)
 
         shell = QWidget(objectName="shell")
@@ -675,9 +678,12 @@ class MainWindow(QMainWindow):
         )
         if view is self._pair or len(self.views()) <= 2:
             self._show_beside(None)
+        left_gone = self._pair is not None and self.stack.currentWidget() is view
         self.tabs.removeTab(self.views().index(view))
         self.stack.removeWidget(view)
         view.deleteLater()
+        if left_gone:  # another document takes the left place, beside the same one
+            self._show_beside(self._pair, left=next(v for v in self.views() if v is not self._pair))
         self._tab_changed(self.tabs.currentIndex())
 
     def closeEvent(self, event) -> None:
@@ -814,6 +820,11 @@ class MainWindow(QMainWindow):
     def _show_beside(self, view: DocumentView | None, left: DocumentView | None = None) -> None:
         """Show ``view`` on the right of the current document; None: one document again."""
         old = self._pair
+        if (old is None) != (view is None):
+            # Two documents need the room: no sidebars meanwhile, unless asked for (Ctrl+B).
+            self._sidebar_for_pair = True
+            self.actions_["sidebar"].setChecked(view is None and self._settings["sidebar"])
+            self._sidebar_for_pair = False
         if old is not None and old is not view:
             self.beside.removeWidget(old)
             self.stack.addWidget(old)
@@ -1687,11 +1698,11 @@ class MainWindow(QMainWindow):
         """The initials in a corner of every page, as contracts often want them."""
         if not (self._stored_ink("initials") or self._new_signature("initials")):
             return
+        stored = self._stored_ink("initials")
         count = len(view.model.pages)
         dialog = dialogs.InitialsDialog(self, count)
-        if dialog.exec() != QDialog.DialogCode.Accepted:
+        if stored is None or dialog.exec() != QDialog.DialogCode.Accepted:
             return
-        stored = self._stored_ink("initials")
         width = dialog.width_mm.value() * dialogs.MM
         if stored[0] == "image":
             obj = {"type": "image", "path": stored[1], "ratio": stored[2]}
@@ -1801,16 +1812,22 @@ class MainWindow(QMainWindow):
         if view.canvas.page_count:
             page, y = view.canvas.place()
             number = [p["id"] for p in view.model.pages].index(page)
-            self._settings.set_place(view.path, number, y)
+            c = view.canvas
+            self._settings.set_place(view.path, number, y, c.fit or c.zoom)
 
     def _restore_place(self, view: DocumentView) -> None:
         place = self._settings.place(view.path)
         if view not in self.views() or not place or place[0] >= view.canvas.page_count:
             return
-        view.canvas.go_to_page(*place)
-        if place[0] >= 3 and view is self.current_view() and not self.message.isVisible():
+        page, y, zoom = place
+        if isinstance(zoom, str):
+            view.canvas.set_fit(zoom)
+        elif zoom is not None:
+            view.canvas.set_zoom(zoom)
+        view.canvas.go_to_page(page, y)
+        if page >= 3 and view is self.current_view() and not self.message.isVisible():
             self.message.show_message(
-                "info", self.tr("Weiter auf Seite {0}.").format(place[0] + 1),
+                "info", self.tr("Weiter auf Seite {0}.").format(page + 1),
                 (self.tr("Zum Anfang"), lambda: view.canvas.go_to_page(0)),
             )  # fmt: skip
 
@@ -1993,7 +2010,8 @@ class MainWindow(QMainWindow):
         self._sync()
 
     def _set_sidebar(self, on: bool) -> None:
-        self._settings["sidebar"] = on
+        if not self._sidebar_for_pair:
+            self._settings["sidebar"] = on
         for view in self.views():
             view.set_sidebar(on)
 

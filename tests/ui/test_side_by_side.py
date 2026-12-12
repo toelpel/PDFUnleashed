@@ -11,8 +11,12 @@ def test_two_documents_side_by_side(qtbot, win, open_copy):  # noqa: F811
     second = open_copy("outline_50_pages", "Vertrag")
     third = open_copy("flat_form", "Formular")
     win.tabs.setCurrentIndex(0)
+    assert first.side.isVisible()
     win.actions_["side_by_side"].trigger()
     assert win._pair is second and win.beside.isVisible()
+    # No sidebars while two are shown; the setting itself stays.
+    assert not first.side.isVisible() and not second.side.isVisible()
+    assert win._settings["sidebar"] is True
     assert win.stack.currentWidget() is first and win.current_view() is first
     assert first.isVisible() and second.isVisible()
     # A click into the right one makes it the current document; the left one stays.
@@ -28,7 +32,20 @@ def test_two_documents_side_by_side(qtbot, win, open_copy):  # noqa: F811
     win.actions_["side_by_side"].trigger()
     assert win._pair is None and not win.beside.isVisible()
     assert win.stack.currentWidget() is third
+    assert third.side.isVisible() and win.actions_["sidebar"].isChecked()
     assert second.parent() is win.stack
+
+
+def test_closing_the_left_one_of_three(qtbot, win, open_copy):  # noqa: F811
+    first = open_copy("base14_text", "Offerte")
+    second = open_copy("outline_50_pages", "Vertrag")
+    third = open_copy("flat_form", "Formular")
+    win._show_beside(third, left=first)
+    win.close_tab(win.views().index(first))
+    settle(qtbot, win)
+    assert win._pair is third and win.stack.currentWidget() is second
+    assert second.isVisible() and third.isVisible()
+    assert win.current_view() is second
 
 
 def test_closing_one_of_the_two(qtbot, win, open_copy):  # noqa: F811

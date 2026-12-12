@@ -20,6 +20,7 @@ Tastenkürzel.
 ## Öffnen und lesen
 
 Ziehen Sie PDFs ins Fenster oder klicken Sie auf **PDF öffnen**. Jede Datei bekommt einen eigenen Tab.
+Ein Dokument, das Sie schon einmal offen hatten, öffnet dort, wo Sie aufgehört haben, und in derselben Grösse.
 
 Damit ein Doppelklick PDFs immer hier öffnet: **Datei › Als Standard für PDF wählen**. Windows
 lässt nur Sie selbst das umstellen und öffnet dafür die richtige Seite in den Einstellungen.
@@ -32,7 +33,8 @@ Unter **Ansicht** finden Sie zwei Seiten nebeneinander, Sepia und Nacht, Präsen
 
 Ansicht › **Nebeneinander** (Ctrl+Shift+N) zeigt den nächsten Tab rechts neben dem aktuellen. Oder
 Rechtsklick auf einen Tab › **Daneben anzeigen**. Die Seite, in die Sie zuletzt geklickt haben, ist blau
-markiert; dorthin gehen alle Befehle. Nochmals Ctrl+Shift+N zeigt wieder nur ein Dokument.
+markiert; dorthin gehen alle Befehle. Die Seitenleisten sind dabei ausgeblendet, Ctrl+B zeigt sie. Nochmals
+Ctrl+Shift+N zeigt wieder nur ein Dokument.
 
 Unter dem Pfeil neben **Nebeneinander** hält **Gemeinsam blättern** beide Dokumente auf derselben Seite,
 praktisch beim Vergleichen zweier Fassungen von Auge.

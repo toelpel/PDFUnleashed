@@ -162,9 +162,11 @@ class HomePage(QWidget):
         self.refresh_icons()
 
     def _place_tiles(self) -> None:
-        """As many side by side as there is room for."""
+        """As many side by side as there is room for, in rows of about the same length."""
         step = 146
-        columns = min(len(self._tiles), max(3, (min(self.width(), 1120) - 48) // step))
+        room = min(len(self._tiles), max(3, (min(self.width(), 1120) - 48) // step))
+        rows = -(-len(self._tiles) // room)
+        columns = -(-len(self._tiles) // rows)
         if columns == self._columns:
             return
         self._grid.setColumnStretch(self._columns, 0)

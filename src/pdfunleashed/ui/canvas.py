@@ -281,6 +281,11 @@ class PageCanvas(QAbstractScrollArea):
     def zoom(self) -> float:
         return self._zoom
 
+    @property
+    def fit(self) -> str | None:
+        """ "width" or "page" while the zoom follows the window; None for a zoom of its own."""
+        return self._fit
+
     def set_zoom(self, zoom: float, anchor: QPointF | None = None, *, keep_fit=False) -> None:
         """Zoom while the point under ``anchor`` (viewport coordinates) stays put."""
         zoom = max(MIN_ZOOM, min(MAX_ZOOM, zoom))

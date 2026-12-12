@@ -57,14 +57,27 @@ class Settings:
         self["opened"] = {k: v for k, v in times.items() if k in self["recent"]}
 
     def place(self, path: Path) -> list | None:
-        """Where a document was left: page, position on it."""
-        place = self["places"].get(str(path))
-        ok = isinstance(place, list) and len(place) == 2
-        return place if ok and all(isinstance(v, int) and v >= 0 for v in place) else None
+        """Where a document was left: page, position on it, and its zoom.
 
-    def set_place(self, path: Path, page: int, y: float) -> None:
+        The zoom is "width", "page" or a number; None if it was the usual fit to the width.
+        """
+        place = self["places"].get(str(path))
+        if not isinstance(place, list) or len(place) not in (2, 3):
+            return None
+        if not all(isinstance(v, int) and not isinstance(v, bool) and v >= 0 for v in place[:2]):
+            return None
+        zoom = place[2] if len(place) == 3 else None
+        if zoom not in ("width", "page") and not (
+            isinstance(zoom, float | int) and not isinstance(zoom, bool) and 0.05 <= zoom <= 20
+        ):
+            zoom = None
+        return [place[0], place[1], zoom]
+
+    def set_place(self, path: Path, page: int, y: float, zoom: str | float = "width") -> None:
         places = {k: v for k, v in self["places"].items() if k != str(path)}
-        if page:
+        if zoom != "width":
+            places[str(path)] = [page, round(y), zoom if isinstance(zoom, str) else round(zoom, 3)]
+        elif page:
             places[str(path)] = [page, round(y)]
         if places != self["places"]:
             self["places"] = dict(list(places.items())[-MAX_PLACES:])

@@ -13,6 +13,9 @@ Was sich für Benutzerinnen und Benutzer ändert. Die neuste Version steht zuobe
 - **In vielen Dateien suchen:** ein Wort in allen PDFs eines Ordners (Ctrl+Shift+F)
 - **Vorder- und Rückseiten mischen** für getrennt gescannte Blätter
 - **Eigene Tastenkürzel** für jeden Befehl (F1, Doppelklick)
+- Dokumente öffnen wieder in der Zoomstufe, in der Sie sie verlassen haben, nicht nur auf derselben Seite
+- Bei zwei Dokumenten nebeneinander weichen die Seitenleisten
+- Startseite: «Formular ausfüllen» und «In Ordner suchen» direkt als Kacheln
 - Behoben: Bilder mit durchsichtigem Hintergrund liessen sich manchmal nicht einfügen
 
 ## 0.9.0

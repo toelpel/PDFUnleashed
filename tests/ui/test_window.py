@@ -285,3 +285,19 @@ def test_every_command_on_the_ribbon_says_what_it_does(win):
     win.actions_.set_hint("undo", "Seiten drehen")
     assert win.actions_["undo"].toolTip().count("\n") == 2
     assert set(TIPS) <= set(win.actions_.names())
+
+
+def test_a_printed_form_from_the_home_page(qtbot, win, fixtures, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QFileDialog
+
+    path = tmp_path / "Anmeldung.pdf"
+    path.write_bytes((fixtures / "flat_form.pdf").read_bytes())
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a, **k: (str(path), ""))
+    win._start("with:fill")
+    qtbot.waitUntil(lambda: win.current_view() is not None, timeout=15000)
+    view = win.current_view()
+    qtbot.waitUntil(lambda: view.canvas.blank_mode, timeout=15000)
+    assert "Leere Linien" in win.message._text.text()
+    win._start("search_files")
+    assert win._file_search is not None and win._file_search.isVisible()
+    win._file_search.close()
