@@ -193,8 +193,9 @@ class ScaleDialog(_Form):
                 self.scale = Scale.from_known(self._last, self.known.value() * 1000)
             else:
                 self.scale = Scale.parse(self.ratio.currentText())
-        except ValueError as exc:
-            self.error.setText(str(exc))
+        except ValueError:
+            self.error.setText(tr("«{0}» ist kein Massstab. Beispiel: 1:100").format(
+                self.ratio.currentText().strip()))  # fmt: skip
             self.error.show()
             return
         super().accept()

@@ -33,3 +33,22 @@ def test_through_the_engine(fixtures, tmp_path):
         assert len(engine.scales("s", 0)) == 2
     finally:
         engine.close("s")
+
+
+@pytest.mark.parametrize("turn", [0, 90, 180, 270])
+def test_turned_and_cropped_plans_keep_their_areas(turn):
+    doc = pymupdf.open()
+    page = doc.new_page(width=600, height=800)
+    xref = doc.get_new_xref()
+    doc.update_object(xref, "<<>>")
+    doc.update_stream(xref, b"100 200 150 80 re S")  # the area drawn, in PDF coordinates
+    doc.xref_set_key(page.xref, "Contents", f"{xref} 0 R")
+    doc.xref_set_key(page.xref, "CropBox", "[50 40 550 740]")
+    doc.xref_set_key(
+        page.xref, "VP", "[<</BBox[100 200 250 280]/Measure<</X[<</U(m)/C 0.01>>]>>>>]"
+    )
+    page.set_rotation(turn)
+    page = doc.reload_page(page)
+    drawn = page.get_cdrawings()[0]["items"][0][1]  # page space, as measuring uses it
+    (found,) = viewports.scales(page)
+    assert found["r"] == pytest.approx(list(drawn))

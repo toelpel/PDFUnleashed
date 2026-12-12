@@ -80,11 +80,19 @@ def _room_above(x0: float, x1: float, y: float, words, lines, boxes) -> float:
     return y - top
 
 
+_SPAN = 16_000
+
+
+def _coordinate(v: float) -> int:
+    return min(_SPAN - 1, max(0, round(v) + 1000))
+
+
 def _blank(rect: pymupdf.Rect, kind: str, size: float = 0.0) -> dict:
     r = [round(v, 2) for v in rect]
     return {
-        # Stable while the page does not change, also between two readings.
-        "xref": -(1 + round(rect.x0) * 10_000 + round(rect.y0)),
+        # Stable while the page does not change, also between two readings; unique on pages
+        # up to the largest PDF allows (14 400 points), and small enough for Qt's int.
+        "xref": -(1 + _coordinate(rect.x0) * _SPAN + _coordinate(rect.y0)),
         "kind": kind, "rect": r, "name": "", "value": "", "locked": False,
         "computed": False, "blank": True, "lines": False, "max": 0,
         "size": round(size, 1), "on": "Yes",

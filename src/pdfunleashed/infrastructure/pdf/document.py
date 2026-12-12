@@ -64,6 +64,9 @@ def is_encrypted(doc: pymupdf.Document) -> bool:
     return bool((doc.metadata or {}).get("encryption"))
 
 
+SMALLEST_SIDE = 9.0  # points: a box for something placed on every page is never smaller
+
+
 class PdfDocument:
     def __init__(self, copy: WorkingCopy, password: str | None):
         self.copy, self.password = copy, password
@@ -548,13 +551,19 @@ class PdfDocument:
         ):
             raise PdfError("bad_request", "Diese Angaben ergeben kein Kürzel.")
         ratio = float(obj.pop("ratio"))
+        if not 0.01 <= ratio <= 100:
+            raise PdfError("bad_request", "Diese Angaben ergeben kein Kürzel.")
         margin = 10 * 72 / 25.4
+        bw, bh = width, width * ratio
+        # Below 8 points a box counts as a click and gets the picture's own size: keep both
+        # sides above it, in the same proportions.
+        grow = max(1.0, SMALLEST_SIDE / bw, SMALLEST_SIDE / bh)
+        bw, bh = bw * grow, bh * grow
 
         def apply(doc):
             first = None
             for n in chosen:
                 w, h = doc[n].rect.width, doc[n].rect.height  # as the page is seen
-                bw, bh = width, width * ratio
                 x = margin if corner == "bottom_left" else w - margin - bw
                 y = margin if corner == "top_right" else h - margin - bh
                 item = {**obj, "box": [x, y, x + bw, y + bh]}

@@ -115,3 +115,13 @@ def test_a_plan_brings_its_own_scale(qtbot, win, open_copy, monkeypatch):  # noq
                                                                 d.accept(), d.result())[2])  # fmt: skip
     win._set_scale()
     assert layer.own_scale and layer.summary() == "5 m"
+
+
+@pytest.mark.parametrize("name", ["rotated_page_90", "rotated_page_270", "cropbox_rotated"])
+def test_lengths_on_turned_pages(qtbot, win, open_copy, name):  # noqa: F811
+    view = open_copy(name)
+    settle(qtbot, win)
+    win.actions_["measure"].trigger()
+    drag(view, (100, 100), (100, 100 + 283.4646), Qt.KeyboardModifier.AltModifier)
+    assert [m.done for m in view.canvas.measure.items] == [True]
+    assert view.canvas.measure.summary() == "10 cm"

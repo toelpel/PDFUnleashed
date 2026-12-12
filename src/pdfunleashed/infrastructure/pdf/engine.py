@@ -457,22 +457,29 @@ class PdfEngine:
 
     def search_file(
         self, query: str, case: bool = False, words: bool = False, path: str = "",
-        session: str = "",
+        session: str = "", start: int = 0, room: int = 0,
     ) -> dict:  # fmt: skip
-        """Matches in a whole file, or in an open document, with a little text around each."""
+        """Matches in a file or an open document, with a little text around each.
+
+        At most SEARCH_PAGES pages from ``start`` per call, so that a thick file never keeps
+        the worker busy for long: ``next`` is where to go on, None at the end. ``room`` is
+        how many more hits are wanted (0: MAX_FILE_HITS); ``chars`` counts the text seen.
+        """
+        room = room or MAX_FILE_HITS
         if session:
-            return _search_pages(self._doc(session).doc, query, case, words)
+            return _search_pages(self._doc(session).doc, query, case, words, start, room)
         try:
             doc = pymupdf.open(path)
         except Exception:
-            return {"hits": [], "unreadable": True}
+            return {"hits": [], "unreadable": True, "next": None, "chars": 0}
         with doc:
             if doc.needs_pass:
-                return {"hits": [], "locked": True}
-            return _search_pages(doc, query, case, words)
+                return {"hits": [], "locked": True, "next": None, "chars": 0}
+            return _search_pages(doc, query, case, words, start, room)
 
 
 MAX_FILE_HITS = 50
+SEARCH_PAGES = 100  # pages per search request: about 2 s for dense text
 SNIPPET = 48  # characters before and after a match
 
 
@@ -495,9 +502,13 @@ def _lines(shown: pymupdf.Page) -> list[dict]:
     return lines
 
 
-def _search_pages(doc: pymupdf.Document, query: str, case: bool, words: bool) -> dict:
+def _search_pages(
+    doc: pymupdf.Document, query: str, case: bool, words: bool, start: int = 0,
+    room: int = MAX_FILE_HITS,
+) -> dict:  # fmt: skip
     hits, chars = [], 0
-    for n in range(doc.page_count):
+    end = min(doc.page_count, start + SEARCH_PAGES)
+    for n in range(start, end):
         text = PageText(_lines(doc[n]))
         chars += len(text.chars)
         for a, b in find(text, query, case=case, words=words):
@@ -505,6 +516,8 @@ def _search_pages(doc: pymupdf.Document, query: str, case: bool, words: bool) ->
             after = " ".join(text.text(b, min(len(text.chars), b + SNIPPET)).split())
             hits.append({"page": n, "before": before, "match": " ".join(text.text(a, b).split()),
                          "after": after})  # fmt: skip
-            if len(hits) >= MAX_FILE_HITS:
-                return {"hits": hits, "more": True, "pages": doc.page_count}
-    return {"hits": hits, "pages": doc.page_count, "no_text": chars == 0}
+            if len(hits) >= room:
+                return {"hits": hits, "more": True, "pages": doc.page_count, "next": None,
+                        "chars": chars}  # fmt: skip
+    return {"hits": hits, "pages": doc.page_count, "next": end if end < doc.page_count else None,
+            "chars": chars}  # fmt: skip

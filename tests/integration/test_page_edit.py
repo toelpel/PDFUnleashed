@@ -367,3 +367,26 @@ def test_drawn_initials_and_a_turned_page(tmp_path):
     with pytest.raises(PdfError):
         doc.on_every_page([0], {**obj, "ratio": 0.6}, 40.0, "middle")
     doc.close()
+
+
+def test_flat_initials_keep_their_size_on_every_page(tmp_path):
+    path = tmp_path / "flach.png"
+    ink = Image.new("RGBA", (400, 60), (0, 0, 0, 0))
+    for x in range(10, 390):
+        ink.putpixel((x, 30), (16, 48, 110, 255))
+    ink.save(path)
+    doc = _three_pages(tmp_path)
+    width = 15 * 72 / 25.4  # 15 mm: only 6.4 points high at this ratio
+    doc.on_every_page([0, 1, 2], {"type": "image", "path": str(path), "ratio": 0.15}, width,
+                      "bottom_right")  # fmt: skip
+    out = saved(doc, tmp_path)
+    boxes = [out[n].get_image_rects(out[n].get_images()[0][0])[0] * out[n].rotation_matrix
+             for n in range(3)]  # fmt: skip
+    sizes = [(round(b.width, 1), round(b.height, 1)) for b in boxes]
+    assert sizes == [sizes[0]] * 3, sizes  # the first page like the others
+    assert boxes[0].height == pytest.approx(9, abs=0.5)
+    assert boxes[0].width == pytest.approx(60, abs=0.5)  # grown in proportion
+    out.close()
+    with pytest.raises(PdfError):
+        doc.on_every_page([0], {"type": "image", "path": str(path), "ratio": 0.0}, 40, "top_right")
+    doc.close()

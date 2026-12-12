@@ -48,6 +48,11 @@ class MeasureLayer(QObject):
     def _to_page(self, n: int, pos: QPointF) -> tuple[float, float]:
         return self.canvas.page_matrix(n).inverted().apply(pos.x(), pos.y())
 
+    def _pixels_per_point(self, n: int) -> float:
+        """The zoom of page ``n``, whichever way it is turned."""
+        m = self.canvas.page_matrix(n)
+        return max(1e-6, (m.a**2 + m.b**2) ** 0.5)
+
     def _to_view(self, n: int, p: tuple[float, float]) -> QPointF:
         return QPointF(*self.canvas.page_matrix(n).apply(*p))
 
@@ -117,8 +122,7 @@ class MeasureLayer(QObject):
         grid = None if free else self._grid(n)
         if not grid:
             return p
-        m = self.canvas.page_matrix(n)
-        reach = SNAP_RADIUS / max(1e-6, (m.a**2 + m.b**2) ** 0.5)
+        reach = SNAP_RADIUS / self._pixels_per_point(n)
         cx, cy, k = int(p[0] // CELL), int(p[1] // CELL), int(reach // CELL) + 1
         best, best_d = None, reach
         for i in range(cx - k, cx + k + 1):
@@ -195,7 +199,7 @@ class MeasureLayer(QObject):
         if m is None or m.kind != "length":
             return
         m.points[-1] = self._point(m, pos, shift, free)
-        if measure.length(m.points) * self.canvas.page_matrix(m.page).a < 3:
+        if measure.length(m.points) * self._pixels_per_point(m.page) < 3:
             self.items.pop()  # a click without a drag
         else:
             self.finish()

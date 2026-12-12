@@ -69,3 +69,24 @@ def test_open_documents_are_searched_with_their_changes(qtbot, win, open_copy): 
     assert hit.text(0).startswith("S. 2: ")  # the unsaved new first page counts
     dialog.halt()
     dialog.close()
+
+
+def test_a_thick_file_comes_in_parts(qtbot, win, tmp_path):  # noqa: F811
+    import pymupdf
+
+    root = tmp_path / "Dick"
+    root.mkdir()
+    doc = pymupdf.open()
+    for n in range(230):
+        doc.new_page().insert_text((72, 72), "Grundbuch" if n in (5, 150, 220) else "Text")
+    doc.save(root / "Akten.pdf")
+    win.actions_["search_files"].trigger()
+    dialog = win._file_search
+    dialog.set_folder(root)
+    search(qtbot, dialog, "Grundbuch")
+    item = dialog.results.topLevelItem(0)
+    assert item.text(0) == "Akten.pdf  (3)"
+    assert [item.child(i).text(0)[:6] for i in range(3)] == ["S. 6: ", "S. 151", "S. 221"]
+    assert dialog.status.text().startswith("3 Treffer in 1 von 1 Dateien")
+    assert "ohne Text" not in dialog.status.text()
+    dialog.close()

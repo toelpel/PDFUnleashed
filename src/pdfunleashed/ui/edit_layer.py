@@ -96,6 +96,7 @@ class EditLayer(QObject):
         # Strokes and height / width of the stored signature, or ["image", path, height / width].
         self.signature: list | None = None
         self._from_start = False  # looking for the first field: say so if there is none
+        self._wrap = False  # looking for it: the pages before the one shown still to come
         self.selection: list[Ref] = []
         self.editor: BoxEditor | RunEditor | ParagraphEditor | NoteEditor | None = None
         self._contents: dict[tuple, dict] = {}
@@ -1309,7 +1310,9 @@ class EditLayer(QObject):
         self.go_to_field(n, xref, step)
 
     def first_field(self) -> None:
+        """The first field from the page shown on; then those on the pages before it."""
         self._from_start = True
+        self._wrap = self.canvas.current_page > 0
         self.go_to_field(self.canvas.current_page, None, 1)
 
     def go_to_field(self, n: int, after: int | None, step: int) -> None:
@@ -1328,12 +1331,15 @@ class EditLayer(QObject):
                 todo = fields[at + 1 :] if step > 0 else fields[:at][::-1]
             for f in todo:
                 if not f["locked"] and not (f.get("blank") and f["value"]):
-                    self._from_start = False
+                    self._from_start = self._wrap = False
                     self.canvas.show_area(n, f["rect"])
                     self.edit_field(n, f, pressed=False)
                     return
             n, after = n + step, None
-        if self._from_start:
+        if self._from_start and self._wrap:
+            self._wrap = False
+            self.go_to_field(0, None, 1)
+        elif self._from_start:
             self._from_start = False
             self.nothing_to_fill.emit()
 

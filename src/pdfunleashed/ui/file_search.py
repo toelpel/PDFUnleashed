@@ -28,6 +28,7 @@ from . import theme
 from .components import label, primary_button
 
 MAX_FILES = 5000
+MAX_HITS = 50  # per file, as the worker's MAX_FILE_HITS
 PAGE, PATH = Qt.ItemDataRole.UserRole, Qt.ItemDataRole.UserRole + 1
 
 
@@ -58,6 +59,7 @@ class FileSearchDialog(QDialog):
         self.resize(760, 560)
         self._worker, self._documents, self._folder = worker, documents, folder
         self._todo: list[tuple[str, object, str]] = []  # kind, path or session, name
+        self._from, self._file_hits, self._file_chars = 0, [], 0  # the file being searched
         self._query, self._done, self._hits = "", 0, 0
         self._files_with_hits = 0
         self._skipped = {"no_text": 0, "locked": 0, "unreadable": 0}
@@ -142,6 +144,7 @@ class FileSearchDialog(QDialog):
             return
         self.results.clear()
         self._query, self._done, self._hits, self._files_with_hits = query, 0, 0, 0
+        self._from, self._file_hits, self._file_chars = 0, [], 0
         self._skipped = dict.fromkeys(self._skipped, 0)
         if self.place.currentData() == "open":
             self._todo = [("session", s, name) for s, name in self._documents()]
@@ -167,15 +170,33 @@ class FileSearchDialog(QDialog):
             self.halt()
             self._report(done=True)
             return
-        kind, where, name = self._todo.pop(0)
+        kind, where, name = self._todo[0]
         args = {"query": self._query, "case": self.case.isChecked(),
-                "words": self.words.isChecked(), kind: str(where)}  # fmt: skip
+                "words": self.words.isChecked(), kind: str(where),
+                "start": self._from, "room": MAX_HITS - len(self._file_hits)}  # fmt: skip
         self._worker.request(
             "search_file", args,
-            lambda found, _p: self._found(where, name, found),
-            lambda _code, _message: self._found(where, name, {"hits": [], "unreadable": True}),
+            lambda found, _p: self._part(where, name, found),
+            lambda _code, _message: self._part(where, name, {"hits": [], "unreadable": True}),
             priority=8, group=self._group,
         )  # fmt: skip
+
+    def _part(self, where, name: str, found: dict) -> None:
+        """A thick file comes in parts; the file is done after its last one."""
+        if not self._todo:  # stopped meanwhile
+            return
+        self._file_hits += found["hits"]
+        self._file_chars += found.get("chars", 0)
+        if found.get("next") is not None and self._todo:
+            self._from = found["next"]
+            self._next()
+            return
+        if not (found.get("locked") or found.get("unreadable")):
+            found = {**found, "no_text": self._file_chars == 0}
+        found = {**found, "hits": self._file_hits}
+        self._todo.pop(0)
+        self._from, self._file_hits, self._file_chars = 0, [], 0
+        self._found(where, name, found)
 
     def _found(self, where, name: str, found: dict) -> None:
         self._done += 1

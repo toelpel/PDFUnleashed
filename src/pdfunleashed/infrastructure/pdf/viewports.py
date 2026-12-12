@@ -26,9 +26,27 @@ def scales(page: pymupdf.Page) -> list[dict]:
     return found
 
 
+def _to_page_space(obj) -> pymupdf.Matrix:
+    """From PDF coordinates to page space: from the crop box's top left, y down, unturned.
+
+    ``page.transformation_matrix`` misses the crop box offset on turned pages.
+    """
+    get = mupdf.pdf_dict_get_inheritable
+    media = mupdf.pdf_to_rect(get(obj, mupdf.pdf_new_name("MediaBox")))
+    box = get(obj, mupdf.pdf_new_name("CropBox"))
+    crop = mupdf.pdf_to_rect(box) if mupdf.pdf_is_array(box) else media
+    x0, y1 = (
+        max(min(crop.x0, crop.x1), min(media.x0, media.x1)),
+        min(max(crop.y0, crop.y1), max(media.y0, media.y1)),
+    )
+    return pymupdf.Matrix(1, 0, 0, -1, -x0, y1)
+
+
 def _viewports(page: pymupdf.Page):
     get = mupdf.pdf_dict_gets
-    ports = get(mupdf.pdf_page_from_fz_page(page.this).obj(), "VP")
+    obj = mupdf.pdf_page_from_fz_page(page.this).obj()
+    to_page = _to_page_space(obj)
+    ports = get(obj, "VP")
     for i in range(mupdf.pdf_array_len(ports)):
         port = mupdf.pdf_array_get(ports, i)
         measure = get(port, "Measure")
@@ -43,9 +61,9 @@ def _viewports(page: pymupdf.Page):
         box = get(port, "BBox")
         if mupdf.pdf_is_array(box):
             r = mupdf.pdf_to_rect(box)
-            area = pymupdf.Rect(r.x0, r.y0, r.x1, r.y1) * page.transformation_matrix
+            area = pymupdf.Rect(r.x0, r.y0, r.x1, r.y1) * to_page
         else:
-            area = page.rect
+            area = pymupdf.Rect(-1e6, -1e6, 1e6, 1e6)  # the whole page
         area.normalize()
         yield {
             "r": [round(v, 2) for v in area],

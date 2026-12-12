@@ -203,3 +203,19 @@ def test_the_places_go_when_another_tool_is_chosen(qtbot, win, open_copy):  # no
     assert view.canvas.blank_mode
     win.actions_["hand"].trigger()
     assert not view.canvas.blank_mode
+
+
+def test_places_before_the_page_shown_are_found_too(qtbot, win, fixtures, tmp_path):  # noqa: F811
+    doc = pymupdf.open(fixtures / "flat_form.pdf")
+    doc.new_page()  # an empty last page, without places
+    path = tmp_path / "Zwei Seiten.pdf"
+    doc.save(path)
+    win.open_path(path)
+    qtbot.waitUntil(lambda: win.current_view() is not None, timeout=15000)
+    view = win.current_view()
+    qtbot.waitUntil(lambda: view.canvas._rendered_once, timeout=15000)
+    view.canvas.go_to_page(1)
+    win.actions_["fill"].trigger()
+    name = editing(qtbot, view, "text")
+    assert name.page == 0 and name.data["blank"]
+    assert "nichts zum Ausfüllen" not in win.message.text()
