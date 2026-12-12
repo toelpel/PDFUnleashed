@@ -13,7 +13,7 @@ MAX_PLACES = 40
 _DEFAULTS = {"theme": "system", "recent": [], "sidebar": True, "continuous": True, "signature": [], "initials": [],
              "pinned": [], "asked": False, "asked_default": False, "opened": {},
              "places": {}, "session": [], "spread": "", "rate": 0, "voices": {}, "colours": "normal",
-             "updates": True, "checked": "", "version": ""}  # fmt: skip
+             "updates": True, "checked": "", "version": "", "sync_scroll": False, "keys": {}}  # fmt: skip
 
 
 class Settings:

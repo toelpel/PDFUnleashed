@@ -61,7 +61,10 @@ und nicht bloss verdeckt. Oder die Datei mit einem Passwort verschlüsseln.
 
 | | |
 |---|---|
-| ✍️ **Unterschreiben und ausfüllen** | Unterschrift einfügen, Formulare ausfüllen, Kästchen ankreuzen, auch in Formularen ohne Felder |
+| ✍️ **Unterschreiben und ausfüllen** | Unterschrift zeichnen, schreiben oder fotografieren; Kürzel auf allen Seiten; Formulare ausfüllen, auch gedruckte ohne Felder |
+| 📏 **Messen** | Strecken und Flächen in Plänen, mit Massstab und Einrasten an Ecken |
+| 🗂️ **Nebeneinander und in Ordnern suchen** | Zwei Dokumente nebeneinander; ein Wort in allen PDFs eines Ordners finden |
+| 🔀 **Scans mischen** | Vorne und hinten getrennt gescannte Blätter in die richtige Reihenfolge bringen |
 | 💬 **Kommentieren** | Markieren, unterstreichen, Notizen, Stempel, Zeichnungen |
 | 🇨🇭 **QR-Rechnungen lesen** | Betrag, Konto und Referenz kopieren; warnt, wenn eine andere IBAN aufgedruckt ist |
 | 🔍 **Vergleichen** | Zwei Fassungen nebeneinander, jede Änderung markiert |
@@ -73,6 +76,10 @@ und nicht bloss verdeckt. Oder die Datei mit einem Passwort verschlüsseln.
 | 🌙 **Dunkles Design** | Dazu Sepia und Nacht für die Seiten selbst |
 
 <table>
+<tr>
+<td><img src="docs/images/ausfuellen.png" alt="Ein gedrucktes Formular ohne Felder ausfüllen"></td>
+<td><img src="docs/images/messen.png" alt="Fläche und Strecke in einem Grundriss messen"></td>
+</tr>
 <tr>
 <td><img src="docs/images/start.png" alt="Startseite mit den zuletzt verwendeten Dateien"></td>
 <td><img src="docs/images/dunkel.png" alt="Dunkles Design"></td>

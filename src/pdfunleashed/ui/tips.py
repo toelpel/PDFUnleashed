@@ -90,6 +90,9 @@ TIPS: dict[str, str] = {
     "batch": "Wendet dieselbe Aufgabe auf viele Dateien an, etwa Texterkennung oder Verkleinern.",
     "search_files": "Sucht in allen offenen Dokumenten oder in allen PDFs eines Ordners. Die "
                     "Dateien bleiben dabei unverändert.",
+    "side_by_side": "Zeigt zwei offene Dokumente nebeneinander. Ein Klick in eines macht es zum "
+                    "aktuellen. Per Rechtsklick auf einen Tab: «Daneben anzeigen». Unter dem Pfeil: "
+                    "«Gemeinsam blättern» hält beide auf derselben Seite.",
     "measure": "Misst Strecken und Flächen auf Plänen, im Massstab des Plans. Shift: gerade "
                "Linien. Ins Dokument wird nichts geschrieben.",
     "table": "Übernimmt eine Tabelle der Seite nach Excel oder in die Zwischenablage.",

@@ -23,7 +23,8 @@ If you prefer not to install it, unzip
 - **Organise pages:** move, turn, delete, insert, merge, split, number, watermark.
 - **Recognise text** in scans and photos on your own computer; uncertain words are shown for checking.
 - **Redact** so that the content is removed from the file, and protect files with a password.
-- **Sign, fill in forms, comment, compare** two versions, read Swiss QR bills.
+- **Sign, fill in forms, comment, compare** two versions, read Swiss QR bills. Printed forms without fields can be filled in too; signatures can be drawn, typed or taken from a photo.
+- **Measure** lengths and areas in plans with a scale, view **two documents side by side**, **search a whole folder** of PDFs, and put scanned fronts and backs in order.
 - **Convert** to Word, tables to Excel, pages to images and images to PDF.
 - **Shrink** files, process **many files at once**, print booklets, read aloud, dark mode.
 
@@ -31,6 +32,7 @@ If you prefer not to install it, unzip
 |---|---|
 | ![Organising pages](docs/images/seiten-ordnen.png) | ![Text recognition](docs/images/texterkennung.png) |
 | ![Redaction](docs/images/schwaerzen.png) | ![Dark mode](docs/images/dunkel.png) |
+| ![Filling in a printed form](docs/images/ausfuellen.png) | ![Measuring a floor plan](docs/images/messen.png) |
 
 ## Privacy
 

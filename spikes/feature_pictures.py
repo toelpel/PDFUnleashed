@@ -192,6 +192,20 @@ def main() -> int:
         shot("mischen", mixing)
         mixing.close()
 
+        # Two documents side by side.
+        win.tabs.setCurrentIndex(next(i for i in range(win.tabs.count()) if win.tabs.tabData(i) is view))
+        win.open_path(archive / "2026" / "Offerte Malerarbeiten.pdf")
+        wait(lambda: win.current_view() not in (view, fview), 15)
+        offer = win.current_view()
+        wait(lambda: offer.canvas._rendered_once, 10)
+        win._show_beside(offer, left=view)
+        win.message.hide()
+        view.canvas.set_fit("page")
+        offer.canvas.set_fit("page")
+        wait(seconds=1)
+        shot("nebeneinander")
+        win._show_beside(None)
+
         view.state["dirty"] = False
         win.close()
         app.processEvents()

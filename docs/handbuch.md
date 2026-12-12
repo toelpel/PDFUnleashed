@@ -26,6 +26,23 @@ lässt nur Sie selbst das umstellen und öffnet dafür die richtige Seite in den
 
 Unter **Ansicht** finden Sie zwei Seiten nebeneinander, Sepia und Nacht, Präsentieren (**F5**) und Vorlesen.
 
+### Zwei Dokumente nebeneinander
+
+<img src="images/nebeneinander.png" alt="Zwei Dokumente nebeneinander" width="760">
+
+Ansicht › **Nebeneinander** (Ctrl+Shift+N) zeigt den nächsten Tab rechts neben dem aktuellen. Oder
+Rechtsklick auf einen Tab › **Daneben anzeigen**. Die Seite, in die Sie zuletzt geklickt haben, ist blau
+markiert; dorthin gehen alle Befehle. Nochmals Ctrl+Shift+N zeigt wieder nur ein Dokument.
+
+Unter dem Pfeil neben **Nebeneinander** hält **Gemeinsam blättern** beide Dokumente auf derselben Seite,
+praktisch beim Vergleichen zweier Fassungen von Auge.
+
+### In vielen Dateien suchen
+
+Ctrl+Shift+F sucht ein Wort in allen PDFs eines Ordners und seiner Unterordner. Ein Doppelklick auf einen
+Treffer öffnet die Datei an dieser Stelle. Gescannte PDFs ohne erkannten Text und Dateien mit Passwort
+werden aufgelistet, aber nicht durchsucht.
+
 ## Text und Bilder ändern
 
 <img src="images/text-bearbeiten.png" alt="Absatz bearbeiten" width="760">
@@ -51,9 +68,16 @@ In einem Scan muss der Text zuerst [erkannt](#scans-und-texterkennung) werden.
 
 ## Ausfüllen und unterschreiben
 
+<img src="images/ausfuellen.png" alt="Gedrucktes Formular ausfüllen" width="760">
+
 - **Formulare mit Feldern:** Bearbeiten › **Ausfüllen** (F4). **Abschliessen** macht die Eingaben endgültig.
-- **Formulare ohne Felder:** **Ankreuzen** setzt Häkchen, Kreuze oder das Datum, **Text** schreibt frei.
-- **Unterschrift:** Zeichnen oder als Bild einfügen. Das Programm merkt sie sich.
+- **Formulare ohne Felder:** Auch hier **Ausfüllen** (F4). Leere Linien, Lücken aus Punkten oder
+  Unterstrichen und Kästchen werden blau markiert. Klicken und schreiben, Tab springt zur nächsten Stelle.
+  Was Sie eintragen, wird gewöhnlicher Text im PDF. **Ankreuzen** setzt Häkchen, Kreuze oder das Datum frei.
+- **Unterschrift:** Zeichnen, mit Ihrem Namen in einer Handschrift schreiben oder ein Foto Ihrer
+  Unterschrift auf Papier nehmen. Das Programm entfernt den Hintergrund und merkt sich die Unterschrift.
+- **Kürzel:** Unterschrift › **Kürzel auf allen Seiten …** setzt Ihr Kürzel in eine Ecke jeder Seite,
+  wahlweise ohne die letzte.
 
 Die Unterschrift ist ein Bild Ihrer Unterschrift, keine qualifizierte elektronische Signatur.
 
@@ -71,6 +95,10 @@ Mehrere wählen Sie mit Ctrl oder Shift aus. Von hier aus fügen Sie Seiten ein,
 Seitenzahlen oder Wasserzeichen und teilen das Dokument auf.
 
 **Frei drehen** richtet schiefe Seiten um beliebige Winkel gerade.
+
+**Vorder- und Rückseiten mischen:** Haben Sie einen Stapel beidseitig bedruckter Blätter zuerst vorne, dann
+hinten gescannt, bringt Seiten › **Mischen** die Seiten in die richtige Reihenfolge. Meist liegen die
+Rückseiten rückwärts im Dokument; das lässt sich im Dialog wählen.
 
 ## Scans und Texterkennung
 
@@ -111,6 +139,21 @@ Kontrollieren Sie heikle Dokumente vor dem Weitergeben.
 
 Word-Dateien geben Inhalt und Reihenfolge wieder, das Aussehen nur ungefähr.
 
+### Messen
+
+<img src="images/messen.png" alt="Fläche und Strecke in einem Grundriss messen" width="760">
+
+Extras › **Messen** (G) misst Strecken und Flächen in Plänen. Legen Sie zuerst unter dem Pfeil neben
+**Messen** den **Massstab** fest, zum Beispiel 1:50, oder ziehen Sie eine Linie über eine bekannte Länge.
+Pläne aus CAD-Programmen bringen ihren Massstab oft selbst mit. Dann steht unten «Massstab 1:50 (aus der
+Datei)», und Details mit einem anderen Massstab werden richtig gemessen. Ein Massstab, den Sie selbst
+festlegen, gilt vor.
+
+- **Strecke:** Klicken, ziehen, loslassen. Mit Shift waagrecht, senkrecht oder im 45°-Winkel.
+- **Fläche:** Eckpunkte nacheinander anklicken, mit Doppelklick oder Enter abschliessen. Angezeigt werden Fläche und Umfang.
+- Die Punkte rasten an Ecken der Zeichnung ein; Alt gedrückt halten, um frei zu setzen.
+- Ctrl+C kopiert das letzte Ergebnis. Die Messungen werden nicht in die Datei geschrieben.
+
 ## Speichern und drucken
 
 **Speichern** (Ctrl+S) ersetzt die Datei erst, wenn die neue Fassung geprüft ist. Stürzt der Computer vorher ab,
@@ -129,12 +172,19 @@ benutzt, wird nur auf neue Versionen hingewiesen.
 
 ## Tastenkürzel
 
+**F1** zeigt alle Tastenkürzel. Ein Doppelklick auf einen Befehl gibt ihm ein eigenes, auch Befehlen, die
+noch keines haben. Ist die Taste schon vergeben, fragt das Programm, ob sie wechseln soll. **Alle
+zurücksetzen** stellt die ursprünglichen wieder her.
+
 | | |
 |---|---|
 | Funktion suchen | Ctrl+K |
 | Alle Tastenkürzel | F1 |
 | Öffnen, speichern, drucken | Ctrl+O, Ctrl+S, Ctrl+P |
 | Suchen, ersetzen | Ctrl+F, Ctrl+H |
+| In vielen Dateien suchen | Ctrl+Shift+F |
+| Zwei Dokumente nebeneinander | Ctrl+Shift+N |
+| Messen | G |
 | Rückgängig, wiederholen | Ctrl+Z, Ctrl+Y |
 | Ganze Seite, Seitenbreite | Ctrl+1, Ctrl+2 |
 | Zurück zur vorigen Stelle | Alt+Pfeil links |

@@ -53,7 +53,8 @@ TABS: dict[str, tuple[str, tuple[tuple[str, ...], ...]]] = {
     "extras": ("E&xtras", (("select", "area"), ("measure",), ("table", "codes", "compare"), ("shrink", "rebuild"), ("batch", "merge"))),
     "view": ("&Ansicht", (
         ("zoom_in", "zoom_out", "zoom_100"), ("fit_page", "fit_width"),
-        ("continuous", "spread", "sidebar"), ("colours", "read_aloud"), ("present", "fullscreen"),
+        ("continuous", "spread", "sidebar"), ("side_by_side", "colours", "read_aloud"),
+        ("present", "fullscreen"),
     )),
 }  # fmt: skip
 

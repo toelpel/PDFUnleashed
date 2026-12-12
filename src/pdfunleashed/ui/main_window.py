@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
     QInputDialog,
     QMainWindow,
     QMenu,
+    QSplitter,
     QStackedWidget,
     QTabBar,
     QVBoxLayout,
@@ -104,6 +105,7 @@ class MainWindow(QMainWindow):
         self.setMinimumSize(640, 480)
         self.setAcceptDrops(True)
         self.actions_ = ActionRegistry(self)
+        self.actions_.apply_own(self._settings["keys"])
         self._build()
         self._waiting_for: tuple[set[Path], Callable[[], None]] | None = None
         self.protection = Protection(self)
@@ -164,6 +166,15 @@ class MainWindow(QMainWindow):
         ])  # fmt: skip
         self.stack = QStackedWidget()
         self.stack.addWidget(self.empty)
+        # Side by side: a second document on the right, the one on the left changes with the tabs.
+        self.beside = QStackedWidget()
+        self.beside.hide()
+        self.panes = QSplitter(Qt.Orientation.Horizontal)
+        self.panes.setChildrenCollapsible(False)
+        self.panes.addWidget(self.stack)
+        self.panes.addWidget(self.beside)
+        self._pair: DocumentView | None = None
+        self._following = False  # «Gemeinsam blättern» is moving the other document
         self.status = StatusBar(a)
 
         shell = QWidget(objectName="shell")
@@ -175,7 +186,7 @@ class MainWindow(QMainWindow):
             (self._tab_row, 0),
             (self.message, 0),
             (self.speech, 0),
-            (self.stack, 1),
+            (self.panes, 1),
             (self.status, 0),
         ):
             box.addWidget(w, stretch)
@@ -267,6 +278,12 @@ class MainWindow(QMainWindow):
         measuring.addSeparator()
         measuring.addAction(self.tr("Massstab festlegen …")).triggered.connect(self._set_scale)
         self.ribbon.add_menu("measure", measuring)
+        pairing = QMenu(self)
+        self._sync_scroll = pairing.addAction(self.tr("Gemeinsam blättern"))
+        self._sync_scroll.setCheckable(True)
+        self._sync_scroll.setChecked(self._settings["sync_scroll"])
+        self._sync_scroll.toggled.connect(self._sync_scroll_toggled)
+        self.ribbon.add_menu("side_by_side", pairing)
         signing = QMenu(self)
         signing.addAction(self.tr("Neue Unterschrift …")).triggered.connect(
             lambda: self._new_signature()
@@ -361,6 +378,10 @@ class MainWindow(QMainWindow):
         on_view("reveal", self._reveal)
         on_view("copy_path", lambda v: QGuiApplication.clipboard().setText(str(v.path)))
         on_view("close_others", self._close_others)
+        a["side_by_side"].toggled.connect(
+            lambda on: self._side_by_side(on) if on != (self._pair is not None) else None
+        )
+        QApplication.instance().focusChanged.connect(self._focus_moved)
         on_document("codes", self._codes)
         on_document("table", self._table)
         on_view("fill", self._fill)
@@ -465,8 +486,8 @@ class MainWindow(QMainWindow):
             self.open_path(path)
 
     def current_view(self) -> DocumentView | None:
-        w = self.stack.currentWidget()
-        return w if isinstance(w, DocumentView) else None
+        i = self.tabs.currentIndex()
+        return self.tabs.tabData(i) if i >= 0 else None
 
     def views(self) -> list[DocumentView]:
         return [self.tabs.tabData(i) for i in range(self.tabs.count())]
@@ -499,6 +520,7 @@ class MainWindow(QMainWindow):
 
     def _new_view(self, path: Path, folder: Path) -> DocumentView:
         view = DocumentView(self._worker, self.actions_, path, folder, self._recogniser, self)
+        view.canvas.verticalScrollBar().valueChanged.connect(lambda _=0: self._scroll_along(view))
         view.hide()
         return view
 
@@ -651,6 +673,8 @@ class MainWindow(QMainWindow):
             {"session": view.session},
             lambda *_: None if keep_folder else self.store.discard(view.folder),
         )
+        if view is self._pair or len(self.views()) <= 2:
+            self._show_beside(None)
         self.tabs.removeTab(self.views().index(view))
         self.stack.removeWidget(view)
         view.deleteLater()
@@ -747,21 +771,113 @@ class MainWindow(QMainWindow):
         index = self.tabs.tabAt(pos)
         if index < 0:
             return
+        menu = self._tab_menu_for(index)
+        menu.exec(self.tabs.mapToGlobal(pos))
+        menu.deleteLater()
+
+    def _tab_menu_for(self, index: int) -> QMenu:
+        before = self.current_view()
         self.tabs.setCurrentIndex(index)
         menu = QMenu(self)
+        view = self.tabs.tabData(index)
+        if len(self.views()) > 1 and view is not self._pair:
+            menu.addAction(icon("columns-2"), self.tr("Daneben anzeigen")).triggered.connect(
+                lambda: self._show_beside(view, left=before if before is not view else None)
+            )
+            menu.addSeparator()
         for name in ("rename", "reveal", "copy_path", None, "close_tab", "close_others"):
             if name:
                 menu.addAction(self.actions_[name])
             else:
                 menu.addSeparator()
-        menu.exec(self.tabs.mapToGlobal(pos))
-        menu.deleteLater()
+        return menu
 
     def _reveal(self, view: DocumentView) -> None:
         if view.path.exists():
             QProcess.startDetached("explorer.exe", ["/select,", str(view.path)])
         else:
             self._job_failed("not_found", self.tr("Die Datei liegt nicht mehr an ihrem Platz."))
+
+    # ------------------------------------------------------------ side by side
+    def _side_by_side(self, on: bool) -> None:
+        if not on:
+            self._show_beside(None)
+            return
+        views, current = self.views(), self.current_view()
+        if len(views) < 2 or current is None:
+            self.actions_["side_by_side"].setChecked(False)
+            self.message.show_message("info", self.tr("Öffnen Sie dafür ein zweites Dokument."))
+            return
+        at = views.index(current)
+        self._show_beside(views[at + 1] if at + 1 < len(views) else views[at - 1])
+
+    def _show_beside(self, view: DocumentView | None, left: DocumentView | None = None) -> None:
+        """Show ``view`` on the right of the current document; None: one document again."""
+        old = self._pair
+        if old is not None and old is not view:
+            self.beside.removeWidget(old)
+            self.stack.addWidget(old)
+        self._pair = view
+        if view is None:
+            self.beside.hide()
+            self.stack.setCurrentWidget(self.current_view() or self.empty)
+        else:
+            if old is not view:
+                self.stack.removeWidget(view)
+                self.beside.addWidget(view)
+            self.beside.setCurrentWidget(view)
+            view.show()
+            self.beside.show()
+            self.panes.setSizes([1000, 1000])
+            if left is None or left is view:
+                left = self.current_view()
+            if left is None or left is view:
+                left = next(v for v in self.views() if v is not view)
+            self.stack.setCurrentWidget(left)
+            self.tabs.setCurrentIndex(self.views().index(left))
+        self.actions_["side_by_side"].setChecked(view is not None)
+        self._mark_active()
+        self._sync()
+
+    def _sync_scroll_toggled(self, on: bool) -> None:
+        self._settings["sync_scroll"] = on
+        self._scroll_along(self.current_view())
+
+    def _scroll_along(self, view: DocumentView | None) -> None:
+        """With «Gemeinsam blättern», the other of two documents shows the same page and place."""
+        if self._pair is None or self._following or not self._sync_scroll.isChecked():
+            return
+        left = self.stack.currentWidget()
+        if view not in (left, self._pair) or not isinstance(left, DocumentView):
+            return
+        other = self._pair if view is left else left
+        if not view.canvas.page_count or not other.canvas.page_count:
+            return
+        n, y = view.canvas.top_position()
+        self._following = True
+        try:
+            other.canvas.go_to_page(min(n, other.canvas.page_count - 1), y)
+        finally:
+            self._following = False
+
+    def _mark_active(self) -> None:
+        """A line above the document that the ribbon works on, while two are shown."""
+        accent = theme.tokens().accent
+        right = self._pair is not None and self.current_view() is self._pair
+        for pane, active in ((self.stack, not right), (self.beside, right)):
+            line = accent if active and self._pair is not None else "transparent"
+            pane.setStyleSheet(f"QStackedWidget {{ border-top: 3px solid {line}; }}")
+
+    def _focus_moved(self, _old, new) -> None:
+        """Clicking into one of the two documents makes it the current one."""
+        if self._pair is None or new is None:
+            return
+        for pane in (self.stack, self.beside):
+            view = pane.currentWidget()
+            if isinstance(view, DocumentView) and (new is view or view.isAncestorOf(new)):
+                if view is not self.current_view():
+                    self.tabs.setCurrentIndex(self.views().index(view))
+                return
 
     def _close_others(self, view: DocumentView) -> None:
         for other in [v for v in self.views() if v is not view]:
@@ -1277,7 +1393,10 @@ class MainWindow(QMainWindow):
         self._opened()
 
     def _help(self) -> None:
-        HelpDialog(self, self.actions_).exec()
+        HelpDialog(self, self.actions_, self._keys_changed).exec()
+
+    def _keys_changed(self) -> None:
+        self._settings["keys"] = self.actions_.own()
 
     def _read_aloud(self, view: DocumentView) -> None:
         self.speech.stop() if self.speech.active else self.speech.start(view)
@@ -1509,7 +1628,9 @@ class MainWindow(QMainWindow):
         if not (view := self.current_view()):
             return
         layer = view.canvas.measure
-        dialog = dialogs.ScaleDialog(self, layer.scale, layer.last_length())
+        dialog = dialogs.ScaleDialog(
+            self, layer.scale_at(view.canvas.current_page)[0], layer.last_length()
+        )
         if dialog.exec() == QDialog.DialogCode.Accepted and dialog.scale:
             layer.set_scale(dialog.scale)
             self._set_tool("measure")
@@ -1715,7 +1836,9 @@ class MainWindow(QMainWindow):
         owner, text = self._hint
         if owner is not view and self.message.text() == text:
             self.message.hide()  # it was about the other document
-        self.stack.setCurrentWidget(view or self.empty)
+        if view is not self._pair:
+            self.stack.setCurrentWidget(view or self.empty)
+        self._mark_active()
         if view:
             view.set_organizing(self.ribbon.tab == "pages")
             view.set_reviewing(self.ribbon.tab == "ocr" and view.recognition.active)
@@ -2068,6 +2191,7 @@ class MainWindow(QMainWindow):
             a[name].setEnabled(editable)
         a["read_aloud"].setChecked(self.speech.active)
         a["close_others"].setEnabled(len(self.views()) > 1)
+        a["side_by_side"].setEnabled(len(self.views()) > 1 or self._pair is not None)
         for name in (
             "rename",
             "reveal",

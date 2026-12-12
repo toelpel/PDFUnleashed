@@ -80,6 +80,7 @@ SPECS: dict[str, Spec] = {
     "fit_page": Spec("Ganze Seite", "fullscreen", ("Ctrl+1",)),
     "fit_width": Spec("Seitenbreite", "move-horizontal", ("Ctrl+2",)),
     "continuous": Spec("Fortlaufend", "scan-text", checkable=True, needs_document=False),
+    "side_by_side": Spec("Nebeneinander", "columns-2", ("Ctrl+Shift+N",), checkable=True),
     "sidebar": Spec("Seitenleiste", "panel-left", ("Ctrl+B",), checkable=True),
     "fullscreen": Spec("Vollbild", "maximize", ("F11",), checkable=True, needs_document=False),
     "first": Spec("Erste Seite", "chevron-first", ("Ctrl+Home",)),
@@ -163,25 +164,60 @@ class ActionRegistry(QObject):
             if spec.short:
                 action.setIconText(QCoreApplication.translate("Actions", spec.short))
             action.setCheckable(spec.checkable)
-            keys = [QKeySequence(k) for k in spec.shortcuts]
-            action.setShortcuts(keys)
+            action.setShortcuts(self.default_keys(name))
             action.setShortcutContext(Qt.ShortcutContext.WindowShortcut)
-            title = action.text().removesuffix(" …")
-            if keys:
-                title += f" ({keys[0].toString(QKeySequence.SequenceFormat.NativeText)})"
-            tip = QCoreApplication.translate("Actions", TIPS.get(name, ""))
-            self._tips[name] = "\n".join([title, *textwrap.wrap(tip, 56)])
-            action.setToolTip(self._tips[name])
-            action.setWhatsThis(tip)
+            action.setWhatsThis(QCoreApplication.translate("Actions", TIPS.get(name, "")))
             if spec.group:
                 action.setCheckable(True)
                 if spec.group not in groups:
                     groups[spec.group] = QActionGroup(parent)
                 groups[spec.group].addAction(action)
             self._actions[name] = action
+            self._describe(name)
+
+    def _describe(self, name: str) -> None:
+        """The tooltip: name, first key and what the action does."""
+        action = self._actions[name]
+        title = action.text().removesuffix(" …")
+        if keys := action.shortcuts():
+            title += f" ({keys[0].toString(QKeySequence.SequenceFormat.NativeText)})"
+        self._tips[name] = "\n".join([title, *textwrap.wrap(action.whatsThis(), 56)])
+        action.setToolTip(self._tips[name])
 
     def __getitem__(self, name: str) -> QAction:
         return self._actions[name]
+
+    # ------------------------------------------------------------ own keys
+    @staticmethod
+    def default_keys(name: str) -> list[QKeySequence]:
+        return [QKeySequence(k) for k in SPECS[name].shortcuts]
+
+    def set_keys(self, name: str, keys: list[QKeySequence]) -> None:
+        self._actions[name].setShortcuts(keys)
+        self._describe(name)
+
+    def owner(self, key: QKeySequence, but: str = "") -> str | None:
+        """The action that has this key already."""
+        for name, action in self._actions.items():
+            if name != but and key in action.shortcuts():
+                return name
+        return None
+
+    def apply_own(self, own: dict) -> None:
+        """Keys the user chose, as stored: name -> keys in portable text."""
+        for name, keys in own.items():
+            if name in self._actions and isinstance(keys, list):
+                self.set_keys(name, [QKeySequence(k) for k in keys if isinstance(k, str) and k])
+
+    def own(self) -> dict[str, list[str]]:
+        """The keys that differ from the defaults, to be stored."""
+        portable = QKeySequence.SequenceFormat.PortableText
+        out = {}
+        for name, action in self._actions.items():
+            keys = [k.toString(portable) for k in action.shortcuts()]
+            if keys != [k.toString(portable) for k in self.default_keys(name)]:
+                out[name] = keys
+        return out
 
     def names(self) -> list[str]:
         return list(self._actions)

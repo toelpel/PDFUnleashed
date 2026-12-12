@@ -454,10 +454,15 @@ class PageCanvas(QAbstractScrollArea):
             self.verticalScrollBar().setValue(round(top))
             self._set_current(n)
 
+    def top_position(self) -> tuple[int, float]:
+        """The page at the top edge and how far down it is shown, in display space (points)."""
+        n, _, y = self._viewport_to_display(QPointF(self.viewport().width() / 4, GAP))
+        return n, max(0.0, y)
+
     def place(self) -> tuple[str, float]:
         """What is at the top right now, for ``go_to_place``."""
-        n, _, y = self._viewport_to_display(QPointF(self.viewport().width() / 4, GAP))
-        return self._pages[n].id, max(0.0, y)
+        n, y = self.top_position()
+        return self._pages[n].id, y
 
     def go_to_place(self, place: tuple[str, float]) -> bool:
         for n, p in enumerate(self._pages):

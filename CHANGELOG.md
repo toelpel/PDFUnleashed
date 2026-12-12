@@ -2,6 +2,19 @@
 
 Was sich für Benutzerinnen und Benutzer ändert. Die neuste Version steht zuoberst.
 
+## Noch nicht veröffentlicht
+
+- **Gedruckte Formulare ausfüllen:** Leere Linien und Kästchen werden erkannt; klicken, schreiben, mit Tab weiter
+- **Unterschrift** mit Ihrem Namen in Handschrift schreiben oder von einem Foto übernehmen
+- **Kürzel auf allen Seiten** in einer Ecke, auf Wunsch ohne die letzte Seite
+- **Messen** von Strecken und Flächen in Plänen, mit Massstab und Einrasten an Ecken; Pläne aus
+  CAD-Programmen bringen ihren Massstab selbst mit
+- **Zwei Dokumente nebeneinander** (Ctrl+Shift+N), auf Wunsch gemeinsam blätternd
+- **In vielen Dateien suchen:** ein Wort in allen PDFs eines Ordners (Ctrl+Shift+F)
+- **Vorder- und Rückseiten mischen** für getrennt gescannte Blätter
+- **Eigene Tastenkürzel** für jeden Befehl (F1, Doppelklick)
+- Behoben: Bilder mit durchsichtigem Hintergrund liessen sich manchmal nicht einfügen
+
 ## 0.9.0
 
 Die erste öffentliche Version.
