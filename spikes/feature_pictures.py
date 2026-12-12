@@ -182,7 +182,7 @@ def main() -> int:
         finder.field.setText("Wohnung 3.2")
         finder.start()
         wait(lambda: finder.go.isVisible(), 20)
-        finder.place.setItemText(1, "C:\Ablage")  # no real path in the picture
+        finder.place.setItemText(1, r"C:\Ablage")  # no real path in the picture
         shot("in-dateien-suchen", finder)
         finder.close()
 
