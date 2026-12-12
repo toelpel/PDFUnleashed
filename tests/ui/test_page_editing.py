@@ -274,6 +274,48 @@ def test_signature(qtbot, win, page, monkeypatch):  # noqa: F811
     win._tool = "edit"
 
 
+@pytest.mark.parametrize("how", ["photo", "typed"])
+def test_signature_from_a_photo_or_a_name(qtbot, win, page, monkeypatch, tmp_path, how):  # noqa: F811
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).parent))
+    from test_signature_image import photo
+
+    picture = tmp_path / "unterschrift.jpg"
+    photo().save(str(picture), "JPG")
+
+    def sign(dialog):
+        if how == "photo":
+            dialog.tabs.setCurrentIndex(2)
+            dialog.load_photo(picture)
+        else:
+            dialog.tabs.setCurrentIndex(1)
+            dialog.name.setText("Anna Muster")
+        dialog.accept()
+        return dialog.result()
+
+    monkeypatch.setattr(dialogs.SignatureDialog, "exec", sign)
+    win.actions_["sign"].trigger()
+    assert win._tool == "sign"
+    stored = win._settings["signature"]
+    assert stored[:2] == ["image", "signature.png"]
+    assert (win._settings.folder / "signature.png").is_file()
+    click(page, 300, 700)
+    ready(qtbot, win)
+    assert not win.message.isVisible(), win.message.text()
+    made = page.layer.contents(0)["objects"][0]
+    assert made["type"] == "image"
+    w, h = made["box"][2] - made["box"][0], made["box"][3] - made["box"][1]
+    assert w == pytest.approx(150, abs=1) and h / w == pytest.approx(stored[2], rel=0.05)
+    win.actions_["save"].trigger()
+    settle(qtbot, win)
+    with pymupdf.open(page.path) as doc:  # transparent: the page shows through the paper
+        info = [i for i in doc[0].get_images(full=True)]
+        assert any(i[1] for i in info)  # it has a soft mask
+    win._tool = "edit"
+
+
 def test_reading_shows_no_handles(win, open_copy):  # noqa: F811
     view = open_copy("base14_text")
     assert win._tool == "select"

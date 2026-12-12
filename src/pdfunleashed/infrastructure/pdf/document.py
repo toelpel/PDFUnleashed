@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pymupdf
 
-from pdfunleashed.domain import naming
+from pdfunleashed.domain import naming, page_range
 from pdfunleashed.infrastructure.storage.working_copy import WorkingCopy, unchanged
 
 from . import forms, optimise, page_edit, page_layout, rebuild, redaction, scan_clean, text_layer
@@ -330,6 +330,28 @@ class PdfDocument:
 
         self._change("Seiten verschieben", apply)
         return list(range(at, at + len(chosen)))
+
+    def interleave(self, reverse: bool) -> list[int]:
+        """Fronts in the first half, backs in the second: put each back behind its front."""
+        count = self.doc.page_count
+        if count < 2 or count % 2:
+            raise PdfError(
+                "odd_pages", "Dafür braucht es eine gerade Anzahl Seiten: zuerst alle "
+                "Vorderseiten, dann alle Rückseiten."
+            )  # fmt: skip
+        target = page_range.interleaved(count, reverse)
+
+        def apply(doc):
+            order = list(range(count))
+            for i, page in enumerate(target):
+                at = order.index(page)
+                if at != i:
+                    doc.move_page(at, i)
+                    order.insert(i, order.pop(at))
+            return order
+
+        self._change("Vorder- und Rückseiten mischen", apply)
+        return list(range(count))
 
     def duplicate(self, pages: Sequence[int]) -> list[int]:
         """Copy pages directly behind the last chosen one."""

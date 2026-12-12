@@ -153,6 +153,26 @@ def test_image_keeps_its_bytes_and_goes_when_deleted(open_doc, tmp_path, photo):
     )
 
 
+def test_transparent_picture_lets_the_page_show_through(open_doc, tmp_path):
+    """A signature on transparent paper: placing it must not be refused, nor hide the page."""
+    path = tmp_path / "unterschrift.png"
+    ink = Image.new("RGBA", (300, 100), (0, 0, 0, 0))
+    for x in range(20, 280):
+        for y in range(45, 55):
+            ink.putpixel((x, y), (16, 48, 110, 255))
+    ink.save(path)
+    doc = open_doc("base14_text")
+    words = doc.doc[0].get_text("words")
+    first = words[0]
+    box = [first[0], first[1] - 10, first[0] + 150, first[1] + 40]  # over the first word
+    doc.edit(0, "add", {"objects": [{"type": "image", "path": str(path), "box": box}]})
+    out = saved(doc, tmp_path)
+    assert out[0].get_text("words")[: len(words)] == words
+    assert out.xref_get_key(out[0].get_images()[0][0], "SMask")[0] == "xref"
+    assert pixel(out[0], box[0] + 1, box[1] + 1) == (255, 255, 255)  # the paper, not black
+    out.close()
+
+
 @pytest.mark.parametrize("orientation", [1, 3, 6, 8])
 def test_photo_orientation(open_doc, tmp_path, orientation):
     im = Image.new("RGB", (80, 40), (255, 255, 255))

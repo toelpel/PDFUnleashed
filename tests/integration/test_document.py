@@ -77,6 +77,33 @@ def test_move_matches_a_plain_list(numbered):
         assert len(select) == len(chosen)
 
 
+@pytest.mark.parametrize("reverse, expected", [
+    (True, [0, 7, 1, 6, 2, 5, 3, 4]),  # the stack was turned over: backs come last to first
+    (False, [0, 4, 1, 5, 2, 6, 3, 7]),
+])  # fmt: skip
+def test_fronts_and_backs_are_interleaved(numbered, tmp_path, reverse, expected):
+    doc, _ = numbered
+    sizes = [doc.doc[n].rect.width for n in range(8)]
+    assert doc.interleave(reverse) == list(range(8))
+    assert order(doc) == expected
+    assert doc.copy.undo_label == "Vorder- und Rückseiten mischen"
+    target = tmp_path / "gemischt.pdf"
+    doc.doc.save(target)
+    with pymupdf.open(target) as again:  # every page keeps its own size
+        assert [int(p.get_text().strip().removeprefix("Seite")) for p in again] == expected
+        assert [p.rect.width for p in again] == [sizes[n] for n in expected]
+    doc.undo()
+    assert order(doc) == list(range(8))
+
+
+def test_an_odd_number_of_pages_cannot_be_interleaved(numbered):
+    doc, _ = numbered
+    doc.delete([7])
+    with pytest.raises(PdfError, match="gerade Anzahl"):
+        doc.interleave(True)
+    assert order(doc) == list(range(7))
+
+
 def test_delete_duplicate_insert_rotate(numbered, fixtures):
     doc, _ = numbered
     doc.delete([1, 2])

@@ -26,6 +26,11 @@ class Settings:
                 if isinstance(stored.get(key), type(default)):
                     self._values[key] = stored[key]
 
+    @property
+    def folder(self) -> Path:
+        """Where the settings and the files that belong to them are kept."""
+        return self._path.parent
+
     def __getitem__(self, key: str):
         return self._values[key]
 

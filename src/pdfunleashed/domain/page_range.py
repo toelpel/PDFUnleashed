@@ -36,3 +36,13 @@ def describe(pages: list[int]) -> str:
         else:
             runs.append([n, n])
     return ", ".join(f"{a + 1}" if a == b else f"{a + 1}-{b + 1}" for a, b in runs)
+
+
+def interleaved(count: int, reverse: bool) -> list[int]:
+    """New page order when the second half are the backs of the first half.
+
+    ``reverse``: the backs were scanned after turning the stack over, so last to first.
+    """
+    half = count // 2
+    backs = list(range(half, count))[:: -1 if reverse else 1]
+    return [n for pair in zip(range(half), backs, strict=True) for n in pair]

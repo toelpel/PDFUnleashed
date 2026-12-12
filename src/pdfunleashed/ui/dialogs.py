@@ -2,29 +2,43 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from PySide6.QtCore import QCoreApplication, QPointF, Qt
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
+from PySide6.QtGui import (
+    QColor,
+    QFont,
+    QImage,
+    QImageReader,
+    QPainter,
+    QPainterPath,
+    QPen,
+    QPixmap,
+)
 from PySide6.QtWidgets import (
     QAbstractSpinBox,
     QComboBox,
     QDialog,
     QDialogButtonBox,
     QDoubleSpinBox,
+    QFileDialog,
     QFormLayout,
     QFrame,
     QHBoxLayout,
     QInputDialog,
+    QLabel,
     QLineEdit,
     QMessageBox,
     QPushButton,
     QSpinBox,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
 
 from pdfunleashed.domain import page_range
 
-from . import theme
+from . import signature_image, theme
 from .components import label
 from .strokes import relative, simplify
 
@@ -90,6 +104,39 @@ class _Form(QDialog):
     def show_error(self, text: str) -> None:
         self.error.setText(text)
         self.error.show()
+
+
+class InterleaveDialog(_Form):
+    """For a scanner that only scans one side: first all fronts, then all backs."""
+
+    def __init__(self, parent: QWidget, count: int):
+        super().__init__(parent, tr("Vorder- und Rückseiten mischen"), tr("Mischen"))
+        self._count = count
+        intro = label(tr("Das Dokument enthält zuerst alle Vorderseiten und dann alle "
+                         "Rückseiten. Danach folgt auf jede Vorderseite ihre Rückseite."),
+                      "secondary")  # fmt: skip
+        intro.setWordWrap(True)
+        intro.setMinimumWidth(380)
+        self.form.addRow(intro)
+        self.backs = self.row(tr("Rückseiten:"), QComboBox())
+        self.backs.addItems([
+            tr("Von der letzten zur ersten (Stapel umgedreht)"),
+            tr("Von der ersten zur letzten"),
+        ])  # fmt: skip
+        self.preview = label("", "secondary")
+        self.preview.setWordWrap(True)
+        self.form.addRow(tr("Neue Reihenfolge:"), self.preview)
+        self.backs.currentIndexChanged.connect(self._show)
+        self._show()
+
+    @property
+    def reverse(self) -> bool:
+        return self.backs.currentIndex() == 0
+
+    def _show(self) -> None:
+        order = [str(n + 1) for n in page_range.interleaved(self._count, self.reverse)]
+        shown = ", ".join(order[:8]) + (", …" if len(order) > 8 else "")
+        self.preview.setText(tr("Seiten {0}").format(shown))
 
 
 class BlankPageDialog(_Form):
@@ -306,28 +353,118 @@ class _InkPad(QFrame):
             p.drawPath(path)
 
 
+class _Picture(QLabel):
+    """Shows a signature picture on a light sheet, like the drawing pad."""
+
+    def __init__(self, empty: str):
+        super().__init__(empty)
+        self.setObjectName("inkPad")
+        self.setFixedSize(460, 180)
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.setWordWrap(True)
+        self.image: QImage | None = None
+
+    def show_image(self, image: QImage | None, empty: str) -> None:
+        self.image = image
+        if image is None:
+            self.setPixmap(QPixmap())
+            self.setText(empty)
+            return
+        shown = QPixmap.fromImage(image).scaled(
+            self.width() - 40, self.height() - 40, Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
+        )  # fmt: skip
+        self.setPixmap(shown)
+
+
 class SignatureDialog(_Form):
+    """Draw, type or photograph a signature. ``value()`` gives strokes or a picture."""
+
     def __init__(self, parent: QWidget):
-        super().__init__(parent, tr("Unterschrift zeichnen"), tr("Übernehmen"))
+        super().__init__(parent, tr("Neue Unterschrift"), tr("Übernehmen"))
+        self.tabs = QTabWidget()
+        self.tabs.setDocumentMode(True)
+        # Drawing
         self.pad = _InkPad()
+        again = QPushButton(tr("Nochmals"))
+        again.clicked.connect(self.pad.clear)
+        drawing = QWidget()
+        column = QVBoxLayout(drawing)
+        column.addWidget(self.pad)
+        column.addWidget(again, 0, Qt.AlignmentFlag.AlignLeft)
+        self.tabs.addTab(drawing, tr("Zeichnen"))
+        # Typing
+        self.name = QLineEdit(placeholderText=tr("Ihr Name"))
+        self.name.setAccessibleName(tr("Name"))
+        self.font = QComboBox()
+        self.font.setAccessibleName(tr("Schrift"))
+        self.font.addItems(signature_image.handwriting_fonts() or [QFont().family()])
+        self.typed = _Picture(tr("Tippen Sie Ihren Namen ein."))
+        typing = QWidget()
+        column = QVBoxLayout(typing)
+        row = QHBoxLayout()
+        row.addWidget(self.name, 2)
+        row.addWidget(self.font, 1)
+        column.addLayout(row)
+        column.addWidget(self.typed)
+        self.name.textChanged.connect(self._type)
+        self.font.currentIndexChanged.connect(self._type)
+        self.tabs.addTab(typing, tr("Schreiben"))
+        # Photo or scan
+        self.photo = _Picture(tr("Unterschreiben Sie auf weissem Papier und fotografieren oder "
+                                 "scannen Sie es. Der Hintergrund wird entfernt."))  # fmt: skip
+        choose = QPushButton(tr("Bild wählen …"))
+        choose.clicked.connect(self._choose)
+        picture = QWidget()
+        column = QVBoxLayout(picture)
+        column.addWidget(self.photo)
+        column.addWidget(choose, 0, Qt.AlignmentFlag.AlignLeft)
+        self.tabs.addTab(picture, tr("Foto oder Scan"))
         hint = label(tr("Sie bleibt nur auf diesem Computer. Es ist ein Bild Ihrer Unterschrift, "
                         "keine digitale Signatur."), "secondary")  # fmt: skip
         hint.setWordWrap(True)
-        again = QPushButton(tr("Nochmals"))
-        again.clicked.connect(self.pad.clear)
-        self.form.addRow(self.pad)
+        self.form.addRow(self.tabs)
         self.form.addRow(hint)
-        self.form.addRow(again)
+
+    def _type(self) -> None:
+        image = signature_image.from_name(self.name.text(), self.font.currentText())
+        self.typed.show_image(image, tr("Tippen Sie Ihren Namen ein."))
+
+    def _choose(self) -> None:
+        name, _ = QFileDialog.getOpenFileName(
+            self, tr("Bild der Unterschrift wählen"), "",
+            tr("Bilder (*.png *.jpg *.jpeg)"),
+        )  # fmt: skip
+        if name:
+            self.load_photo(Path(name))
+
+    def load_photo(self, path: Path) -> None:
+        reader = QImageReader(str(path))
+        reader.setAutoTransform(True)  # photos from a phone: upright
+        image = signature_image.from_photo(reader.read())
+        self.error.setVisible(image is None)
+        if image is None:
+            self.error.setText(tr("Auf diesem Bild ist keine Unterschrift zu erkennen. Am besten "
+                                  "geht dunkle Tinte auf weissem Papier, gut beleuchtet."))  # fmt: skip
+        self.photo.show_image(image, tr("Bitte ein anderes Bild wählen."))
 
     def accept(self) -> None:
-        if sum(len(s) for s in self.pad.strokes) < 5:
-            self.error.setText(tr("Bitte zuerst unterschreiben."))
+        ready = (sum(len(s) for s in self.pad.strokes) >= 5, self.typed.image is not None,
+                 self.photo.image is not None)[self.tabs.currentIndex()]  # fmt: skip
+        if not ready:
+            self.error.setText((tr("Bitte zuerst unterschreiben."),
+                                tr("Bitte zuerst Ihren Namen eintippen."),
+                                tr("Bitte zuerst ein Bild wählen."))[self.tabs.currentIndex()])  # fmt: skip
             self.error.show()
             return
         super().accept()
 
-    def value(self) -> list:
-        """Strokes relative to their bounding box, and height / width of that box."""
+    def value(self) -> list | QImage:
+        """Strokes relative to their bounding box with height / width of that box, or a picture."""
+        if self.tabs.currentIndex() == 1:
+            return self.typed.image
+        if self.tabs.currentIndex() == 2:
+            return self.photo.image
         raw = [simplify([(p.x(), p.y()) for p in s], 0.4) for s in self.pad.strokes]
         box, points = relative(raw)
         return [points, (box[3] - box[1]) / (box[2] - box[0])]

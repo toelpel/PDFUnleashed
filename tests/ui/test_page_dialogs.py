@@ -486,3 +486,39 @@ def test_split_shows_the_files(qtbot, win, open_copy, tmp_path):  # noqa: F811
     qtbot.waitUntil(lambda: len(d.preview.body._pictures) > 5, timeout=15000)
     d.grab().save(str(tmp_path / "split.png"))
     d.reject()
+
+
+# ------------------------------------------------------------------ order
+def test_fronts_and_backs_are_mixed(qtbot, win, open_copy, answer):  # noqa: F811
+    view = open_copy("outline_50_pages")
+    first = [p["id"] for p in view.model.pages]
+    seen = []
+
+    def fill(dialog):
+        seen.append(dialog.preview.text())
+        dialog.backs.setCurrentIndex(0)
+
+    answer(dialogs.InterleaveDialog, fill)
+    win.actions_["interleave"].trigger()
+    settle(qtbot, win)
+    assert seen == ["Seiten 1, 50, 2, 49, 3, 48, 4, 47, …"]
+    now = [p["id"] for p in view.model.pages]
+    assert now[:4] == [first[0], first[49], first[1], first[48]]
+    path = view.path.with_name("gemischt.pdf")
+    view.save(path, overwrite=False, then=None)
+    settle(qtbot, win)
+    with pymupdf.open(path) as doc:
+        assert [doc[n].get_text().split()[1] for n in range(4)] == ["1", "50", "2", "49"]
+    win.actions_["undo"].trigger()
+    settle(qtbot, win)
+    assert [p["id"] for p in view.model.pages] == first
+
+
+def test_an_odd_document_is_not_mixed(qtbot, win, open_copy, monkeypatch):  # noqa: F811
+    view = open_copy("base14_text")
+    opened = []
+    monkeypatch.setattr(dialogs.InterleaveDialog, "exec", lambda d: opened.append(d) or 0)
+    assert len(view.model.pages) == 1
+    win.actions_["interleave"].trigger()
+    shown(qtbot, win, "gerade Anzahl")
+    assert not opened and not view.state["dirty"]

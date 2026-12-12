@@ -92,7 +92,8 @@ class EditLayer(QObject):
         self.canvas, self._worker, self._session = canvas, worker, session
         self.tool = "select"
         self.style = dict(DEFAULT_STYLE)
-        self.signature: list | None = None  # strokes and height/width of the stored signature
+        # Strokes and height / width of the stored signature, or ["image", path, height / width].
+        self.signature: list | None = None
         self.selection: list[Ref] = []
         self.editor: BoxEditor | RunEditor | ParagraphEditor | NoteEditor | None = None
         self._contents: dict[tuple, dict] = {}
@@ -928,14 +929,18 @@ class EditLayer(QObject):
     def _place_signature(self, n: int, box: list[float], dragged: bool) -> None:
         if not self.signature:
             return
-        strokes, ratio = self.signature
+        picture = self.signature[0] == "image"
+        ratio = self.signature[-1]
         w = box[2] - box[0] if dragged else 150.0
         h = w * ratio
         page_w, page_h = self.canvas.page_size(n)
         x, y = (box[0], box[1]) if dragged else (box[0] - w / 2, box[1] - h / 2)
         x, y = min(max(0, x), max(0, page_w - w)), min(max(0, y), max(0, page_h - h))
-        obj = {"type": "ink", "box": [x, y, x + w, y + h], "points": strokes,
-               "stroke": PEN, "width": max(0.8, w / 90)}  # fmt: skip
+        if picture:
+            obj = {"type": "image", "path": self.signature[1], "box": [x, y, x + w, y + h]}
+        else:
+            obj = {"type": "ink", "box": [x, y, x + w, y + h], "points": self.signature[0],
+                   "stroke": PEN, "width": max(0.8, w / 90)}  # fmt: skip
         self.ask(n, "add", {"objects": [obj], "label": "Unterschrift einfügen"},
                  self.select_made(n))  # fmt: skip
         self.tool_finished.emit()

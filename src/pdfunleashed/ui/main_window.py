@@ -76,11 +76,12 @@ TAB_TOOLS = {
     "ocr": (*_READ_TOOLS, "ocr_area"), "protect": (*_READ_TOOLS, "redact"), "edit": (*EDIT_TOOLS, "hand"), "comment": (*_READ_TOOLS, "note", "stamp", "ink"),
 }  # fmt: skip
 _PDF_FILTER = "PDF-Dateien (*.pdf)"
+SIGNATURE_FILE = "signature.png"  # beside the settings: a picture of the signature
 _PAGE_ACTIONS = (
     "pages_earlier", "pages_later",
     "rotate_left", "rotate_right", "turn", "duplicate", "delete_pages", "paste_pages",
     "insert_blank", "insert_pdf", "insert_images", "insert_pages", "crop", "page_size",
-    "page_text", "page_numbers", "header_footer", "watermark", "ocr_remove",
+    "interleave", "page_text", "page_numbers", "header_footer", "watermark", "ocr_remove",
 )  # fmt: skip
 
 
@@ -226,10 +227,11 @@ class MainWindow(QMainWindow):
         fill(self._pages_menu, "organize", None,
              "pages_earlier", "pages_later", None, "rotate_left", "rotate_right", "turn", "duplicate",
              "delete_pages", None, "copy_pages", "paste_pages", None, "insert_blank",
-             "insert_pdf", "insert_images")  # fmt: skip
+             "insert_pdf", "insert_images", "interleave")  # fmt: skip
 
         inserting = QMenu(self)
-        fill(inserting, "insert_blank", "insert_pdf", "insert_images", None, "paste_pages")
+        fill(inserting, "insert_blank", "insert_pdf", "insert_images", None, "paste_pages", None,
+             "interleave")  # fmt: skip
         self.ribbon.add_menu("insert_pages", inserting, only=True)
         lettering = QMenu(self)
         fill(lettering, "page_numbers", "header_footer", "watermark")
@@ -393,6 +395,7 @@ class MainWindow(QMainWindow):
         on_view("copy_pages", self._copy_pages)
         on_view("paste_pages", self._paste_pages)
         on_view("insert_blank", self._insert_blank)
+        on_view("interleave", self._interleave)
         on_view("insert_pdf", self._insert_pdf)
         on_view("insert_images", self._insert_images)
         self.status.page_entered.connect(
@@ -798,6 +801,18 @@ class MainWindow(QMainWindow):
         if dialog.exec() == QDialog.DialogCode.Accepted:
             w, h, count = dialog.values()
             view.change("blank", at=view.insert_position(), width=w, height=h, count=count)
+
+    def _interleave(self, view: DocumentView) -> None:
+        count = len(view.model.pages)
+        if count < 2 or count % 2:
+            self.message.show_message("warning", self.tr(
+                "Dafür braucht es eine gerade Anzahl Seiten: zuerst alle Vorderseiten, dann alle "
+                "Rückseiten. Fügen Sie die Rückseiten mit «Seiten aus PDF einfügen» hinzu."
+            ))  # fmt: skip
+            return
+        dialog = dialogs.InterleaveDialog(self, count)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            view.change("interleave", reverse=dialog.reverse)
 
     def _insert_pdf(self, view: DocumentView) -> None:
         name, _ = QFileDialog.getOpenFileName(
@@ -1448,8 +1463,14 @@ class MainWindow(QMainWindow):
             self._use_stamp(text.strip()[:60])
 
     def _signature(self) -> list | None:
+        """Drawn strokes and their height / width, or ["image", path, height / width]."""
         stored = self._settings["signature"]
-        return stored if len(stored) == 2 else None
+        if len(stored) == 2:
+            return stored
+        if len(stored) == 3 and stored[0] == "image":
+            picture = self._settings.folder / SIGNATURE_FILE
+            return ["image", str(picture), stored[2]] if picture.is_file() else None
+        return None
 
     def _sign(self) -> None:
         if self._signature() or self._new_signature():
@@ -1461,7 +1482,17 @@ class MainWindow(QMainWindow):
         dialog = dialogs.SignatureDialog(self)
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return False
-        self._settings["signature"] = dialog.value()
+        value = dialog.value()
+        if isinstance(value, QImage):
+            picture = self._settings.folder / SIGNATURE_FILE
+            picture.parent.mkdir(parents=True, exist_ok=True)
+            if not value.save(str(picture), "PNG"):
+                self.message.show_message(
+                    "error", self.tr("Die Unterschrift liess sich nicht speichern.")
+                )
+                return False
+            value = ["image", SIGNATURE_FILE, value.height() / value.width()]
+        self._settings["signature"] = value
         for view in self.views():
             view.layer.signature = self._signature()
         self._set_tool("sign")

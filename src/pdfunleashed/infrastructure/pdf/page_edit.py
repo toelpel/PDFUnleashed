@@ -227,6 +227,9 @@ def _snapshot(doc, pno, pixels: int = CHECK_PIXELS) -> pymupdf.Pixmap:
     return page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False)
 
 
+BLEND_TOLERANCE = 2  # of 255 per channel
+
+
 def _guarded(
     doc, pno, content: PageContent, change: Callable[[], list], pixels: int = CHECK_PIXELS,
     tolerance: int = 0,
@@ -289,7 +292,10 @@ def _add(doc, pno, objects: list[dict]):
             areas.append(content.bounds(stored))
         return areas
 
-    _guarded(doc, pno, content, change)
+    # A picture with transparency makes MuPDF blend the whole page, which shifts the edges
+    # of other text by one level. Real changes to other content differ far more than that.
+    pictures = any(o.get("path") for o in objects)
+    _guarded(doc, pno, content, change, tolerance=BLEND_TOLERANCE if pictures else 0)
     return {"made": made}
 
 

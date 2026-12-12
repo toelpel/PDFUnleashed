@@ -100,6 +100,7 @@ SPECS: dict[str, Spec] = {
     "rotate_right": Spec("Nach rechts drehen", "rotate-cw", ("Ctrl+Shift+R",), short="Rechts drehen"),
     "turn": Spec("Frei drehen …", "refresh-cw", short="Frei drehen"),
     "duplicate": Spec("Seiten duplizieren", "copy-plus", ("Ctrl+D",), short="Duplizieren"),
+    "interleave": Spec("Vorder- und Rückseiten mischen …", "shuffle", short="Mischen"),
     "delete_pages": Spec("Seiten löschen", "trash-2", short="Löschen"),
     "pages_earlier": Spec("Nach vorne verschieben", "arrow-left", ("Ctrl+Shift+Up",),
                           short="Nach vorne"),

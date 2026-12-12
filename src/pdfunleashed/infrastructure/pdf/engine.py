@@ -95,6 +95,8 @@ class PdfEngine:
                 select = doc.move(**args)
             case "duplicate":
                 select = doc.duplicate(**args)
+            case "interleave":
+                select = doc.interleave(**args)
             case "blank":
                 select = doc.insert_blank(**args)
             case "file":
