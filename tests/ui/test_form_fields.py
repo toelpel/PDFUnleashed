@@ -137,5 +137,69 @@ def test_finish_the_form(qtbot, win, form):  # noqa: F811
     win.actions_["flatten"].trigger()
     quiet(qtbot, form)
     assert form.state["undo"] == "Formular abschliessen"
-    qtbot.waitUntil(lambda: not win.actions_["fill"].isEnabled(), timeout=5000)
     qtbot.waitUntil(lambda: form.canvas.fields(0) == [], timeout=5000)
+    assert win.actions_["fill"].isEnabled()  # what is left are places to write on
+
+
+# ------------------------------------------------------------------ forms without fields
+def editing(qtbot, view, kind):
+    qtbot.waitUntil(
+        lambda: view.layer.editor is not None and view.layer.editor.data["kind"] == kind,
+        timeout=15000,
+    )
+    return view.layer.editor
+
+
+def test_a_printed_form_is_filled_with_the_keyboard(qtbot, win, open_copy):  # noqa: F811
+    view = open_copy("flat_form")
+    original = view.path.read_bytes()
+    assert win.actions_["fill"].isEnabled()
+    win.actions_["fill"].trigger()
+    assert "blau markiert" in win.message.text()
+    name = editing(qtbot, view, "text")
+    assert name.data["blank"] and name.field.hasFocus()
+    assert name.field.accessibleName() == "Zum Ausfüllen"
+    QTest.keyClicks(name.field, "Anna Muster")
+    QTest.keyClick(name.field, KEY.Key_Tab)
+    street = editing(qtbot, view, "text")
+    assert street.data["rect"] != name.data["rect"]
+    QTest.keyClicks(street.field, "Bahnhofstrasse 1")
+    QTest.keyClick(street.field, KEY.Key_Tab)
+    box = editing(qtbot, view, "check")
+    QTest.keyClick(box.field, KEY.Key_Space)
+    quiet(qtbot, view)
+    view.layer.close_editor(apply=True, force=True)
+    quiet(qtbot, view)
+    assert view.state["undo"] in ("Ausfüllen", "Ankreuzen")
+    win.actions_["save"].trigger()
+    qtbot.waitUntil(lambda: not view.state["dirty"] and not view.busy, timeout=15000)
+    assert view.path.read_bytes() != original
+    with pymupdf.open(view.path) as doc:
+        page = doc[0]
+        assert not list(page.widgets())  # no form fields were made
+        words = page.get_text("words")
+        anna = next(w for w in words if w[4] == "Anna")
+        assert 100 <= anna[0] < 110 and 128 < anna[3] <= 143  # on the name line
+        street = next(w for w in words if w[4] == "Bahnhofstrasse")
+        assert street[3] <= 182 and street[0] > 100
+        first_box = pymupdf.Rect(60, 250, 72, 262)
+        ticks = [
+            d for d in page.get_drawings() if d["rect"] in first_box and d["rect"] != first_box
+        ]
+        assert ticks  # in the first box
+
+
+def test_a_page_without_places_says_so(qtbot, win, open_copy):  # noqa: F811
+    view = open_copy("base14_text")
+    win.actions_["fill"].trigger()
+    qtbot.waitUntil(lambda: "nichts zum Ausfüllen" in win.message.text(), timeout=15000)
+    assert not view.canvas.blank_mode and view.layer.editor is None
+
+
+def test_the_places_go_when_another_tool_is_chosen(qtbot, win, open_copy):  # noqa: F811
+    view = open_copy("flat_form")
+    win.actions_["fill"].trigger()
+    editing(qtbot, view, "text")
+    assert view.canvas.blank_mode
+    win.actions_["hand"].trigger()
+    assert not view.canvas.blank_mode

@@ -567,6 +567,7 @@ class MainWindow(QMainWindow):
         view.layer.refused.connect(view.notice)
         view.layer.read_wanted.connect(lambda n, box: self._recognise_area(view, n, box))
         view.layer.area_changed.connect(self._sync)
+        view.layer.nothing_to_fill.connect(lambda: self._nothing_to_fill(view))
         view.layer.image_wanted.connect(lambda place: self._choose_image(view, place))
         view.layer.signature = self._signature()
         view.canvas.measure.changed.connect(
@@ -1307,7 +1308,20 @@ class MainWindow(QMainWindow):
         if self.ribbon.tab != "start":
             self.ribbon.set_tab("start")
         self._pick_tool("select")
+        if not view.state["form"]:  # a form as printed: offer its empty places
+            view.canvas.set_blank_mode(True)
+            self.message.show_message("info", self.tr(
+                "Leere Linien und Kästchen sind blau markiert. Klicken und schreiben, Tab "
+                "springt zur nächsten Stelle. Was Sie eintragen, wird Text im PDF."
+            ))  # fmt: skip
         view.layer.first_field()
+
+    def _nothing_to_fill(self, view: DocumentView) -> None:
+        view.canvas.set_blank_mode(False)
+        self.message.show_message("info", self.tr(
+            "Hier wurde nichts zum Ausfüllen gefunden. Mit «Text» schreiben Sie an jede Stelle, "
+            "mit «Ankreuzen» setzen Sie Häkchen."
+        ))  # fmt: skip
 
     def _flatten(self, view: DocumentView) -> None:
         def done(_result: dict) -> None:
@@ -1730,6 +1744,9 @@ class MainWindow(QMainWindow):
     _tool = "select"
 
     def _set_tool(self, tool: str) -> None:
+        if tool != "select":  # the empty places of a form are offered while reading only
+            for view in self.views():
+                view.canvas.set_blank_mode(False)
         self._tool = tool
         self.actions_["edit_tool" if tool == "edit" else tool].setChecked(True)
         if tool not in TAB_TOOLS[self.ribbon.tab]:
@@ -1753,6 +1770,8 @@ class MainWindow(QMainWindow):
     def _ribbon_changed(self, tab: str) -> None:
         for view in self.views():
             view.style_bar.set_tab(tab)
+            if tab != "start":
+                view.canvas.set_blank_mode(False)
         if self._tool not in TAB_TOOLS[tab]:
             self._set_tool("edit" if tab == "edit" else "select")
         if view := self.current_view():
@@ -1962,7 +1981,9 @@ class MainWindow(QMainWindow):
             a[name].setEnabled(editable or (view.busy != "" and not state["blocked"]))
         for name in ("highlight", "underline", "strikeout"):
             a[name].setEnabled(editable and not organizing)
-        a["fill"].setEnabled(ready and state["form"] and not state["unfillable"])
+        a["fill"].setEnabled(
+            ready and not state["unfillable"] and (state["form"] or not state["blocked"])
+        )
         a["bookmark"].setEnabled(editable and not organizing)
         a["flatten"].setEnabled(editable and state["form"])
         for name in ("redact", "redact_find", "redact_apply"):

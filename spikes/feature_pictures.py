@@ -134,6 +134,30 @@ def main() -> int:
         shot("unterschrift-name", dialog)
         dialog.close()
 
+        # A printed form: the empty places are offered.
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tests" / "fixtures"))
+        import build_fixtures
+
+        form = tmp / "Anmeldung Velotour.pdf"
+        build_fixtures.flat_form().save(form)
+        win.actions_["select"].trigger()
+        win.open_path(form)
+        wait(lambda: win.current_view() is not view, 15)
+        fview = win.current_view()
+        wait(lambda: fview.canvas._rendered_once, 10)
+        fview.canvas.set_zoom(1.25)
+        fview.canvas.verticalScrollBar().setValue(0)
+        win.actions_["fill"].trigger()
+        wait(lambda: fview.layer.editor is not None, 10)
+        QTest.keyClicks(fview.layer.editor.field, "Anna Muster")
+        QTest.keyClick(fview.layer.editor.field, Qt.Key.Key_Tab)
+        wait(seconds=1.5)
+        QTest.keyClicks(fview.layer.editor.field, "Bahnhofstrasse 1")
+        wait(seconds=0.5)
+        shot("ausfuellen")
+        fview.layer.close_editor(apply=False, force=True)
+        fview.state["dirty"] = False
+
         # Fronts and backs.
         mixing = dialogs.InterleaveDialog(win, 12)
         mixing.show()

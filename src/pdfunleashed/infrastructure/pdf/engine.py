@@ -27,6 +27,7 @@ from . import (
     text_layer,
     text_section,
 )
+from . import blanks as blank_places
 from .document import PdfDocument, open_pdf
 from .errors import PdfError
 from .text_edit import EditRefused
@@ -371,13 +372,19 @@ class PdfEngine:
         except EditRefused as exc:
             raise PdfError("refused", str(exc)) from exc
 
-    def reading(self, session: str, page: int) -> dict:
-        """What reading a page needs: its text, links and comments."""
+    def reading(self, session: str, page: int, blanks: bool = False) -> dict:
+        """What reading a page needs: its text, links and comments.
+
+        ``blanks``: on a page without form fields, the empty places to fill in instead.
+        """
+        fields = forms.listing(self._page(session, page))
+        if blanks and not fields:
+            fields = blank_places.find(self._page(session, page))
         return {
             "lines": self.text(session, page),
             "links": self.links(session, page),
             "annots": annotations.listing(self._page(session, page)),
-            "fields": forms.listing(self._page(session, page)),
+            "fields": fields,
             "pictures": [list(i["bbox"]) for i in self._page(session, page).get_image_info()],
         }
 

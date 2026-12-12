@@ -86,6 +86,7 @@ class EditLayer(QObject):
     read_wanted = Signal(int, list)  # page, part of it as it is seen: recognise its text
     refused = Signal(str)  # why something cannot be edited
     area_changed = Signal()  # a part of a page was marked, or no longer is
+    nothing_to_fill = Signal()  # no field and no empty place in the whole document
 
     def __init__(self, canvas: PageCanvas, worker: WorkerClient, session: str):
         super().__init__(canvas)
@@ -94,6 +95,7 @@ class EditLayer(QObject):
         self.style = dict(DEFAULT_STYLE)
         # Strokes and height / width of the stored signature, or ["image", path, height / width].
         self.signature: list | None = None
+        self._from_start = False  # looking for the first field: say so if there is none
         self.selection: list[Ref] = []
         self.editor: BoxEditor | RunEditor | ParagraphEditor | NoteEditor | None = None
         self._contents: dict[tuple, dict] = {}
@@ -1267,12 +1269,38 @@ class EditLayer(QObject):
             editor.field.showPopup()
 
     def fill(self, n: int, field: dict, value: str) -> None:
+        if field.get("blank"):
+            self._fill_blank(n, field, value)
+            return
         if field["kind"] == "radio":
             for f in self.canvas.fields(n) or ():
                 if f["kind"] == "radio" and f["name"] == field["name"]:
                     f["value"] = ""
         field["value"] = value  # until the page has been read again
         self.ask(n, "field", {"xref": field["xref"], "value": value})
+
+    def _fill_blank(self, n: int, field: dict, value: str) -> None:
+        """An empty place of a form without fields: write on it, or tick it."""
+        x0, y0, x1, y1 = self.canvas.to_display(n).apply_rect(tuple(field["rect"]))
+        if field["kind"] == "check":
+            if not value:
+                return  # a tick that was set is taken away with Undo or by editing
+            half = 0.4 * min(x1 - x0, y1 - y0)
+            x, y = (x0 + x1) / 2, (y0 + y1) / 2
+            obj = {"type": "ink", "box": [x - half, y - half, x + half, y + half],
+                   "points": TICKS["check"], "stroke": PEN, "width": max(0.8, 0.28 * half)}  # fmt: skip
+            label = "Ankreuzen"
+        else:
+            value = value.strip()
+            if not value:
+                return
+            size = field["size"] or 10.0
+            obj = {**{k: self.style[k] for k in TEXT_STYLE}, "type": "text", "text": value,
+                   "color": PEN, "size": size, "box": [x0 + 1, y1 - 1.3 * size, x1, y1],
+                   "fit": True}  # fmt: skip
+            label = "Ausfüllen"
+        field["value"] = value  # until the page has been read again
+        self.ask(n, "add", {"objects": [obj], "label": label})
 
     def _next_field(self, step: int) -> None:
         editor = self.editor
@@ -1281,6 +1309,7 @@ class EditLayer(QObject):
         self.go_to_field(n, xref, step)
 
     def first_field(self) -> None:
+        self._from_start = True
         self.go_to_field(self.canvas.current_page, None, 1)
 
     def go_to_field(self, n: int, after: int | None, step: int) -> None:
@@ -1298,11 +1327,15 @@ class EditLayer(QObject):
                 at = xrefs.index(after)
                 todo = fields[at + 1 :] if step > 0 else fields[:at][::-1]
             for f in todo:
-                if not f["locked"]:
+                if not f["locked"] and not (f.get("blank") and f["value"]):
+                    self._from_start = False
                     self.canvas.show_area(n, f["rect"])
                     self.edit_field(n, f, pressed=False)
                     return
             n, after = n + step, None
+        if self._from_start:
+            self._from_start = False
+            self.nothing_to_fill.emit()
 
     def fields_ready(self, n: int) -> None:
         if self._seek and self._seek[0] == n:

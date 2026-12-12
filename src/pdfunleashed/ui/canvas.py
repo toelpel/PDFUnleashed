@@ -129,6 +129,7 @@ class PageCanvas(QAbstractScrollArea):
         self._lifted: tuple[tuple, QPixmap] | None = None
         self.layer = EditLayer(self, worker, session)
         self.measure = MeasureLayer(self)
+        self.blank_mode = False  # offer the empty places of forms without fields
         self.peek = LinkPeek(self, worker, session)
         self.setFrameShape(QAbstractScrollArea.Shape.NoFrame)
         self.viewport().setMouseTracking(True)
@@ -185,6 +186,16 @@ class PageCanvas(QAbstractScrollArea):
             self._current = -1  # announce it even if the number stayed the same
             self._set_current(n)
         self.layer.pages_changed()
+
+    def set_blank_mode(self, on: bool) -> None:
+        """Read the pages again, with or without the empty places to fill in."""
+        if on == self.blank_mode:
+            return
+        self.blank_mode = on
+        for p in self._pages:
+            p.fields = p.annots = None
+        self._request_timer.start()
+        self.viewport().update()
 
     def reset_render(self) -> None:
         """Forget everything rendered and cancel what is queued."""
@@ -552,8 +563,8 @@ class PageCanvas(QAbstractScrollArea):
             self._pending.add((n, "text"))
             self._worker.request(
                 "text",
-                {"session": self._session, "page": n},
-                lambda found, _, n=n: self._text_ready(n, found),
+                {"session": self._session, "page": n, "blanks": self.blank_mode},
+                lambda found, _, n=n, b=self.blank_mode: self._text_ready(n, found, b),
                 priority=6,
                 group=self._group,
             )
@@ -587,8 +598,11 @@ class PageCanvas(QAbstractScrollArea):
         self._failed.add(key)
         self.render_failed.emit(message)
 
-    def _text_ready(self, n: int, found: dict) -> None:
+    def _text_ready(self, n: int, found: dict, blanks: bool = False) -> None:
         self._pending.discard((n, "text"))
+        if blanks != self.blank_mode and n < len(self._pages):
+            self.read_page(n)  # asked before the mode changed
+            return
         if n < len(self._pages):
             self._pages[n].text = PageText(found["lines"])
             self._pages[n].links = found["links"]

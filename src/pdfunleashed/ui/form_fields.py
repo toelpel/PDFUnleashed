@@ -87,10 +87,13 @@ class FieldEditor(_Editor):
                 self.field.setMaxLength(field["max"])
             self.field.returnPressed.connect(lambda: self.leave.emit(1))
         else:
-            self.field = _Toggle(self, field["name"])
+            self.field = _Toggle(self, field["name"] or self.tr("Zum Ankreuzen"))
             self.field.switched.connect(self._switch)
-        self.field.setAccessibleName(field["name"])
-        tip = field["name"]
+        name = field["name"]
+        if field.get("blank"):
+            name = self.tr("Zum Ankreuzen") if kind == "check" else self.tr("Zum Ausfüllen")
+        self.field.setAccessibleName(name)
+        tip = name
         if field["computed"]:
             tip += "\n" + self.tr("Wird hier nicht automatisch berechnet.")
         self.field.setToolTip(tip)

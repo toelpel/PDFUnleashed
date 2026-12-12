@@ -594,6 +594,43 @@ def outline_50_pages():
     return doc
 
 
+@fixture
+def flat_form():
+    """A form as printed: blank lines, gaps of underscores, boxes, but no form fields.
+
+    Places to fill in, top to bottom: name line, street gap, two check boxes, a box for a
+    remark. Not places: the line under the heading, the filled-in town, the table grid, the
+    ticked box.
+    """
+    doc, page = _a4()
+    page.insert_text((60, 70), "Anmeldung Velotour", fontsize=20)
+    page.draw_line((60, 76), (300, 76), width=1)  # underlines the heading: text right above
+    page.insert_text((60, 140), "Name:", fontsize=11)
+    page.draw_line((100, 142), (400, 142), width=0.7)  # blank
+    page.insert_text((60, 180), "Strasse: ______________________________", fontsize=11)
+    page.insert_text((60, 220), "Ort:", fontsize=11)
+    page.insert_text((104, 218), "Bern", fontsize=11)  # already filled in
+    page.draw_line((100, 222), (400, 222), width=0.7)
+    page.draw_rect((60, 250, 72, 262), width=0.8)  # check box
+    page.insert_text((80, 260), "Ich fahre mit", fontsize=11)
+    page.draw_rect((60, 275, 72, 287), width=0.8)  # check box
+    page.insert_text((80, 285), "Ich brauche ein Velo", fontsize=11)
+    page.draw_rect((60, 300, 72, 312), width=0.8)  # ticked
+    page.draw_line((62, 306), (66, 310), width=1.2)
+    page.draw_line((66, 310), (71, 301), width=1.2)
+    page.insert_text((80, 310), "Newsletter", fontsize=11)
+    page.insert_text((60, 345), "Bemerkungen:", fontsize=11)
+    page.draw_rect((60, 352, 535, 382), width=0.8)  # box for text
+    for i in range(4):  # a table grid with headings
+        y = 420 + 20 * i
+        page.draw_line((60, y), (535, y), width=0.5)
+    for x in (60, 300, 535):
+        page.draw_line((x, 420), (x, 480), width=0.5)
+    page.insert_text((64, 435), "Etappe", fontsize=10)
+    page.insert_text((304, 435), "Distanz", fontsize=10)
+    return doc
+
+
 ENCRYPTED_PASSWORD = "geheim"
 
 
