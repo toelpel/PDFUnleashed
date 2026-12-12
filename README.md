@@ -116,8 +116,9 @@ PDFs hoch.
 
 ## Code signing policy
 
-Die Signierung wird bei der SignPath Foundation beantragt, die Dateien sind noch nicht signiert. Wer wofür
-verantwortlich ist, steht in der [Code signing policy](CODE_SIGNING.md).
+Die Dateien sind noch nicht signiert. Ob eine Datei echt ist, lässt sich trotzdem prüfen: mit der
+mitgelieferten SHA-256-Prüfsumme oder mit der Herkunftsbestätigung von GitHub. Wie, steht in der
+[Code signing policy](CODE_SIGNING.md).
 
 ## Mitmachen
 

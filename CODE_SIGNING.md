@@ -1,9 +1,15 @@
 # Code signing policy
 
-**Status: being applied for, not active yet.** Releases up to now are not signed. Once the project is accepted:
-free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+**Status: not signed.** Releases carry no Authenticode signature yet, so Windows SmartScreen may warn.
+An application to the SignPath Foundation was declined in December 2026 because the project is still
+new; it may be made again once the project is better known.
 
-## What is signed
+Until then, every release can be checked another way:
+- Each file comes with a `.sha256` file holding its SHA-256 hash.
+- GitHub attests that each file was built by the [release workflow](.github/workflows/release.yml) from
+  this repository: `gh attestation verify PDF-Unleashed-Setup.exe --repo toelpel/PDFUnleashed`
+
+## What will be signed
 Only programs built from this repository by [GitHub Actions](.github/workflows/release.yml): `PDF-Unleashed-Setup.exe` and
 `PDF Unleashed.exe`. Libraries and the Python runtime come unchanged from their own projects and are
 not signed by us.
@@ -12,7 +18,7 @@ not signed by us.
 | Role | Members |
 |---|---|
 | Authors, reviewers | [toelpel](https://github.com/toelpel) |
-| Approvers: each signing is released by hand | [toelpel](https://github.com/toelpel) |
+| Approvers: each release is started by hand | [toelpel](https://github.com/toelpel) |
 
 Contributions by others are reviewed before they are merged. All members use multi-factor
 authentication.
@@ -23,4 +29,4 @@ requested by the user or the person installing or operating it, with one excepti
 a day for a newer version, which can be switched off. See the [privacy policy](PRIVACY.md).
 
 ## Something wrong?
-Please [report it in private](https://github.com/toelpel/PDFUnleashed/security/advisories/new), or to support@signpath.io if a signed file seems to be malicious.
+Please [report it in private](https://github.com/toelpel/PDFUnleashed/security/advisories/new).

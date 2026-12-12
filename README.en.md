@@ -42,8 +42,8 @@ connection is to GitHub, once a day, to ask for a new version; you can switch th
 
 ## Code signing policy
 
-Signing by SignPath Foundation is being applied for; files are not signed yet. See the
-[code signing policy](CODE_SIGNING.md).
+Files are not signed yet. Each one can still be checked with its SHA-256 hash or GitHub's build
+attestation; see the [code signing policy](CODE_SIGNING.md).
 
 ## Contributing and licence
 
