@@ -287,9 +287,6 @@ class MainWindow(QMainWindow):
         self._sync_scroll.setChecked(self._settings["sync_scroll"])
         self._sync_scroll.toggled.connect(self._sync_scroll_toggled)
         self.ribbon.add_menu("side_by_side", pairing)
-        filling = QMenu(self)
-        fill(filling, "make_form")
-        self.ribbon.add_menu("fill", filling)
         signing = QMenu(self)
         signing.addAction(self.tr("Neue Unterschrift …")).triggered.connect(
             lambda: self._new_signature()
@@ -392,7 +389,6 @@ class MainWindow(QMainWindow):
         on_document("table", self._table)
         on_view("fill", self._fill)
         on_document("flatten", self._flatten)
-        on_document("make_form", self._make_form)
         on_view("redact", self.protection.mark)
         on_view("redact_find", self.protection.find)
         on_document("redact_apply", self.protection.apply)
@@ -1483,23 +1479,6 @@ class MainWindow(QMainWindow):
 
         view.change("flatten", then=done)
 
-    def _make_form(self, view: DocumentView) -> None:
-        """Real fields on the empty places, so that the form can be filled anywhere."""
-
-        def done(result: dict) -> None:
-            made = result.get("made") or {}
-            view.canvas.set_blank_mode(False)
-            text = self.tr("{0} Formularfelder erstellt. Sie lassen sich jetzt in jedem "
-                           "PDF-Programm ausfüllen.").format(made.get("fields", 0))  # fmt: skip
-            if made.get("turned"):
-                text += " " + self.tr("Quer gedrehte Seiten wurden ausgelassen.")
-            self.message.show_message(
-                "success", text, (self.tr("Rückgängig"), lambda: view.change("undo"))
-            )
-            view.layer.first_field()
-
-        view.change("make_form", then=done)
-
     # ------------------------------------------------------------ marked area
     def _copy_area_text(self, view: DocumentView) -> None:
         text = view.canvas.text_in(*view.layer.area)
@@ -2226,7 +2205,6 @@ class MainWindow(QMainWindow):
         )
         a["bookmark"].setEnabled(editable and not organizing)
         a["flatten"].setEnabled(editable and state["form"])
-        a["make_form"].setEnabled(editable)
         for name in ("redact", "redact_find", "redact_apply"):
             a[name].setEnabled(editable)
         a["read_aloud"].setChecked(self.speech.active)

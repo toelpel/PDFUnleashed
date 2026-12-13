@@ -137,7 +137,6 @@ SPECS: dict[str, Spec] = {
     "properties": Spec("Dokumenteigenschaften …", "info", short="Eigenschaften"),
     "fill": Spec("Formular ausfüllen", "text-cursor-input", ("F4",), short="Ausfüllen"),
     "flatten": Spec("Formular abschliessen", "check", short="Abschliessen"),
-    "make_form": Spec("Formularfelder erstellen", "rectangle-ellipsis", short="Felder erstellen"),
     "shrink": Spec("Datei verkleinern …", "shrink", short="Verkleinern"),
     "rebuild": Spec("Dokument neu aufbauen …", "file-text", short="Neu aufbauen"),
     "batch": Spec("Mehrere Dateien bearbeiten …", "layers", short="Stapel",
