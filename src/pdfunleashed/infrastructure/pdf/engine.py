@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+from collections import OrderedDict
 from collections.abc import Callable
 from pathlib import Path
 
 import pymupdf
 
 from pdfunleashed.domain import sensitive
-from pdfunleashed.domain.search import find
+from pdfunleashed.domain.search import Haystack, find
 from pdfunleashed.domain.text_selection import PageText
 
 from . import (
@@ -35,6 +36,8 @@ from .text_edit import EditRefused
 
 MAX_RENDER_PIXELS = 40_000_000
 OCR_DPI, MAX_OCR_PIXELS, MAX_PICTURE_DPI = 300, 36_000_000, 1200
+# Searched text kept per page: about 5 bytes a character, so at most some 50 MB.
+HAYSTACK_CHARS = 10_000_000
 
 
 def _ink(rect) -> list[float]:
@@ -49,6 +52,9 @@ class PdfEngine:
         self._docs: dict[str, PdfDocument] = {}
         self.progress: Callable[[int], None] | None = None
         self._display_list: tuple[str, int, pymupdf.DisplayList] | None = None
+        # (session, generation of its handle, page, case) -> the page's text as search sees it
+        self._haystacks: OrderedDict[tuple, Haystack] = OrderedDict()
+        self._haystack_chars = 0
 
     # ------------------------------------------------------------ documents
     def open(self, session: str, path: str, folder: str, password: str | None = None) -> dict:
@@ -59,6 +65,7 @@ class PdfEngine:
 
     def close(self, session: str) -> None:
         self._display_list = None
+        self._forget_haystacks(session)
         if doc := self._docs.pop(session, None):
             doc.close()
 
@@ -265,11 +272,36 @@ class PdfEngine:
         """Matches per page: ``[[page, [[rect, ...], ...]], ...]`` in page space."""
         out = []
         for n in pages:
-            text = PageText(self.text(session, n))
-            spans = find(text, query, case=case, words=words)
-            if spans:
-                out.append([n, [text.rects(*span) for span in spans]])
+            hay, raw = self._haystack(session, n, case)
+            # Where the characters are is only worked out for pages with a match.
+            if spans := hay.find(query, words=words):
+                raw = raw or _raw_lines(self._page(session, n))
+                out.append([n, _span_rects(raw, spans)])
         return out
+
+    def _haystack(self, session: str, page: int, case: bool) -> tuple[Haystack, list | None]:
+        """A page's searchable text, kept until the document changes: searching again, or for
+        another word, then costs a fraction of reading the page. Read just now: with what
+        ``_raw_lines`` gave, so that a page with a match is not read twice."""
+        doc = self._doc(session)
+        key = (session, doc.generation, page, case)
+        if (hay := self._haystacks.get(key)) is not None:
+            self._haystacks.move_to_end(key)
+            return hay, None
+        if any(k[0] == session and k[1] != doc.generation for k in self._haystacks):
+            self._forget_haystacks(session)  # the document has changed since
+        raw = _raw_lines(self._page(session, page))
+        hay = Haystack([text for text, _ in raw], case)
+        self._haystacks[key] = hay
+        self._haystack_chars += hay.size
+        while self._haystack_chars > HAYSTACK_CHARS and len(self._haystacks) > 1:
+            _, old = self._haystacks.popitem(last=False)
+            self._haystack_chars -= old.size
+        return hay, raw
+
+    def _forget_haystacks(self, session: str) -> None:
+        for key in [k for k in self._haystacks if k[0] == session]:
+            self._haystack_chars -= self._haystacks.pop(key).size
 
     def sensitive(self, session: str, query: str, kinds: list[str], case: bool, words: bool):
         """Where a text or personal data stands: ``[[page, [[rects], text], ...], ...]``."""
@@ -429,18 +461,26 @@ class PdfEngine:
             out.append(item)
         return out
 
-    def render(self, session: str, page: int, scale: float, clip: list[int] | None = None):
-        """Render ``clip`` (device pixels) of a page at ``scale`` device pixels per point."""
+    def render(
+        self, session: str, page: int, scale: float, clip: list[int] | None = None,
+        once: bool = False,
+    ):  # fmt: skip
+        """Render ``clip`` (device pixels) of a page at ``scale`` device pixels per point.
+
+        The page's display list is kept for the next tile. ``once``: nothing more of this page
+        is coming (a thumbnail, a printed page), so the list of the page in view stays.
+        """
         cached = self._display_list
         if cached and cached[:2] == (session, page):
-            dl = cached[2]
-        else:
-            dl = self._page(session, page).get_displaylist()
-            self._display_list = (session, page, dl)
+            return self._pixels(cached[2], scale, clip)
+        if once:
+            return self._pixels(self._page(session, page), scale, clip)
+        dl = self._page(session, page).get_displaylist()
+        self._display_list = (session, page, dl)
         return self._pixels(dl, scale, clip)
 
     @staticmethod
-    def _pixels(dl: pymupdf.DisplayList, scale: float, clip: list[int] | None):
+    def _pixels(dl: pymupdf.DisplayList | pymupdf.Page, scale: float, clip: list[int] | None):
         rect = dl.rect
         area = clip or [0, 0, round(rect.width * scale), round(rect.height * scale)]
         if (area[2] - area[0]) * (area[3] - area[1]) > MAX_RENDER_PIXELS:
@@ -467,7 +507,8 @@ class PdfEngine:
         """
         room = room or MAX_FILE_HITS
         if session:
-            return _search_pages(self._doc(session).doc, query, case, words, start, room)
+            return _search_pages(self._doc(session).doc, query, case, words, start, room,
+                                 lambda n: self._haystack(session, n, case)[0])  # fmt: skip
         try:
             doc = pymupdf.open(path)
         except Exception:
@@ -484,34 +525,64 @@ SNIPPET = 48  # characters before and after a match
 
 
 def _lines(shown: pymupdf.Page) -> list[dict]:
+    return [
+        {"t": text, "r": [[round(v, 2) for v in c["bbox"]] for c in chars for _ in c["c"]]}
+        for text, chars in _raw_lines(shown)
+    ]
+
+
+def _texts(shown: pymupdf.Page) -> list[str]:
+    """The texts of ``_lines`` alone, character for character the same."""
+    return [text for text, _ in _raw_lines(shown)]
+
+
+def _raw_lines(shown: pymupdf.Page) -> list[tuple[str, list[dict]]]:
     flags = pymupdf.TEXT_PRESERVE_WHITESPACE | pymupdf.TEXT_MEDIABOX_CLIP
-    lines = []
     blocks = shown.get_text("rawdict", flags=flags)["blocks"]
     symbols.mend(shown, [
         span["chars"] for b in blocks for ln in b.get("lines", ()) for span in ln["spans"]
     ])  # fmt: skip
+    out = []
     for block in blocks:
         for line in block.get("lines", ()):
             chars = [c for span in line["spans"] for c in span["chars"]]
-            lines.append(
-                {
-                    "t": "".join(c["c"] for c in chars).replace(symbols.UNKNOWN, "�"),
-                    "r": [[round(v, 2) for v in c["bbox"]] for c in chars for _ in c["c"]],
-                }
-            )
-    return lines
+            out.append(("".join(c["c"] for c in chars).replace(symbols.UNKNOWN, "�"), chars))
+    return out
+
+
+def _span_rects(raw: list[tuple[str, list[dict]]], spans) -> list[list[tuple]]:
+    """``PageText(_lines(...)).rects`` of each span, without rounding every character of the page:
+    rounding keeps the order, so the smallest rounded value is the rounded smallest."""
+    lines, first = [], 0
+    for _, chars in raw:
+        boxes = [c["bbox"] for c in chars for _ in c["c"]]
+        if boxes:
+            lines.append((first, boxes))
+            first += len(boxes)
+    out = []
+    for start, end in spans:
+        found = []
+        for first, boxes in lines:
+            part = boxes[max(0, start - first) : max(0, end - first)]
+            if part:
+                found.append((round(min(b[0] for b in part), 2), round(min(b[1] for b in part), 2),
+                              round(max(b[2] for b in part), 2), round(max(b[3] for b in part), 2)))  # fmt: skip
+        out.append(found)
+    return out
 
 
 def _search_pages(
     doc: pymupdf.Document, query: str, case: bool, words: bool, start: int = 0,
-    room: int = MAX_FILE_HITS,
+    room: int = MAX_FILE_HITS, haystack: Callable[[int], Haystack] | None = None,
 ) -> dict:  # fmt: skip
     hits, chars = [], 0
     end = min(doc.page_count, start + SEARCH_PAGES)
     for n in range(start, end):
-        text = PageText(_lines(doc[n]))
-        chars += len(text.chars)
-        for a, b in find(text, query, case=case, words=words):
+        hay = haystack(n) if haystack else Haystack(_texts(doc[n]), case)
+        chars += hay.size
+        spans = hay.find(query, words=words)
+        text = PageText(_lines(doc[n])) if spans else None
+        for a, b in spans:
             before = " ".join(text.text(max(0, a - SNIPPET), a).split())
             after = " ".join(text.text(b, min(len(text.chars), b + SNIPPET)).split())
             hits.append({"page": n, "before": before, "match": " ".join(text.text(a, b).split()),

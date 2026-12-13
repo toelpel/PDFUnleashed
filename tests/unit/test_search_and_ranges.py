@@ -1,7 +1,9 @@
+import unicodedata
+
 import pytest
 
 from pdfunleashed.domain import page_range
-from pdfunleashed.domain.search import find
+from pdfunleashed.domain.search import Haystack, find
 from pdfunleashed.domain.text_selection import PageText
 from pdfunleashed.infrastructure.storage.settings import Settings
 
@@ -37,6 +39,60 @@ def test_find_options():
     assert texts(p, "Haus", case=True) == ["Haus", "Haus"]
     assert texts(p, "haus", words=True) == ["Haus", "haus"]
     assert texts(p, "Haus", case=True, words=True) == ["Haus"]
+
+
+CASES = [
+    ["Haus und HAUS"], ["Straße"], ["Größe ÄÖÜ"], ["oﬃziell"], ["eine neue", "Zeile"], ["a  b"],
+    ["aaaa"], ["Ab-", "", "satz Trenn­ung"], ["  ", "x "], ["İstanbul ǅ"], [],
+]  # fmt: skip
+
+
+@pytest.mark.parametrize("lines", CASES)
+@pytest.mark.parametrize("query", ["haus", "STRASSE", "grösse", "offiziell", "neue zeile", "a b",
+                                   "aa", "satz trennung", "x", "i̇stanbul", "ǆ", "Ab"])  # fmt: skip
+@pytest.mark.parametrize(("case", "words"), [(False, False), (True, False), (False, True)])
+def test_search_finds_what_it_always_found(lines, query, case, words):
+    """Searching a page's lines alone gives the very same character spans as its full text."""
+    expected = _reference(page(*lines), query, case, words)
+    assert Haystack(lines, case).find(query, words=words) == expected
+    assert find(page(*lines), query, case=case, words=words) == expected
+
+
+def _reference(page, query, case, words):
+    """Search as it was before ``Haystack``: one character after the other."""
+
+    def fold(text):
+        text = unicodedata.normalize("NFKC", text).replace("­", "")
+        return text if case else text.casefold()
+
+    needle = " ".join(fold(query).split())
+    if not needle:
+        return []
+    hay, origin = [], []
+    for i, char in enumerate(page.chars):
+        pieces = [(" ", i - 1)] if i and char.line != page.chars[i - 1].line else []
+        for text, at in [*pieces, (fold(char.text), i)]:
+            for c in text:
+                if c.isspace():
+                    if not hay or hay[-1] == " ":
+                        continue
+                    c = " "
+                hay.append(c)
+                origin.append(at)
+    text, spans, at = "".join(hay), [], "".join(hay).find(needle)
+    while at >= 0:
+        end = at + len(needle)
+        free = (at == 0 or not text[at - 1].isalnum()) and not text[end : end + 1].isalnum()
+        if free or not words:
+            spans.append((origin[at], origin[end - 1] + 1))
+            at = text.find(needle, end)
+        else:
+            at = text.find(needle, at + 1)
+    return spans
+
+
+def test_haystack_counts_characters():
+    assert Haystack(["abc", "", "de"], False).size == 5
 
 
 @pytest.mark.parametrize(("text", "expected"), [

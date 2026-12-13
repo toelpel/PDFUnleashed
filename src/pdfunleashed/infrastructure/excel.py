@@ -6,7 +6,6 @@ import re
 import zipfile
 from collections.abc import Sequence
 from pathlib import Path
-from xml.sax.saxutils import escape
 
 _HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
 _MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
@@ -60,7 +59,7 @@ def write(path: Path, rows: Sequence[Sequence[str]], sheet: str = "Tabelle") -> 
             else:
                 clean = "".join(x if x >= " " or x == "\n" else " " for x in text)
                 cells.append(f'<c r="{at}" t="inlineStr"><is><t xml:space="preserve">'
-                             f"{escape(clean)}</t></is></c>")  # fmt: skip
+                             f"{_escape(clean)}</t></is></c>")  # fmt: skip
         body.append(f'<row r="{r}">{"".join(cells)}</row>')
     cols = "".join(
         f'<col min="{n}" max="{n}" width="{w}" customWidth="1"/>' for n, w in enumerate(widths, 1)
@@ -82,7 +81,7 @@ def write(path: Path, rows: Sequence[Sequence[str]], sheet: str = "Tabelle") -> 
         ),
         "xl/workbook.xml": (
             f'<workbook xmlns="{_MAIN}" xmlns:r="{_REL}"><sheets>'
-            f'<sheet name="{escape(name, {chr(34): "&quot;"})}" sheetId="1" r:id="r1"/>'
+            f'<sheet name="{_escape(name, quote=True)}" sheetId="1" r:id="r1"/>'
             "</sheets></workbook>"
         ),
         "xl/_rels/workbook.xml.rels": (
@@ -112,3 +111,9 @@ def write(path: Path, rows: Sequence[Sequence[str]], sheet: str = "Tabelle") -> 
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         for name, text in files.items():
             z.writestr(name, _HEAD + text)
+
+
+def _escape(text: str, quote: bool = False) -> str:
+    """As ``xml.sax.saxutils.escape``, which would bring urllib and http into every start."""
+    text = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    return text.replace('"', "&quot;") if quote else text

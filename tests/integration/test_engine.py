@@ -68,10 +68,12 @@ def test_unicode_path(engine, fixtures, tmp_path):
 
 @pytest.mark.parametrize("name", ["cropbox_rotated", "rotated_page_90", "base14_text"])
 @pytest.mark.parametrize("scale", [1.0, 1.7333, 2.6667])
-def test_tiles_join_seamlessly(engine, fixtures, name, scale):
-    """Tiles must equal the same area of a full render, or zooming would show seams."""
+@pytest.mark.parametrize("once", [False, True])
+def test_tiles_join_seamlessly(engine, fixtures, name, scale, once):
+    """Tiles must equal the same area of a full render, or zooming would show seams.
+    ``once``: the full one drawn straight from the page, the tiles from its display list."""
     engine.open("s", str(fixtures / f"{name}.pdf"))
-    meta, full = engine.render("s", 0, scale)
+    meta, full = engine.render("s", 0, scale, once=once)
     clip = [100, 130, min(356, meta["w"]), min(386, meta["h"])]
     tmeta, tile = engine.render("s", 0, scale, clip)
     assert (tmeta["w"], tmeta["h"]) == (clip[2] - clip[0], clip[3] - clip[1])
@@ -114,3 +116,63 @@ def test_page_operations_round_trip(fixtures, tmp_path):
     assert [w.field_value for w in again[2].widgets()] == ["Muster"]
     assert again.embfile_names() == ["notiz.txt"]
     assert {t[1]: t[2] for t in again.get_toc()} == {"Anfang": 3, "Zweite": 2}
+
+
+SEARCHED = ["ligatures", "unicode_text", "rtl_text", "two_columns", "outline_50_pages",
+            "rotated_page_90", "multiline_tight", "type3_font"]  # fmt: skip
+
+
+@pytest.mark.parametrize("name", SEARCHED)
+def test_search_finds_where_the_page_text_has_it(engine, fixtures, name):
+    """What search marks are exactly the matches in the text the page shows, words of it found."""
+    from pdfunleashed.domain.search import find
+    from pdfunleashed.domain.text_selection import PageText
+
+    engine.open("s", str(fixtures / f"{name}.pdf"))
+    pages = list(range(len(engine._doc("s").describe()["pages"])))
+    words = {w for n in pages[:3] for ln in engine.text("s", n) for w in ln["t"].split()}
+    for query in [*sorted(words)[:12], "zzz kein Treffer"]:
+        for case, whole in ((False, False), (True, True)):
+            expected = []
+            for n in pages:
+                text = PageText(engine.text("s", n))
+                if spans := find(text, query, case=case, words=whole):
+                    expected.append([n, [text.rects(*s) for s in spans]])
+            for _ in range(2):  # the second time from what the first one kept
+                assert engine.search("s", query, pages, case, whole) == expected, query
+
+
+def test_search_follows_changes_and_undo(engine, fixtures):
+    engine.open("s", str(fixtures / "outline_50_pages.pdf"))
+
+    def where(query):
+        pages = list(range(engine._doc("s").doc.page_count))
+        return [n for n, _ in engine.search("s", query, pages, False, True)]
+
+    assert where("Kapitel 7") == [6]
+    engine.change("s", "delete", pages=[0])
+    assert where("Kapitel 7") == [5]
+    assert where("Kapitel 1") == []  # its page is gone
+    engine.change("s", "undo")
+    assert where("Kapitel 7") == [6]
+    assert where("Kapitel 1") == [0]
+
+
+def test_thumbnails_do_not_push_the_tiles_of_another_page_out(engine, fixtures):
+    """Thumbnails come between the tiles of the page in view; they must not cost it its list."""
+    engine.open("s", str(fixtures / "outline_50_pages.pdf"))
+    engine.render("s", 3, 2.0, [0, 0, 256, 256])
+    kept = engine._display_list
+    engine.render("s", 10, 0.2, once=True)
+    assert engine._display_list is kept
+    _, again = engine.render("s", 10, 0.2, once=True)
+    assert again == engine._pixels(engine._page("s", 10).get_displaylist(), 0.2, None)[1]
+
+
+def test_search_files_of_open_documents_and_on_disk_agree(engine, fixtures):
+    path = str(fixtures / "outline_50_pages.pdf")
+    engine.open("s", path)
+    for query in ("erneuerbarer", "Kapitel 4"):
+        on_disk = engine.search_file(query, path=path)
+        assert engine.search_file(query, session="s") == on_disk
+        assert engine.search_file(query, session="s") == on_disk

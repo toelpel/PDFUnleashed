@@ -156,7 +156,7 @@ class _SheetView(PageView):
                 self.update()
 
             scale = max(0.05, area.width() * s * self.devicePixelRatioF() / size[0])
-            args = {"session": self._session, "page": n, "scale": scale}
+            args = {"session": self._session, "page": n, "scale": scale, "once": True}
             self._worker.request("render", args, ready, lambda *_: None, priority=2,
                                  group=self._group)  # fmt: skip
 
@@ -345,7 +345,8 @@ def start_printing(
             w, h = size(side[c])
             scale = min(MAX_DPI, printer.resolution()) / 72 * area.width() / w
             scale = min(scale, (MAX_PIXELS / (w * h)) ** 0.5)
-            jobs.append(("render", {"session": view.session, "page": side[c], "scale": scale}))
+            args = {"session": view.session, "page": side[c], "scale": scale, "once": True}
+            jobs.append(("render", args))
             spots.append((k, c))
     at = -1  # the side being printed
 

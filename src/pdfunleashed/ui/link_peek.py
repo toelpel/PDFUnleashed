@@ -66,7 +66,7 @@ class LinkPeek(QLabel):
 
         self._worker.request(
             "render",
-            {"session": self._session, "page": page, "scale": scale, "clip": clip},
+            {"session": self._session, "page": page, "scale": scale, "clip": clip, "once": True},
             ready,
             lambda *_: None,
             priority=2,

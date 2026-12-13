@@ -556,16 +556,22 @@ class PageCanvas(QAbstractScrollArea):
     def _request_visible(self) -> None:
         if self.layer.active:
             self.layer.refresh()
+        wanted = set()
         for n in self._visible():
             p = self._pages[n]
             key = (self._pages[n].key, "preview")
+            wanted.add(key)
             if self._cache.get(key) is None:
                 self._request_render(n, key, PREVIEW_WIDTH / p.width, None, 3)
             for key, d, _ in self._tiles(n, margin=200):
+                wanted.add(key)
                 if self._cache.get(key) is None:
                     clip = [d.x(), d.y(), d.x() + d.width(), d.y() + d.height()]
                     self._request_render(n, key, self._device_scale(), clip, 4)
             self.read_page(n)
+        # Scrolled or zoomed on: on pages that take long to draw, what is in view now must not
+        # wait for what was in view before.
+        self._pending -= self._worker.cancel_except(self._group, wanted)
 
     def read_page(self, n: int) -> None:
         """Ask for the text of a page, its links, comments and form fields."""
@@ -591,6 +597,7 @@ class PageCanvas(QAbstractScrollArea):
             lambda _code, msg: self._tile_failed(key, msg),
             priority=priority,
             group=self._group,
+            tag=key,
         )
 
     def _tile_ready(self, key, info, data) -> None:

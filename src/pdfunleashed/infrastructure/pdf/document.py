@@ -71,6 +71,7 @@ class PdfDocument:
     def __init__(self, copy: WorkingCopy, password: str | None):
         self.copy, self.password = copy, password
         self._revs: dict[int, int] = {}  # page xref -> how often its content changed
+        self.generation = 0  # counts the handles: what was read from an earlier one is stale
         self.doc, self._restricted = open_pdf(copy.path, password)
 
     @classmethod
@@ -93,6 +94,7 @@ class PdfDocument:
 
     def _reopen(self) -> None:
         self.close()
+        self.generation += 1
         self.doc, self._restricted = open_pdf(self.copy.path, self.password)
 
     # ------------------------------------------------------------ description

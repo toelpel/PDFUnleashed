@@ -268,6 +268,7 @@ class PageList(QListView):
                     "session": self._session,
                     "page": row,
                     "scale": self._scale(row) * self.devicePixelRatioF(),
+                    "once": True,
                 },
                 lambda info, data, key=key: self._ready(key, info, data),
                 lambda _code, _msg, key=key: self._drop(key),

@@ -100,9 +100,9 @@ def test_keys_are_called_as_on_the_keyboard(qapp):
     from PySide6.QtCore import QCoreApplication, QLibraryInfo
     from PySide6.QtGui import QKeySequence
 
-    from pdfunleashed.app import _Translator
+    from pdfunleashed.ui.boot import Translator
 
-    translator = _Translator()
+    translator = Translator()
     place = QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)
     assert translator.load("qtbase_de", place)
     qapp.installTranslator(translator)

@@ -110,7 +110,7 @@ class _Cards(QWidget):
             self.update()
 
         self._worker.request(
-            "render", {"session": self._session, "page": n, "scale": scale}, ready,
+            "render", {"session": self._session, "page": n, "scale": scale, "once": True}, ready,
             lambda _code, _message: None, priority=3, group=self._group,
         )  # fmt: skip
 

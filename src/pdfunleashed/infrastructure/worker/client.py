@@ -43,6 +43,7 @@ class _Job:
     payload: bytes | memoryview = field(default=b"", compare=False)
     progress: Callable[[int], None] | None = field(default=None, compare=False)
     cancelled: bool = field(default=False, compare=False)
+    tag: object = field(default=None, compare=False)
 
 
 def _send(conn, data: bytes) -> None:
@@ -76,9 +77,9 @@ class WorkerClient(QObject):
     def request(self, op: str, args: dict, done: Callback, failed: ErrorCallback | None = None,
                 *, priority: int = 5, group: object = None,
                 timeout_ms: int | None = None, payload: bytes | memoryview = b"",
-                progress: Callable[[int], None] | None = None) -> None:  # fmt: skip
+                progress: Callable[[int], None] | None = None, tag: object = None) -> None:  # fmt: skip
         job = _Job(priority, next(self._seq), op, args, done, failed, group, timeout_ms, payload,
-                   progress=progress)  # fmt: skip
+                   progress=progress, tag=tag)  # fmt: skip
         heapq.heappush(self._queue, job)
         self._pump()
 
@@ -88,6 +89,18 @@ class WorkerClient(QObject):
         heapq.heapify(self._queue)
         if self._current and self._current.group == group:
             self._current.cancelled = True
+
+    def cancel_except(self, group: object, wanted: set) -> set:
+        """Drop the queued jobs of a group whose tag is not wanted any more; return their tags.
+
+        Jobs without a tag, and the one running, stay.
+        """
+        dropped = {j.tag for j in self._queue
+                   if j.group == group and j.tag is not None and j.tag not in wanted}  # fmt: skip
+        if dropped:
+            self._queue = [j for j in self._queue if j.group != group or j.tag not in dropped]
+            heapq.heapify(self._queue)
+        return dropped
 
     @property
     def pid(self) -> int | None:

@@ -11,30 +11,18 @@ import sys
 import threading
 import time
 from pathlib import Path
-
-from PySide6.QtCore import QLibraryInfo, QLocale, QObject, QTimer, QTranslator, Signal
-from PySide6.QtWidgets import QApplication
+from typing import TYPE_CHECKING
 
 from pdfunleashed.infrastructure import processes, setup, single
-from pdfunleashed.infrastructure.storage.sessions import SessionStore
-from pdfunleashed.infrastructure.storage.settings import Settings
-from pdfunleashed.infrastructure.worker.client import WorkerClient
-from pdfunleashed.ui.main_window import APP_NAME, MainWindow
-from pdfunleashed.ui.theme import ThemeManager, ThemeMode
 
+if TYPE_CHECKING:
+    from PySide6.QtWidgets import QApplication
 
-class _Translator(QTranslator):
-    """Keys are called what is printed on Swiss keyboards: «Ctrl», not «Strg»."""
+    from pdfunleashed.ui.main_window import MainWindow
+    from pdfunleashed.ui.theme import ThemeMode
 
-    def translate(self, context, text, disambiguation=None, n=-1):
-        if context == "QShortcut" and text in ("Ctrl", "Shift"):
-            return text
-        # An empty text would count as a translation.
-        return super().translate(context, text, disambiguation, n) or None
-
-
-class _Bell(QObject):
-    rung = Signal(list)  # files another start of the program was asked to open
+# The PDF worker and text recognition run this module again when they start (multiprocessing
+# «spawn»). Qt and the window are therefore imported only where they are used.
 
 
 def data_folder() -> Path:
@@ -50,10 +38,20 @@ def create(
     argv: list[str], data: Path, mode: ThemeMode | None = None
 ) -> tuple[QApplication, MainWindow]:
     """``data`` holds the settings and the working copies of open documents."""
+    from PySide6.QtCore import QLibraryInfo, QLocale
+    from PySide6.QtWidgets import QApplication
+
+    from pdfunleashed.infrastructure.storage.sessions import SessionStore
+    from pdfunleashed.infrastructure.storage.settings import Settings
+    from pdfunleashed.infrastructure.worker.client import WorkerClient
+    from pdfunleashed.ui.boot import Translator
+    from pdfunleashed.ui.main_window import APP_NAME, MainWindow
+    from pdfunleashed.ui.theme import ThemeManager, ThemeMode
+
     app = QApplication.instance() or QApplication(argv)
     app.setApplicationName(APP_NAME)
     QLocale.setDefault(QLocale("de_CH"))
-    translator = _Translator(app)  # Qt's own dialogs in German
+    translator = Translator(app)  # Qt's own dialogs in German
     if translator.load("qtbase_de", QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)):
         app.installTranslator(translator)
     settings = Settings(data / "settings.json")
@@ -115,8 +113,12 @@ def main() -> int:
         from pdfunleashed.ui.setup_dialogs import uninstall
 
         return uninstall()
+    from PySide6.QtCore import QTimer
+
+    from pdfunleashed.ui.boot import Bell
+
     files = [Path(a) for a in sys.argv[1:] if a.lower().endswith(".pdf")]
-    door, bell = single.address(data_folder()), _Bell()
+    door, bell = single.address(data_folder()), Bell()
     doorbell = None
     try:
         if single.hand_over(door, files):

@@ -2,6 +2,13 @@
 
 Was sich für Benutzerinnen und Benutzer ändert. Die neuste Version steht zuoberst.
 
+## Noch nicht veröffentlicht
+
+- **Schneller suchen:** In einem Dokument mit 1000 Seiten dauert eine erneute Suche oder die Suche
+  nach einem anderen Wort etwa 1 Sekunde statt 7, die erste Suche etwa 3 statt 7
+- Die PDF-Verarbeitung und die Texterkennung starten schneller und brauchen weniger Speicher
+- Beim Scrollen durch aufwendige Seiten wie Pläne kommt die angezeigte Seite zuerst
+
 ## 0.10.0
 
 - **Gedruckte Formulare ausfüllen:** Leere Linien und Kästchen werden erkannt; klicken, schreiben, mit Tab weiter

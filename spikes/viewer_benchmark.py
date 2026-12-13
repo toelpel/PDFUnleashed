@@ -30,6 +30,15 @@ def big_document(path: Path, pages: int) -> None:
     doc.save(path)
 
 
+def _sharp(canvas) -> bool:
+    """Every tile of the pages in view is rendered at the current zoom."""
+    return all(
+        canvas._cache.get(key) is not None
+        for n in canvas._visible()
+        for key, _, _ in canvas._tiles(n)
+    )
+
+
 def main() -> int:
     out = ROOT / "artifacts"
     out.mkdir(exist_ok=True)
@@ -64,6 +73,9 @@ def main() -> int:
         for i in range(120):  # fling through the document
             v.setValue(round(v.maximum() * i / 120))
             spin(seconds=0.016, gaps=gaps)
+        t = time.perf_counter()  # how long until the page where the fling stopped is sharp
+        spin(lambda c=canvas: _sharp(c), 60, gaps)
+        settle = time.perf_counter() - t
         for z in (0.5, 1.0, 2.0, 4.0, 1.5):
             canvas.set_zoom(z)
             spin(seconds=0.4, gaps=gaps)
@@ -71,11 +83,32 @@ def main() -> int:
         report[f"{pages}_pages"] = {
             "mb": round(pdf.stat().st_size / 2**20),
             "first_page_s": round(first, 2),
+            "sharp_after_fling_s": round(settle, 2),
             "ui_block_ms_p95": round(gaps[int(len(gaps) * 0.95)], 1),
             "ui_block_ms_max": round(gaps[-1], 1),
             "tile_cache_mb": round(canvas._cache.bytes / 2**20),
         }
     view = win.current_view()  # the 1000-page document
+    for name in ("thumbs", "grid"):  # what each scroll step of a page list costs
+        pages = getattr(view, name)
+        t = time.perf_counter()
+        for _ in range(20):
+            pages._visible_rows()
+        report[f"{name}_visible_rows_ms"] = round((time.perf_counter() - t) / 20 * 1000, 2)
+    report["search_1000_pages_s"] = {}
+    words = {"rare": "Seite 500", "rare_again": "Seite 500", "rare_other": "Seite 77",
+             "everywhere": "Ausbau", "everywhere_again": "Ausbau"}  # fmt: skip
+    for run, word in words.items():  # the first run reads every page
+        bar = view.search
+        bar.open_search()
+        bar.field.setText(word)
+        gaps, t = [], time.perf_counter()
+        bar.restart()
+        spin(lambda b=bar: b._next_page >= view.canvas.page_count and not win._worker._queue
+             and win._worker._current is None, 300, gaps)  # fmt: skip
+        report["search_1000_pages_s"][run] = round(time.perf_counter() - t, 2)
+        report["search_1000_pages_s"][run + "_ui_block_ms_max"] = round(max(gaps))
+        bar.close_search()
     ops = {
         "move": {"pages": [0], "before": 500},
         "rotate": {"pages": list(range(1000)), "degrees": 90},
