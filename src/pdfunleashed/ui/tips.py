@@ -84,6 +84,9 @@ TIPS: dict[str, str] = {
     "properties": "Zeigt und ändert Titel, Verfasser und Stichwörter der Datei.",
     "fill": "Springt zum ersten Formularfeld. Mit der Tabulatortaste geht es weiter.",
     "flatten": "Macht aus den Formularfeldern festen Inhalt, der sich nicht mehr ausfüllen lässt.",
+    "make_form": "Macht aus leeren Linien und Kästchen echte Formularfelder, die sich in jedem "
+    "PDF-Programm ausfüllen lassen.",
+    "signatures": "Zeigt, wer das Dokument digital signiert hat und ob es seither unverändert ist.",
     "shrink": "Verkleinert die Bilder im Dokument, zum Beispiel zum Verschicken per E-Mail. "
               "Mit Vorschau der Qualität.",
     "rebuild": "Erstellt aus einem Scan ein sauberes neues Dokument mit echtem Text.",

@@ -8,6 +8,7 @@ license = "AGPL-3.0-only"
 dependencies = [
     "pyside6-essentials==6.12.1", # Qt Widgets/Svg; Addons omitted (size, GPL-only modules)
     "pymupdf==1.28.2", # PDF engine; 2.x pulls a layout/AI stack, see ADR-0001
+    "cryptography==51.0.1", # checking digital signatures offline, see ADR-0010
 ]
 
 [project.optional-dependencies]

@@ -22,6 +22,7 @@ from . import (
     rebuild,
     redaction,
     scan_clean,
+    signatures,
     symbols,
     tables,
     text_flow,
@@ -430,6 +431,11 @@ class PdfEngine:
     def corners(self, session: str, page: int) -> list[list[float]]:
         """Ends and corners of what is drawn on a page, in page space."""
         return blank_places.corners(self._page(session, page))
+
+    def signatures(self, session: str) -> list[dict]:
+        """The digital signatures and what checking them offline says."""
+        doc = self._doc(session)
+        return signatures.check(doc.doc, doc.copy.path)
 
     def scales(self, session: str, page: int) -> list[dict]:
         """The scales a plan states for areas of a page."""

@@ -399,6 +399,7 @@ class DocumentView(QWidget):
         self.grid.release()
         self._worker.cancel(f"outline:{self.session}")
         self._worker.cancel(f"headings:{self.session}")
+        self._worker.cancel(f"signatures:{self.session}")
 
     # ------------------------------------------------------------ changes
     def edit(self, page: int, action: str, args: dict, then=None) -> None:

@@ -62,6 +62,7 @@ from .ribbon import Ribbon
 from .setup_dialogs import Installer, about, confirm_install
 from .shrink_dialog import ShrinkDialog
 from .side_panel import ATTACHMENTS
+from .signatures_dialog import SignaturesDialog, summary
 from .speech_bar import SpeechBar
 from .status_bar import StatusBar
 from .table_dialog import TableDialog
@@ -399,6 +400,7 @@ class MainWindow(QMainWindow):
         on_document("protect", self.protection.set_password)
         on_document("unprotect", self.protection.remove_password)
         on_view("properties", self.protection.properties)
+        on_view("signatures", self._show_signatures)
         a["merge"].triggered.connect(lambda: self.merge())
         a["batch"].triggered.connect(lambda: self.batch())
         a["shortcuts"].triggered.connect(self._help)
@@ -1262,7 +1264,9 @@ class MainWindow(QMainWindow):
                 self._hint = (view, self.message.text())
 
         state = view.state
-        if state["form"] and not (state["unfillable"] or state["signed"]):
+        if state["signed"]:
+            self._check_signatures(view)
+        elif state["form"] and not state["unfillable"]:
             self.message.show_message(
                 "info",
                 self.tr("Das ist ein Formular. Klicken Sie auf ein Feld, um es auszufüllen."),
@@ -1272,6 +1276,29 @@ class MainWindow(QMainWindow):
         elif not view.state["blocked"]:
             args, group = {"session": view.session}, f"outline:{view.session}"
             self._worker.request("looks_scanned", args, answer, priority=9, group=group)
+
+    def _check_signatures(self, view: DocumentView, then=None) -> None:
+        """Say what the signatures are worth, as soon as a signed document is open."""
+
+        def found(items: list[dict], _payload) -> None:
+            if then:
+                then(items)
+            elif view is self.current_view():
+                severity, text = summary(items)
+                self.message.show_message(
+                    severity, text, (self.tr("Details"), lambda: self._show_signatures(view))
+                )
+                self._hint = (view, self.message.text())
+
+        def failed(_code: str, message: str) -> None:
+            if then:
+                self.message.show_message("error", message)
+
+        args, group = {"session": view.session}, f"signatures:{view.session}"
+        self._worker.request("signatures", args, found, failed, priority=9, group=group)
+
+    def _show_signatures(self, view: DocumentView) -> None:
+        self._check_signatures(view, then=lambda items: SignaturesDialog(self, items).exec())
 
     def _recognise(self, view: DocumentView, pages: list[dict]) -> None:
         if view.state["blocked"]:
@@ -2227,6 +2254,7 @@ class MainWindow(QMainWindow):
         a["bookmark"].setEnabled(editable and not organizing)
         a["flatten"].setEnabled(editable and state["form"])
         a["make_form"].setEnabled(editable)
+        a["signatures"].setEnabled(ready and state["signed"])
         for name in ("redact", "redact_find", "redact_apply"):
             a[name].setEnabled(editable)
         a["read_aloud"].setChecked(self.speech.active)

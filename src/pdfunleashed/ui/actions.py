@@ -135,6 +135,7 @@ SPECS: dict[str, Spec] = {
     "protect": Spec("Mit Passwort schützen …", "lock", short="Passwort"),
     "unprotect": Spec("Passwort entfernen …", "lock-open", short="Ohne Passwort"),
     "properties": Spec("Dokumenteigenschaften …", "info", short="Eigenschaften"),
+    "signatures": Spec("Digitale Signaturen prüfen …", "shield-check", short="Signaturen"),
     "fill": Spec("Formular ausfüllen", "text-cursor-input", ("F4",), short="Ausfüllen"),
     "flatten": Spec("Formular abschliessen", "check", short="Abschliessen"),
     "make_form": Spec("Formularfelder erstellen", "rectangle-ellipsis", short="Felder erstellen"),

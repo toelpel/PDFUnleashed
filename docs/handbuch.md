@@ -131,6 +131,17 @@ Kontrollieren Sie heikle Dokumente vor dem Weitergeben.
 
 **Passwort** verschlüsselt die Datei. Vergessene Passwörter kann niemand wiederherstellen.
 
+### Digitale Signaturen
+
+Öffnen Sie ein digital signiertes PDF, steht oben, wer es signiert hat und ob es seither unverändert ist.
+Rot heisst: Der signierte Inhalt wurde verändert, die Signatur gilt nicht mehr. Schützen › **Signaturen**
+zeigt die Einzelheiten: wann, aus welchem Grund, wer das Zertifikat ausgestellt hat, und ob danach noch
+etwas dazukam. Weitere Signaturen, Formulareinträge und Kommentare gelten als Ergänzung, nicht als Änderung.
+
+Das Programm prüft ohne Internet. Ob die Stelle, die das Zertifikat ausgestellt hat, vertrauenswürdig ist,
+und ob das Zertifikat widerrufen wurde, kann es deshalb nicht sagen. Ob eine Signatur einer eigenhändigen
+Unterschrift gleichgestellt ist, prüft zum Beispiel der Validator des Bundes.
+
 ## Umwandeln, verkleinern, vergleichen
 
 | Aufgabe | Wo |

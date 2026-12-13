@@ -7,6 +7,9 @@ Was sich für Benutzerinnen und Benutzer ändert. Die neuste Version steht zuobe
 - **Formular erstellen:** Aus den leeren Linien und Kästchen eines gedruckten Formulars werden echte
   Formularfelder, die sich in jedem PDF-Programm ausfüllen lassen. Die Felder heissen wie ihre
   Beschriftung, zum Beispiel «Name»
+- **Digitale Signaturen prüfen:** Beim Öffnen eines signierten PDFs steht oben, wer signiert hat und
+  ob das Dokument seither unverändert ist. Schützen › **Signaturen** zeigt die Details. Geprüft wird
+  ohne Internet; ob die ausstellende Stelle vertrauenswürdig ist, sagt das Programm deshalb nicht
 
 ## 0.10.1
 

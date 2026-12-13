@@ -13,6 +13,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pymupdf
+import signed_pdfs
 from PIL import Image, ImageDraw
 
 OUT = Path(__file__).parent / "generated"
@@ -675,6 +676,7 @@ def build_all(out: Path = OUT) -> Path:
     data = (out / "base14_text.pdf").read_bytes()
     (out / "damaged.pdf").write_bytes(data[: len(data) * 2 // 3])
     (out / "not_a_pdf.pdf").write_bytes(b"Das ist kein PDF.")
+    signed_pdfs.build(out)
     return out
 
 

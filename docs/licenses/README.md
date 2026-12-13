@@ -8,6 +8,7 @@ Runtime inventory, generated from the lockfile (`uv run pip-licenses`), checked 
 | LGPL-3.0 | PySide6-Essentials, shiboken6 (dynamic DLLs, replaceable) |
 | Apache-2.0 | rapidocr and its PP-OCR models, opencv-python-headless, flatbuffers, requests, packaging |
 | MPL-2.0 | certifi, tqdm |
+| Apache-2.0 or BSD-3-Clause | cryptography (bundles OpenSSL, Apache-2.0), for checking digital signatures; with it cffi (MIT) and pycparser (BSD-3-Clause) |
 | MIT / BSD / PSF / MIT-CMU | onnxruntime, numpy, shapely (bundles GEOS, LGPL-2.1), pyclipper, pillow, protobuf, PyYAML, omegaconf, colorlog, colorama, six, typing_extensions, idna, urllib3, charset-normalizer |
 | OFL-1.1 / AGPL-3.0 with font exception | fonts inside MuPDF, embedded by "Neu aufbauen" and new text: Charis SIL, Noto, Nimbus; Droid Sans Fallback is Apache-2.0 |
 | ISC | Lucide icons 1.89.0 (`lucide-LICENSE.txt`) |
