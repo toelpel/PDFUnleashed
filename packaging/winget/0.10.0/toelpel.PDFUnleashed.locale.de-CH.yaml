@@ -1,0 +1,25 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.10.0.schema.json
+PackageIdentifier: toelpel.PDFUnleashed
+PackageVersion: 0.10.0
+PackageLocale: de-CH
+Publisher: toelpel
+PublisherUrl: https://github.com/toelpel
+PackageName: PDF Unleashed
+PackageUrl: https://github.com/toelpel/PDFUnleashed
+License: AGPL-3.0-only
+LicenseUrl: https://github.com/toelpel/PDFUnleashed/blob/main/LICENSE
+ShortDescription: PDFs lesen, bearbeiten, ausfüllen und ordnen. Lokal, ohne Konto, ohne Werbung.
+Description: |-
+  Ein freies PDF-Programm für Windows: Text und Bilder direkt im PDF ändern, Formulare
+  ausfüllen und erstellen, unterschreiben, Seiten ordnen, Scans durchsuchbar machen,
+  schwärzen, vergleichen und messen. Alles bleibt auf dem eigenen Computer.
+Tags:
+- pdf
+- pdf-editor
+- ocr
+- formular
+- schwaerzen
+- offline
+ReleaseNotesUrl: https://github.com/toelpel/PDFUnleashed/releases/tag/v0.10.0
+ManifestType: defaultLocale
+ManifestVersion: 1.10.0

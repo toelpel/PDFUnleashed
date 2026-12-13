@@ -1,0 +1,25 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.10.0.schema.json
+PackageIdentifier: toelpel.PDFUnleashed
+PackageVersion: 0.10.0
+InstallerType: exe
+Scope: user
+InstallModes:
+- interactive
+- silent
+InstallerSwitches:
+  Silent: /quiet
+  SilentWithProgress: /quiet
+UpgradeBehavior: install
+ProductCode: PDFUnleashed
+AppsAndFeaturesEntries:
+- DisplayName: PDF Unleashed
+  Publisher: PDF Unleashed
+  ProductCode: PDFUnleashed
+FileExtensions:
+- pdf
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/toelpel/PDFUnleashed/releases/download/v0.10.0/PDF-Unleashed-Setup.exe
+  InstallerSha256: BC539F47569DE0F6B77636521552373E2B7B69D0BB99BB98090AC3747D67AB2B
+ManifestType: installer
+ManifestVersion: 1.10.0
