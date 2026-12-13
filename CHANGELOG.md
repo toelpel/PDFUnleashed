@@ -2,7 +2,7 @@
 
 Was sich für Benutzerinnen und Benutzer ändert. Die neuste Version steht zuoberst.
 
-## Noch nicht veröffentlicht
+## Unveröffentlicht
 
 - **Formular erstellen:** Aus den leeren Linien und Kästchen eines gedruckten Formulars werden echte
   Formularfelder, die sich in jedem PDF-Programm ausfüllen lassen. Die Felder heissen wie ihre
