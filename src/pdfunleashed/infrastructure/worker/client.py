@@ -17,7 +17,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from multiprocessing.connection import wait
 
-from PySide6.QtCore import QObject, QTimer, Signal, Slot
+from PySide6.QtCore import QCoreApplication, QObject, QTimer, Signal, Slot
 
 from . import server
 from .protocol import ProtocolError, decode, encode
@@ -28,6 +28,11 @@ MAX_RESTARTS, RESTART_WINDOW_S = 3, 60
 
 Callback = Callable[[dict | list | None, memoryview], None]
 ErrorCallback = Callable[[str, str], None]
+
+
+def worker_text(text: str) -> str:
+    """Texts of the PDF worker are German; they are translated where they are shown."""
+    return QCoreApplication.translate("Worker", text) if text else text
 
 
 @dataclass(order=True)
@@ -188,7 +193,7 @@ class WorkerClient(QObject):
         if header["ok"]:
             job.done(header.get("result"), payload)
         elif job.failed:
-            job.failed(header["code"], header["message"])
+            job.failed(header["code"], worker_text(header["message"]))
 
     def _on_timeout(self) -> None:
         self._restart()
@@ -208,5 +213,7 @@ class WorkerClient(QObject):
             return
         self._start()
         if job and job.failed and not job.cancelled:
-            job.failed("worker_crashed", "Die PDF-Verarbeitung wurde unerwartet beendet.")
+            job.failed(
+                "worker_crashed", worker_text("Die PDF-Verarbeitung wurde unerwartet beendet.")
+            )
         self.restarted.emit()

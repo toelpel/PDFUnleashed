@@ -85,6 +85,8 @@ In einem Scan muss der Text zuerst [erkannt](#scans-und-texterkennung) werden.
 - **Kürzel:** Unterschrift › **Kürzel auf allen Seiten …** setzt Ihr Kürzel in eine Ecke jeder Seite,
   wahlweise ohne die letzte.
 
+<img src="images/formular-erstellen.png" alt="Aus einem gedruckten Formular wurden fünf Formularfelder" width="760">
+
 Die Unterschrift ist ein Bild Ihrer Unterschrift, keine qualifizierte elektronische Signatur.
 
 ## Kommentieren
@@ -133,6 +135,8 @@ Kontrollieren Sie heikle Dokumente vor dem Weitergeben.
 
 ### Digitale Signaturen
 
+<img src="images/signaturen.png" alt="Zwei digitale Signaturen, beide unverändert" width="560">
+
 Öffnen Sie ein digital signiertes PDF, steht oben, wer es signiert hat und ob es seither unverändert ist.
 Rot heisst: Der signierte Inhalt wurde verändert, die Signatur gilt nicht mehr. Schützen › **Signaturen**
 zeigt die Einzelheiten: wann, aus welchem Grund, wer das Zertifikat ausgestellt hat, und ob danach noch
@@ -177,6 +181,12 @@ festlegen, gilt vor.
 bietet das Programm Ihre Änderungen beim nächsten Start wieder an.
 
 **Drucken** (Ctrl+P) kann mehrere Seiten pro Blatt und Broschüren.
+
+## Sprache
+
+Das Programm spricht Deutsch, Französisch, Italienisch oder Englisch, und zwar die Sprache von Windows, wenn es
+eine davon ist. Datei › **Sprache (Language)** wählt eine andere; sie gilt ab dem nächsten Start. Dieses
+Handbuch gibt es nur auf Deutsch, und einige wenige Fehlermeldungen erscheinen immer auf Deutsch.
 
 ## Updates
 

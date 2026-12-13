@@ -74,8 +74,8 @@ SPECS: dict[str, Spec] = {
     "crop_image": Spec("Bild zuschneiden", "crop", checkable=True),
     "image_replace": Spec("Bild ersetzen …", "replace", short="Bild ersetzen"),
     "search_command": Spec("Funktion suchen", "", ("Ctrl+K", "Ctrl+Q"), needs_document=False),
-    "zoom_in": Spec("Vergrössern", "zoom-in", ("Ctrl++", "Ctrl+=")),
-    "zoom_out": Spec("Verkleinern", "zoom-out", ("Ctrl+-",)),
+    "zoom_in": Spec("Ansicht vergrössern", "zoom-in", ("Ctrl++", "Ctrl+=")),
+    "zoom_out": Spec("Ansicht verkleinern", "zoom-out", ("Ctrl+-",)),
     "zoom_100": Spec("Originalgrösse", "expand", ("Ctrl+0",)),
     "fit_page": Spec("Ganze Seite", "fullscreen", ("Ctrl+1",)),
     "fit_width": Spec("Seitenbreite", "move-horizontal", ("Ctrl+2",)),
@@ -180,7 +180,7 @@ class ActionRegistry(QObject):
     def _describe(self, name: str) -> None:
         """The tooltip: name, first key and what the action does."""
         action = self._actions[name]
-        title = action.text().removesuffix(" …")
+        title = action.text().removesuffix("…").rstrip()
         if keys := action.shortcuts():
             title += f" ({keys[0].toString(QKeySequence.SequenceFormat.NativeText)})"
         self._tips[name] = "\n".join([title, *textwrap.wrap(action.whatsThis(), 56)])

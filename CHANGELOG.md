@@ -4,6 +4,8 @@ Was sich für Benutzerinnen und Benutzer ändert. Die neuste Version steht zuobe
 
 ## Unveröffentlicht
 
+- **Französisch, Italienisch und Englisch:** Das Programm spricht die Sprache von Windows, wenn es
+  eine davon ist. Datei › **Sprache** wählt eine andere
 - **Formular erstellen:** Aus den leeren Linien und Kästchen eines gedruckten Formulars werden echte
   Formularfelder, die sich in jedem PDF-Programm ausfüllen lassen. Die Felder heissen wie ihre
   Beschriftung, zum Beispiel «Name»

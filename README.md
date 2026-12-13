@@ -61,7 +61,9 @@ und nicht bloss verdeckt. Oder die Datei mit einem Passwort verschlüsseln.
 
 | | |
 |---|---|
-| ✍️ **Unterschreiben und ausfüllen** | Unterschrift zeichnen, schreiben oder fotografieren; Kürzel auf allen Seiten; Formulare ausfüllen, auch gedruckte ohne Felder |
+| ✍️ **Unterschreiben und ausfüllen** | Unterschrift zeichnen, schreiben oder fotografieren; Kürzel auf allen Seiten; Formulare ausfüllen, auch gedruckte ohne Felder, und aus gedruckten Formularen echte Formularfelder machen |
+| 🛡️ **Signaturen prüfen** | Wer ein PDF digital signiert hat und ob es seither unverändert ist, ohne Internet |
+| 🌐 **Vier Sprachen** | Deutsch, Französisch, Italienisch und Englisch; wie Windows oder unter Datei › Sprache |
 | 📏 **Messen** | Strecken und Flächen in Plänen, mit Massstab und Einrasten an Ecken |
 | 🗂️ **Nebeneinander und in Ordnern suchen** | Zwei Dokumente nebeneinander; ein Wort in allen PDFs eines Ordners finden |
 | 🔀 **Scans mischen** | Vorne und hinten getrennt gescannte Blätter in die richtige Reihenfolge bringen |

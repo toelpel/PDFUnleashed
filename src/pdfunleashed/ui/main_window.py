@@ -38,7 +38,7 @@ from pdfunleashed.infrastructure.storage.sessions import Orphan, SessionStore
 from pdfunleashed.infrastructure.storage.settings import Settings
 from pdfunleashed.infrastructure.worker.client import WorkerClient
 
-from . import dialogs, page_dialogs, theme
+from . import dialogs, i18n, page_dialogs, theme
 from .actions import ActionRegistry
 from .batch import Batch
 from .batch_dialog import BatchDialog
@@ -224,6 +224,14 @@ class MainWindow(QMainWindow):
             group.addAction(action)
             modes.addAction(action)
             self._mode_actions[mode] = action
+        speaking = file.addMenu(icon("languages"), self.tr("Sprache (Language)"))
+        spoken = QActionGroup(self)
+        now = self._settings["language"]
+        for code, name in {"": self.tr("Wie Windows"), **i18n.LANGUAGES}.items():
+            action = QAction(name, self, checkable=True, checked=now == code)
+            action.triggered.connect(lambda _on, code=code: self._set_language(code))
+            spoken.addAction(action)
+            speaking.addAction(action)
         if setup.portable_root() and not setup.runs_installed():
             file.addAction(self.tr("Auf diesem Computer einrichten …")).triggered.connect(
                 self._setup
@@ -1276,6 +1284,12 @@ class MainWindow(QMainWindow):
         elif not view.state["blocked"]:
             args, group = {"session": view.session}, f"outline:{view.session}"
             self._worker.request("looks_scanned", args, answer, priority=9, group=group)
+
+    def _set_language(self, code: str) -> None:
+        self._settings["language"] = code
+        self.message.show_message("info", self.tr(
+            "Die neue Sprache gilt ab dem nächsten Start des Programms."
+        ))  # fmt: skip
 
     def _check_signatures(self, view: DocumentView, then=None) -> None:
         """Say what the signatures are worth, as soon as a signed document is open."""

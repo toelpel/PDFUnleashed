@@ -4,7 +4,8 @@
 
 [Deutsch](README.md) · [Download](https://github.com/toelpel/PDFUnleashed/releases/latest)
 
-> The program itself currently speaks German only.
+> The program speaks English, German, French and Italian. It follows the language of Windows;
+> File › Sprache (Language) changes it.
 
 <img src="docs/images/text-bearbeiten.png" alt="Rewriting a paragraph directly in the PDF" width="900">
 
@@ -23,7 +24,8 @@ If you prefer not to install it, unzip
 - **Organise pages:** move, turn, delete, insert, merge, split, number, watermark.
 - **Recognise text** in scans and photos on your own computer; uncertain words are shown for checking.
 - **Redact** so that the content is removed from the file, and protect files with a password.
-- **Sign, fill in forms, comment, compare** two versions, read Swiss QR bills. Printed forms without fields can be filled in too; signatures can be drawn, typed or taken from a photo.
+- **Sign, fill in forms, comment, compare** two versions, read Swiss QR bills. Printed forms without fields can be filled in too, or turned into real fillable forms; signatures can be drawn, typed or taken from a photo.
+- **Check digital signatures** offline: who signed, and whether the document is still as signed.
 - **Measure** lengths and areas in plans with a scale, view **two documents side by side**, **search a whole folder** of PDFs, and put scanned fronts and backs in order.
 - **Convert** to Word, tables to Excel, pages to images and images to PDF.
 - **Shrink** files, process **many files at once**, print booklets, read aloud, dark mode.

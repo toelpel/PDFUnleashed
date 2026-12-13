@@ -92,7 +92,7 @@ class CommandSearch(QLineEdit):
             action = self._actions[name]
             if action.isEnabled() and name not in MENUS:
                 keys = action.shortcut().toString(action.shortcut().SequenceFormat.NativeText)
-                text = action.text().removesuffix(" …")
+                text = action.text().removesuffix("…").rstrip()
                 self._found[f"{text}   {keys}" if keys else text] = action
         self._model.setStringList(sorted(self._found, key=str.casefold))
 

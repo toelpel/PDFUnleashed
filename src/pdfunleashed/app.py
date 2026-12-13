@@ -44,17 +44,23 @@ def create(
     from pdfunleashed.infrastructure.storage.sessions import SessionStore
     from pdfunleashed.infrastructure.storage.settings import Settings
     from pdfunleashed.infrastructure.worker.client import WorkerClient
+    from pdfunleashed.ui import i18n
     from pdfunleashed.ui.boot import Translator
     from pdfunleashed.ui.main_window import APP_NAME, MainWindow
     from pdfunleashed.ui.theme import ThemeManager, ThemeMode
 
     app = QApplication.instance() or QApplication(argv)
     app.setApplicationName(APP_NAME)
-    QLocale.setDefault(QLocale("de_CH"))
-    translator = Translator(app)  # Qt's own dialogs in German
-    if translator.load("qtbase_de", QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)):
-        app.installTranslator(translator)
     settings = Settings(data / "settings.json")
+    language = i18n.choose(settings["language"])
+    QLocale.setDefault(QLocale(f"{language}_CH"))
+    translator = Translator(app, i18n.catalogue(language), i18n.recording())
+    # Qt's own dialogs; there is no file for English, its original language.
+    translator.load(
+        f"qtbase_{language}", QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)
+    )
+    app.installTranslator(translator)
+    app.setProperty("language", language)
     if mode is None:
         known = {m.value: m for m in ThemeMode}
         mode = known.get(settings["theme"], ThemeMode.SYSTEM)

@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from pdfunleashed.infrastructure.worker.client import WorkerClient
+from pdfunleashed.infrastructure.worker.client import WorkerClient, worker_text
 
 from . import dialogs, theme
 from .actions import ActionRegistry
@@ -32,6 +32,8 @@ from .style_bar import AreaBubble, SelectionBubble, StyleBar
 _session_ids = itertools.count(1)
 CHANGE_TIMEOUT_MS = 600_000
 SAVE_TIMEOUT_MS = 600_000
+
+_SAID = ("undo", "redo", "blocked", "unfillable")  # texts of the worker that are shown
 
 
 class Organizer(QWidget):
@@ -282,7 +284,8 @@ class DocumentView(QWidget):
     def apply(self, result: dict) -> None:
         """Show the state the worker reported."""
         was_form = self.state.get("form") if self.state else None
-        self.state = {k: v for k, v in result.items() if k not in ("pages", "select")}
+        self.state = {k: worker_text(v) if k in _SAID and isinstance(v, str) else v
+                      for k, v in result.items() if k not in ("pages", "select")}  # fmt: skip
         pages = result["pages"]
         if self._looks_only(pages):
             for widget in (self.thumbs, self.grid):

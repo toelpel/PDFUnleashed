@@ -124,7 +124,7 @@ class HelpDialog(QDialog):
 
     def _row(self, name: str) -> tuple[str, str, str]:
         action = self.actions[name]
-        return action.text().removesuffix(" …"), shown(action.shortcuts()), name
+        return action.text().removesuffix("…").rstrip(), shown(action.shortcuts()), name
 
     def _enable(self) -> None:
         item = self.list.currentItem()
@@ -154,7 +154,7 @@ class HelpDialog(QDialog):
             other = self.actions.owner(key, but=name)
             if other is None:
                 continue
-            title = self.actions[other].text().removesuffix(" …")
+            title = self.actions[other].text().removesuffix("…").rstrip()
             asked = QMessageBox.question(
                 self, tr("Tastenkürzel schon vergeben"),
                 tr("«{0}» gehört schon zu «{1}». Dort entfernen und hier verwenden?").format(
@@ -213,7 +213,7 @@ class KeyDialog(QDialog):
         box = QVBoxLayout(self)
         box.setContentsMargins(*[theme.SPACE_L] * 4)
         box.setSpacing(theme.SPACE_M)
-        title = actions[name].text().removesuffix(" …")
+        title = actions[name].text().removesuffix("…").rstrip()
         hint = label(tr("Drücken Sie die neuen Tasten für «{0}».").format(title))
         hint.setWordWrap(True)
         box.addWidget(hint)

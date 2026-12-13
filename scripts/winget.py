@@ -35,11 +35,12 @@ def manifests(version: str, sha256: str) -> dict[str, str]:
     head = f"# yaml-language-server: $schema=https://aka.ms/winget-manifest.{{}}.{SCHEMA}.schema.json\n"
     common = f"PackageIdentifier: {ID}\nPackageVersion: {version}\n"
     return {
-        f"{ID}.yaml": head.format("version") + common + (
-            "DefaultLocale: de-CH\nManifestType: version\n"
-            f"ManifestVersion: {SCHEMA}\n"
-        ),
-        f"{ID}.installer.yaml": head.format("installer") + common + (
+        f"{ID}.yaml": head.format("version")
+        + common
+        + (f"DefaultLocale: de-CH\nManifestType: version\nManifestVersion: {SCHEMA}\n"),
+        f"{ID}.installer.yaml": head.format("installer")
+        + common
+        + (
             "InstallerType: exe\nScope: user\nInstallModes:\n- interactive\n- silent\n"
             "InstallerSwitches:\n  Silent: /quiet\n  SilentWithProgress: /quiet\n"
             "UpgradeBehavior: install\nProductCode: PDFUnleashed\n"
@@ -51,7 +52,9 @@ def manifests(version: str, sha256: str) -> dict[str, str]:
             f"  InstallerSha256: {sha256}\n"
             f"ManifestType: installer\nManifestVersion: {SCHEMA}\n"
         ),
-        f"{ID}.locale.de-CH.yaml": head.format("defaultLocale") + common + (
+        f"{ID}.locale.de-CH.yaml": head.format("defaultLocale")
+        + common
+        + (
             "PackageLocale: de-CH\nPublisher: toelpel\n"
             f"PublisherUrl: https://github.com/toelpel\nPackageName: PDF Unleashed\n"
             f"PackageUrl: {REPO}\nLicense: AGPL-3.0-only\n"
