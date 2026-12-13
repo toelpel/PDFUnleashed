@@ -2,7 +2,7 @@
 
 Was sich für Benutzerinnen und Benutzer ändert. Die neuste Version steht zuoberst.
 
-## Noch nicht veröffentlicht
+## 0.10.1
 
 - **Schneller suchen:** In einem Dokument mit 1000 Seiten dauert eine erneute Suche oder die Suche
   nach einem anderen Wort etwa 1 Sekunde statt 7, die erste Suche etwa 3 statt 7
