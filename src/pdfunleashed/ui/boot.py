@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import threading
+from collections.abc import Callable
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QTranslator, Signal
@@ -38,4 +40,31 @@ class Translator(QTranslator):
 
 
 class Bell(QObject):
-    rung = Signal(list)  # files another start of the program was asked to open
+    """Files another start of the program was asked to open.
+
+    The doorbell answers before the window exists, so that a second start does not open a window
+    of its own. Files that ring before there is a window wait here instead of being lost.
+    """
+
+    rung = Signal(list)
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._lock = threading.Lock()
+        self._waiting: list[list] | None = []
+
+    def ring(self, files: list) -> None:
+        """From any thread."""
+        with self._lock:
+            if self._waiting is not None:
+                self._waiting.append(files)
+                return
+        self.rung.emit(files)
+
+    def answer(self, receive: Callable[[list], None]) -> None:
+        """From the thread of the window, once it can open files."""
+        self.rung.connect(receive)
+        with self._lock:
+            waiting, self._waiting = self._waiting or [], None
+        for files in waiting:
+            receive(files)

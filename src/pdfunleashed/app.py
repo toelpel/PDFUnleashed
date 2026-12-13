@@ -136,9 +136,9 @@ def main() -> int:
             single.hand_over(door, files, any_copy=True)
             return 0
     with contextlib.suppress(OSError):  # without it every start simply has its own window
-        doorbell = single.Doorbell(door, bell.rung.emit)
+        doorbell = single.Doorbell(door, bell.ring)
     app, window = create(sys.argv, data_folder())
-    bell.rung.connect(window.receive)
+    bell.answer(window.receive)
     window.show()
     for path in files:
         window.open_path(path)
