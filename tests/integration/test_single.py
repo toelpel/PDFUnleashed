@@ -76,6 +76,7 @@ def test_the_second_start_ends_at_once(tmp_path, fixtures):
         again = subprocess.run([*start, str(fixtures / "base14_text.pdf")], env=env, timeout=15)
         assert again.returncode == 0 and first.poll() is None
         sessions = tmp_path / "PDFUnleashed" / "sessions"
+        until = time.monotonic() + 30  # its own time: the start may have used most of the first
         while not list(sessions.rglob("*.pdf")) and time.monotonic() < until:
             time.sleep(0.2)
         assert list(sessions.rglob("*.pdf"))  # the first one has opened it
