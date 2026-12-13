@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import ClassVar
 
+from PySide6 import QtGui
 from PySide6.QtCore import QCoreApplication, QEvent, QSize, Qt
 from PySide6.QtGui import QAction, QIcon
 from PySide6.QtWidgets import (
@@ -101,8 +102,19 @@ def primary_button(text: str, icon_name: str) -> QPushButton:
     return button
 
 
+def plain(text: str) -> str:
+    """Text from a document, for a tooltip: shown as it is, even where it looks like HTML."""
+    return (
+        QtGui.Qt.convertFromPlainText(text, QtGui.Qt.WhiteSpaceMode.WhiteSpaceNormal)
+        if text
+        else ""
+    )
+
+
 def label(text: str, role: str | None = None) -> QLabel:
+    """Plain text: Qt would take a title like «<img src=//server/a>» for HTML and fetch the picture."""
     w = QLabel(text)
+    w.setTextFormat(Qt.TextFormat.PlainText)
     if role:
         w.setProperty("role", role)
     return w
@@ -125,6 +137,7 @@ class MessageBar(QFrame):
         row.setContentsMargins(theme.SPACE_M, theme.SPACE_S, theme.SPACE_S, theme.SPACE_S)
         row.setSpacing(theme.SPACE_S)
         self._icon, self._text = QLabel(), QLabel(wordWrap=True)
+        self._text.setTextFormat(Qt.TextFormat.PlainText)  # messages name documents and their parts
         self._close = IconButton(icon_=icon("x"), label=self.tr("Meldung schliessen"))
         self._close.clicked.connect(self.hide)
         row.addWidget(self._icon)

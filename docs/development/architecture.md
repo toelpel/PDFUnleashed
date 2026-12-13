@@ -20,6 +20,11 @@ spikes/             measurements and the scripts that make the pictures
 - **Helpers start from `app.py`.** The worker and text recognition are started with `spawn`, which
   runs `pdfunleashed.app` again in each of them. Import Qt and the interface there only inside
   functions, or every helper loads them too (`tests/unit/test_startup.py` checks this).
+- **Text from a document is plain text.** Qt shows anything that looks like HTML as HTML, and
+  loads `<img src="file://server/…">` from another computer, which makes Windows log on there.
+  Show titles, bookmarks, comments, links and names with `label()` (plain text), the message bar
+  or `plain()` for tooltips, never in a bare `QLabel` or `setToolTip`
+  ([security report](../report-2026-12-13-security.md)).
 - **Working copy.** Edits go to a copy with numbered revisions; that is what undo steps through and
   what is recovered after a crash. Saving writes a new file, opens it again to check it, and only then
   replaces the original ([ADR-0004](../adr/0004-working-copy.md)).

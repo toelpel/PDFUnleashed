@@ -1777,7 +1777,7 @@ class MainWindow(QMainWindow):
             self.message.show_message(
                 "info", self.tr("Dieser Link wird aus Sicherheitsgründen nicht geöffnet.")
             )
-        elif dialogs.confirm_link(self, url.toString()):
+        elif dialogs.confirm_link(self, url):
             QDesktopServices.openUrl(url)
 
     def _show_comments(self, view: DocumentView) -> None:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QCoreApplication, QPointF, Qt
+from PySide6.QtCore import QCoreApplication, QPointF, Qt, QUrl
 from PySide6.QtGui import (
     QColor,
     QFont,
@@ -298,6 +298,7 @@ def ask_password(parent: QWidget, name: str, message: str) -> str | None:
 def _choose(parent: QWidget, title: str, text: str, detail: str, *choices: str) -> int:
     """Index of the chosen button; the last choice is also what Escape means."""
     box = QMessageBox(QMessageBox.Icon.Question, title, text, parent=parent)
+    box.setTextFormat(Qt.TextFormat.PlainText)  # names and links come from documents
     box.setInformativeText(detail)
     roles = QMessageBox.ButtonRole
     buttons = [
@@ -351,11 +352,22 @@ def confirm_box(parent: QWidget) -> bool:
     )  # fmt: skip
 
 
-def confirm_link(parent: QWidget, url: str) -> bool:
+def link_target(url: QUrl) -> str:
+    """Where a link really leads: «https://bank.ch@other.example» leads to other.example.
+
+    In ASCII, so that a Cyrillic «а» cannot pass for a Latin one.
+    """
+    return url.host(QUrl.ComponentFormattingOption.FullyEncoded)
+
+
+def confirm_link(parent: QWidget, url: QUrl) -> bool:
+    detail = url.toString()
+    if host := link_target(url):
+        detail += "\n\n" + tr("Server: {0}").format(host)
     return not _choose(
         parent, tr("Link öffnen?"),
         tr("Dieser Link führt zu einer Adresse ausserhalb des Dokuments:"),
-        url, tr("Im Browser öffnen"), tr("Abbrechen"),
+        detail, tr("Im Browser öffnen"), tr("Abbrechen"),
     )  # fmt: skip
 
 

@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QComboBox, QFrame, QLineEdit, QPlainTextEdit, QWid
 from pdfunleashed.domain.geometry import zoom_to_scale
 
 from . import theme
+from .components import plain
 from .page_editors import _Editor
 
 if TYPE_CHECKING:
@@ -96,7 +97,7 @@ class FieldEditor(_Editor):
         tip = name
         if field["computed"]:
             tip += "\n" + self.tr("Wird hier nicht automatisch berechnet.")
-        self.field.setToolTip(tip)
+        self.field.setToolTip(plain(tip))
         self.field.installEventFilter(self)
 
     def place(self) -> None:

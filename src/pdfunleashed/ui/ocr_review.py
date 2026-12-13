@@ -376,6 +376,7 @@ class ReviewPanel(QWidget):
         self._at: tuple[int, int] | None = None
         self.ring = Ring()
         self.summary = label("")
+        self.summary.setTextFormat(Qt.TextFormat.RichText)  # only numbers go in
         self.summary.setWordWrap(True)
         top = QHBoxLayout()
         top.setSpacing(theme.SPACE_M)

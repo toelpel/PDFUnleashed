@@ -7,6 +7,7 @@ from PySide6.QtGui import QCursor, QGuiApplication, QImage, QPixmap
 from PySide6.QtWidgets import QLabel, QToolTip
 
 from . import theme
+from .components import plain
 
 WIDTH, HEIGHT = 460, 220
 DELAY_MS = 450
@@ -43,7 +44,7 @@ class LinkPeek(QLabel):
             return
         if "page" not in link:
             if uri := link.get("uri"):
-                QToolTip.showText(QCursor.pos(), uri, self._canvas)
+                QToolTip.showText(QCursor.pos(), plain(uri), self._canvas)
             return
         page = link["page"]
         if not 0 <= page < self._canvas.page_count:

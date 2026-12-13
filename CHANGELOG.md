@@ -8,6 +8,11 @@ Was sich für Benutzerinnen und Benutzer ändert. Die neuste Version steht zuobe
   nach einem anderen Wort etwa 1 Sekunde statt 7, die erste Suche etwa 3 statt 7
 - Die PDF-Verarbeitung und die Texterkennung starten schneller und brauchen weniger Speicher
 - Beim Scrollen durch aufwendige Seiten wie Pläne kommt die angezeigte Seite zuerst
+- **Sicherer mit fremden PDFs:** Titel, Lesezeichen, Kommentare und Links aus einem Dokument
+  werden nur noch als Text angezeigt und können keine Bilder von anderen Computern nachladen
+- Ein gespeicherter Anhang aus einem PDF aus dem Internet trägt dieselbe Markierung wie das PDF;
+  Windows fragt nach, bevor ein Programm daraus startet
+- «Link öffnen?» zeigt den Server, zu dem der Link wirklich führt
 
 ## 0.10.0
 

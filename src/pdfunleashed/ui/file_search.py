@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (
 from pdfunleashed.infrastructure.worker.client import WorkerClient
 
 from . import theme
-from .components import label, primary_button
+from .components import label, plain, primary_button
 
 MAX_FILES = 5000
 MAX_HITS = 50  # per file, as the worker's MAX_FILE_HITS
@@ -220,7 +220,7 @@ class FileSearchDialog(QDialog):
                     hit["page"] + 1, f"… {hit['before']} «{hit['match']}» {hit['after']} …"
                 )
                 child = QTreeWidgetItem([text])
-                child.setToolTip(0, text)
+                child.setToolTip(0, plain(text))
                 child.setData(0, PATH, where)
                 child.setData(0, PAGE, hit["page"])
                 item.addChild(child)

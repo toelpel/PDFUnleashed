@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import theme
-from .components import IconButton, label
+from .components import IconButton, label, plain
 from .icons import icon
 from .pages import PageList
 
@@ -62,7 +62,7 @@ class OutlineTree(QTreeWidget):
             while parents and parents[-1][0] >= e["level"]:
                 parents.pop()
             item = QTreeWidgetItem(parents[-1][1] if parents else self, [e["title"]])
-            item.setToolTip(0, e["title"])
+            item.setToolTip(0, plain(e["title"]))
             item.setData(0, _DATA, (e["page"], e["y"], n))
             if e["page"] >= 0:
                 item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)
@@ -291,7 +291,7 @@ class Comments(QWidget):
                 f"{short}{chr(10)}{foot}" if short else foot,
             )
             item.setData(_DATA, e)
-            item.setToolTip(text)
+            item.setToolTip(plain(text))
             self.list.addItem(item)
             if e["xref"] == here:
                 self.list.setCurrentItem(item)
@@ -381,7 +381,7 @@ class Attachments(QWidget):
                 foot += " · " + self.tr("Seite {0}").format(e["page"] + 1)
             item = QListWidgetItem(icon("paperclip", "accent"), f"{e['name']}{chr(10)}{foot}")
             item.setData(_DATA, e)
-            item.setToolTip(e["text"] or e["name"])
+            item.setToolTip(plain(e["text"] or e["name"]))
             self.list.addItem(item)
         self._stack.setCurrentIndex(1 if entries else 0)
         self._sync()

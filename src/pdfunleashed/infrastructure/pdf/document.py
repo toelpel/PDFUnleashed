@@ -8,7 +8,7 @@ import shutil
 import time
 import uuid
 from collections.abc import Callable, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 
 import pymupdf
@@ -165,13 +165,13 @@ class PdfDocument:
         out = []
         for name in self.doc.embfile_names():
             info = self.doc.embfile_info(name)
-            shown = info.get("ufilename") or info.get("filename") or name
+            shown = _visible(info.get("ufilename") or info.get("filename") or name)
             out.append({"key": name, "name": shown, "size": info.get("size", 0), "page": -1,
                         "text": info.get("description") or ""})  # fmt: skip
         for page in self.doc:
             for annot in page.annots(types=[pymupdf.PDF_ANNOT_FILE_ATTACHMENT]):
                 info = annot.file_info
-                out.append({"key": f"{page.number}:{annot.xref}", "name": info["filename"],
+                out.append({"key": f"{page.number}:{annot.xref}", "name": _visible(info["filename"]),
                             "size": info.get("size", 0), "page": page.number,
                             "text": annot.info.get("content", "")})  # fmt: skip
         return out
@@ -186,7 +186,13 @@ class PdfDocument:
         else:
             page = self.doc[found["page"]]
             data = page.load_annot(int(key.partition(":")[2])).get_file()
-        self._new_file(target, lambda tmp: tmp.write_bytes(data))
+        source = Path(self.copy.state.source)
+
+        def write(tmp: Path) -> None:
+            tmp.write_bytes(data)
+            _pass_on_origin(source, tmp)
+
+        self._new_file(target, write)
 
     def attach(self, paths: list[str]) -> None:
         files = []
@@ -1042,6 +1048,31 @@ def _date(value: str | None) -> str:
         return ""
     day = f"{digits[6:8]}.{digits[4:6]}.{digits[:4]}"
     return f"{day}, {digits[8:10]}:{digits[10:12]}" if len(digits) >= 12 else day
+
+
+# Marks that turn the direction of text: «rechnung», U+202E, «fdp.exe» shows as «rechnungexe.pdf».
+_DIRECTION_MARKS = dict.fromkeys(
+    map(ord, "\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
+)
+
+
+def _visible(name: str) -> str:
+    """A name from the document as it really is."""
+    return name.translate(_DIRECTION_MARKS)
+
+
+def _pass_on_origin(source: Path, target: Path) -> None:
+    """A file taken out of a PDF from the internet is from the internet too.
+
+    Windows notes where a download comes from in a stream next to the file («Mark of the Web»), and
+    warns before such a file runs. Without the note, a program inside a PDF would run unasked.
+    """
+    try:
+        note = Path(f"{source}:Zone.Identifier").read_bytes()
+    except OSError:
+        return  # not from the internet, or a drive without streams
+    with suppress(OSError):
+        Path(f"{target}:Zone.Identifier").write_bytes(note)
 
 
 def _replace(tmp: Path, target: Path) -> None:

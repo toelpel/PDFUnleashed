@@ -329,7 +329,9 @@ def test_links(qtbot, win, open_copy, monkeypatch):
     qtbot.waitUntil(lambda: c._pages[0].links is not None, timeout=15000)
     opened, asked, answer = [], [], [False]
     monkeypatch.setattr(QDesktopServices, "openUrl", lambda u: opened.append(u.toString()))
-    monkeypatch.setattr(dialogs, "confirm_link", lambda _w, u: asked.append(u) or answer[0])
+    monkeypatch.setattr(
+        dialogs, "confirm_link", lambda _w, u: asked.append(u.toString()) or answer[0]
+    )
     x0, y0, x1, y1 = c._pages[0].links[0]["r"]
     from pdfunleashed.domain.geometry import zoom_to_scale
 
