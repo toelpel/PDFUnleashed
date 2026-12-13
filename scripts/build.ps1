@@ -45,7 +45,7 @@ Get-ChildItem -LiteralPath $qt -File | Where-Object {
 foreach ($d in 'qml', 'include', 'metatypes', 'typesystems', 'glue', 'scripts', 'support', 'doc', 'resources') {
     Remove-Item -Recurse -Force -LiteralPath "$qt\$d" -ErrorAction SilentlyContinue
 }
-Get-ChildItem -LiteralPath "$qt\translations" -ErrorAction SilentlyContinue | Where-Object Name -notmatch '^qtbase_(de|en)' | Remove-Item -Recurse -Force
+Get-ChildItem -LiteralPath "$qt\translations" -ErrorAction SilentlyContinue | Where-Object Name -notmatch '^qtbase_(de|en|fr|it)' | Remove-Item -Recurse -Force
 Get-ChildItem -LiteralPath "$qt\plugins" -ErrorAction SilentlyContinue | Where-Object Name -notin 'platforms', 'styles', 'imageformats', 'iconengines', 'printsupport' | Remove-Item -Recurse -Force
 Get-ChildItem -LiteralPath "$root\app\cv2" -Filter '*videoio_ffmpeg*' -ErrorAction SilentlyContinue | Remove-Item -Force
 # Clean Windows has no VC++ runtime; the application directory is searched first by every DLL.
