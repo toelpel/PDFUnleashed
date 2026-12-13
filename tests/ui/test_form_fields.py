@@ -219,3 +219,28 @@ def test_places_before_the_page_shown_are_found_too(qtbot, win, fixtures, tmp_pa
     name = editing(qtbot, view, "text")
     assert name.page == 0 and name.data["blank"]
     assert "nichts zum Ausfüllen" not in win.message.text()
+
+
+def test_fields_made_from_a_printed_form(qtbot, win, open_copy):  # noqa: F811
+    view = open_copy("flat_form")
+    assert win.actions_["make_form"].isEnabled()
+    win.actions_["make_form"].trigger()
+    qtbot.waitUntil(lambda: view.state["form"], timeout=15000)
+    assert "5 Formularfelder erstellt" in win.message.text()
+    name = editing(qtbot, view, "text")
+    assert not name.data.get("blank") and name.data["name"] == "Name"
+    QTest.keyClicks(name.field, "Anna Muster")
+    view.layer.close_editor(apply=True, force=True)
+    quiet(qtbot, view)
+    save(qtbot, win, view)
+    assert values(view)["Name"] == "Anna Muster"
+
+
+def test_undo_takes_the_made_fields_away_on_screen_too(qtbot, win, open_copy):  # noqa: F811
+    view = open_copy("flat_form")
+    win.actions_["make_form"].trigger()
+    editing(qtbot, view, "text")
+    view.layer.close_editor(apply=False, force=True)
+    quiet(qtbot, view)
+    view.change("undo")
+    qtbot.waitUntil(lambda: not view.state["form"] and view.canvas.fields(0) == [], timeout=15000)

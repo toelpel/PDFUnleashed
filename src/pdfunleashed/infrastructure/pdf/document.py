@@ -16,7 +16,17 @@ import pymupdf
 from pdfunleashed.domain import naming, page_range
 from pdfunleashed.infrastructure.storage.working_copy import WorkingCopy, unchanged
 
-from . import forms, optimise, page_edit, page_layout, rebuild, redaction, scan_clean, text_layer
+from . import (
+    form_maker,
+    forms,
+    optimise,
+    page_edit,
+    page_layout,
+    rebuild,
+    redaction,
+    scan_clean,
+    text_layer,
+)
 from .errors import PdfError
 
 _DAMAGED = "Die Datei ist kein gültiges PDF oder stark beschädigt."
@@ -609,6 +619,16 @@ class PdfDocument:
     def flatten(self) -> None:
         every = range(self.doc.page_count)
         self._change("Formular abschliessen", forms.flatten, every)
+
+    def make_form(self) -> dict:
+        """Form fields on the empty places of pages that have none; see ``form_maker``."""
+        found: dict = {}
+
+        def apply(doc: pymupdf.Document) -> None:
+            found.update(form_maker.make(doc))
+
+        self._change("Formularfelder erstellen", apply, range(self.doc.page_count))
+        return found
 
     def replace(
         self, pages: list[list], replacement: str, substitute: bool = False,

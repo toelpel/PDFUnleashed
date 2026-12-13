@@ -93,6 +93,7 @@ class PdfEngine:
         doc = self._doc(session)
         self._display_list = None
         select: list[int] | None = None
+        extra: dict = {}
         match kind:
             case "rotate":
                 doc.rotate(**args)
@@ -132,6 +133,9 @@ class PdfEngine:
                 doc.detach(**args)
             case "flatten":
                 doc.flatten()
+            case "make_form":
+                extra = {"made": doc.make_form()}
+                select = extra["made"]["pages"][:1]
             case "mark":
                 doc.mark(**args)
             case "crop":
@@ -152,7 +156,7 @@ class PdfEngine:
                 doc.redo()
             case _:
                 raise PdfError("unknown_op", "Unbekannte Anfrage.")
-        return {**doc.describe(), "select": select}
+        return {**doc.describe(), "select": select, **extra}
 
     def _insert_session(self, doc: PdfDocument, own: str, at: int, source: str, pages: list[int]):
         other = self._doc(source)

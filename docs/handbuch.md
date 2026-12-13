@@ -76,6 +76,10 @@ In einem Scan muss der Text zuerst [erkannt](#scans-und-texterkennung) werden.
 - **Formulare ohne Felder:** Auch hier **Ausfüllen** (F4). Leere Linien, Lücken aus Punkten oder
   Unterstrichen und Kästchen werden blau markiert. Klicken und schreiben, Tab springt zur nächsten Stelle.
   Was Sie eintragen, wird gewöhnlicher Text im PDF. **Ankreuzen** setzt Häkchen, Kreuze oder das Datum frei.
+- **Formular für andere vorbereiten:** Unter dem Pfeil neben **Ausfüllen** macht **Formularfelder
+  erstellen** aus den leeren Linien und Kästchen echte Felder. Wer das PDF bekommt, kann es dann in
+  jedem PDF-Programm ausfüllen. Die Felder heissen wie ihre Beschriftung, etwa «Name» oder «Ich fahre
+  mit». Quer gedrehte Seiten werden ausgelassen.
 - **Unterschrift:** Zeichnen, mit Ihrem Namen in einer Handschrift schreiben oder ein Foto Ihrer
   Unterschrift auf Papier nehmen. Das Programm entfernt den Hintergrund und merkt sich die Unterschrift.
 - **Kürzel:** Unterschrift › **Kürzel auf allen Seiten …** setzt Ihr Kürzel in eine Ecke jeder Seite,

@@ -2,6 +2,12 @@
 
 Was sich für Benutzerinnen und Benutzer ändert. Die neuste Version steht zuoberst.
 
+## Noch nicht veröffentlicht
+
+- **Formular erstellen:** Aus den leeren Linien und Kästchen eines gedruckten Formulars werden echte
+  Formularfelder, die sich in jedem PDF-Programm ausfüllen lassen. Die Felder heissen wie ihre
+  Beschriftung, zum Beispiel «Name»
+
 ## 0.10.1
 
 - **Schneller suchen:** In einem Dokument mit 1000 Seiten dauert eine erneute Suche oder die Suche

@@ -281,6 +281,7 @@ class DocumentView(QWidget):
 
     def apply(self, result: dict) -> None:
         """Show the state the worker reported."""
+        was_form = self.state.get("form") if self.state else None
         self.state = {k: v for k, v in result.items() if k not in ("pages", "select")}
         pages = result["pages"]
         if self._looks_only(pages):
@@ -308,6 +309,8 @@ class DocumentView(QWidget):
             if self.reviewing:
                 self.review.show_page(self.review.page)
             self.search.restart()
+        if was_form is not None and was_form != self.state["form"]:
+            self.canvas.forget_fields()
         self.side.set_editable(not self.state["blocked"])
         self._read_side()
         self.changed.emit()

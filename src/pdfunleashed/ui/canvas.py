@@ -198,6 +198,13 @@ class PageCanvas(QAbstractScrollArea):
         self._request_timer.start()
         self.viewport().update()
 
+    def forget_fields(self) -> None:
+        """Read the form fields again: fields were made or taken away."""
+        for p in self._pages:
+            p.fields = None
+        self._request_timer.start()
+        self.viewport().update()
+
     def reset_render(self) -> None:
         """Forget everything rendered and cancel what is queued."""
         self._worker.cancel(self._group)
