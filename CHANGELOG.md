@@ -2,7 +2,7 @@
 
 Was sich für Benutzerinnen und Benutzer ändert. Die neuste Version steht zuoberst.
 
-## Unveröffentlicht
+## 0.11.0
 
 - **Französisch, Italienisch und Englisch:** Das Programm spricht die Sprache von Windows, wenn es
   eine davon ist. Datei › **Sprache** wählt eine andere
