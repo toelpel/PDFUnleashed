@@ -6,6 +6,7 @@ import json
 import time
 import uuid
 from collections.abc import Callable
+from dataclasses import asdict
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QMimeData, QProcess, QStandardPaths, Qt, QTimer, QUrl
@@ -56,6 +57,7 @@ from .measure import COLOUR as MEASURE_COLOUR
 from .pages import IMAGE_SUFFIXES, PageList, decode_pages, encode_pages
 from .pages import MIME as PAGE_MIME
 from .protect import Protection
+from .qr_bill_dialog import QrBillDialog
 from .rebuild_dialog import RebuildDialog
 from .rename_dialog import RenameDialog
 from .replace_dialog import ReplaceDialog
@@ -87,6 +89,7 @@ _PAGE_ACTIONS = (
     "rotate_left", "rotate_right", "turn", "duplicate", "delete_pages", "paste_pages",
     "insert_blank", "insert_pdf", "insert_images", "insert_pages", "crop", "page_size",
     "interleave", "page_text", "page_numbers", "header_footer", "watermark", "ocr_remove",
+    "qr_create",
 )  # fmt: skip
 
 
@@ -284,6 +287,9 @@ class MainWindow(QMainWindow):
         finding = QMenu(self)
         fill(finding, "find", "replace", None, "search_files")
         self.ribbon.add_menu("find", finding)
+        bills = QMenu(self)
+        fill(bills, "codes", "qr_create")
+        self.ribbon.add_menu("codes", bills)
         measuring = QMenu(self)
         kinds = QActionGroup(measuring)
         self._measure_kinds = {}
@@ -435,6 +441,7 @@ class MainWindow(QMainWindow):
         )
         QApplication.instance().focusChanged.connect(self._focus_moved)
         on_document("codes", self._codes)
+        on_view("qr_create", self._qr_create)
         on_document("table", self._table)
         on_view("fill", self._fill)
         on_document("flatten", self._flatten)
@@ -443,6 +450,7 @@ class MainWindow(QMainWindow):
         on_view("redact_find", self.protection.find)
         on_document("redact_apply", self.protection.apply)
         on_document("protect", self.protection.set_password)
+        on_document("share_check", self.protection.share_check)
         on_document("unprotect", self.protection.remove_password)
         on_view("properties", self.protection.properties)
         on_view("signatures", self._show_signatures)
@@ -1506,6 +1514,20 @@ class MainWindow(QMainWindow):
 
         self._search = CodeSearch(self, view, done)
 
+    def _qr_create(self, view: DocumentView) -> None:
+        """Ask first whether the bill fits on the page in view, so the dialog can say so."""
+        page = view.canvas.current_page
+
+        def ask(result: dict, _payload) -> None:
+            dialog = QrBillDialog(self, self._settings, page, result["room"])
+            if dialog.exec() == QDialog.DialogCode.Accepted:
+                order = asdict(dialog.order())
+                view.change("qr_bill", page=page, order=order, new_page=dialog.on_new_page)
+
+        self._worker.request(
+            "qr_room", {"session": view.session, "page": page}, ask, self._job_failed, priority=1
+        )
+
     def _start(self, name: str) -> None:
         """A command of the home page; «with:…» needs a document first."""
         if not name.startswith("with:"):
@@ -2357,6 +2379,7 @@ class MainWindow(QMainWindow):
             "reveal",
             "copy_path",
             "protect",
+            "share_check",
             "properties",
             "shrink",
             "rebuild",

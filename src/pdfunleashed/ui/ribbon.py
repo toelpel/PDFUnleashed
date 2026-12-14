@@ -48,7 +48,7 @@ TABS: dict[str, tuple[str, tuple[tuple[str, ...], ...]]] = {
     "ocr": ("&OCR", (("ocr_all", "ocr_page", "ocr_area"), ("clean_scan",), ("ocr_remove",))),
     "protect": ("S&chützen", (
         ("select",), ("redact", "redact_find", "redact_apply"), ("protect", "unprotect"),
-        ("properties", "signatures"),
+        ("share_check", "properties", "signatures"),
     )),
     "extras": ("E&xtras", (("select", "area"), ("measure",), ("table", "codes", "compare"), ("shrink", "rebuild"), ("batch", "merge"))),
     "view": ("&Ansicht", (

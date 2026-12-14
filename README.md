@@ -62,13 +62,14 @@ und nicht bloss verdeckt. Oder die Datei mit einem Passwort verschlüsseln.
 | | |
 |---|---|
 | ✍️ **Unterschreiben und ausfüllen** | Unterschrift zeichnen, schreiben oder fotografieren; Kürzel auf allen Seiten; Formulare ausfüllen, auch gedruckte ohne Felder, aus gedruckten Formularen echte Formularfelder machen oder Felder selbst zeichnen |
+| 🔎 **Vor dem Weitergeben prüfen** | Zeigt vergessene Kommentare, Autor, Anhänge, Skripte, frühere Fassungen und persönliche Daten, und speichert eine bereinigte Kopie |
 | 🛡️ **Signaturen prüfen** | Wer ein PDF digital signiert hat und ob es seither unverändert ist, ohne Internet |
 | 🌐 **Vier Sprachen** | Deutsch, Französisch, Italienisch und Englisch; wie Windows oder unter Datei › Sprache |
 | 📏 **Messen** | Strecken, Streckenzüge, Flächen und Winkel in Plänen, mit Massstab und Einrasten an Ecken; auf Wunsch als Kommentar ins PDF |
 | 🗂️ **Nebeneinander und in Ordnern suchen** | Zwei Dokumente nebeneinander; ein Wort in allen PDFs eines Ordners finden |
 | 🔀 **Scans mischen** | Vorne und hinten getrennt gescannte Blätter in die richtige Reihenfolge bringen |
 | 💬 **Kommentieren** | Markieren, unterstreichen, Notizen, Stempel, Zeichnungen |
-| 🇨🇭 **QR-Rechnungen lesen** | Betrag, Konto und Referenz kopieren; warnt, wenn eine andere IBAN aufgedruckt ist |
+| 🇨🇭 **QR-Rechnungen** | Den Zahlteil mit QR-Code unter die eigene Rechnung setzen; beim Lesen Betrag, Konto und Referenz kopieren und gewarnt werden, wenn eine andere IBAN aufgedruckt ist |
 | 🔍 **Vergleichen** | Zwei Fassungen nebeneinander, jede Änderung markiert |
 | 📄 **Umwandeln** | Nach Word, Tabellen nach Excel, Seiten als Bilder, Bilder zu PDF |
 | 🗜️ **Verkleinern** | Grosse Dateien für den E-Mail-Versand schrumpfen |

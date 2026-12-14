@@ -81,6 +81,8 @@ TIPS: dict[str, str] = {
                     "zurückholen, bitte das Ergebnis prüfen.",
     "protect": "Speichert eine Kopie, die sich nur mit Passwort öffnen lässt.",
     "unprotect": "Speichert eine Kopie ohne Passwort. Dazu muss man das Passwort kennen.",
+    "share_check": "Zeigt, was beim Weitergeben ungewollt mitgehen könnte, und speichert eine "
+                   "bereinigte Kopie.",
     "properties": "Zeigt und ändert Titel, Verfasser und Stichwörter der Datei.",
     "fill": "Springt zum ersten Formularfeld. Mit der Tabulatortaste geht es weiter.",
     "flatten": "Macht aus den Formularfeldern festen Inhalt, der sich nicht mehr ausfüllen lässt.",
@@ -104,6 +106,8 @@ TIPS: dict[str, str] = {
                "per Rechtsklick kommen sie als Kommentar ins PDF.",
     "table": "Übernimmt eine Tabelle der Seite nach Excel oder in die Zwischenablage.",
     "codes": "Liest QR-Codes der Seite, auch Schweizer QR-Rechnungen mit IBAN und Betrag.",
+    "qr_create": "Setzt einen Schweizer Zahlteil mit QR-Code unten auf die Seite oder auf eine "
+                 "neue Seite.",
     "compare": "Zeigt, was sich zwischen zwei Fassungen eines Dokuments geändert hat.",
     "theme": "Wechselt zwischen hellem und dunklem Aussehen des Programms.",
 }  # fmt: skip

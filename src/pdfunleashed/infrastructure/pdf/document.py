@@ -14,6 +14,7 @@ from pathlib import Path
 import pymupdf
 
 from pdfunleashed.domain import naming, page_range
+from pdfunleashed.domain import payment_slip as slips
 from pdfunleashed.infrastructure.storage.working_copy import WorkingCopy, unchanged
 
 from . import (
@@ -22,9 +23,11 @@ from . import (
     optimise,
     page_edit,
     page_layout,
+    payment_slip,
     rebuild,
     redaction,
     scan_clean,
+    share_check,
     text_layer,
 )
 from .errors import PdfError
@@ -419,6 +422,42 @@ class PdfDocument:
                 doc.new_page(_end(doc, at + i), width=width, height=height)
 
         return self._inserting(at, "Leere Seite einfügen", insert)
+
+    def qr_bill(self, page: int, order: dict, new_page: bool) -> list[int]:
+        """Put a Swiss QR bill at the foot of ``page``, or on a new A4 page after it."""
+        self._checked([page])
+        try:
+            slip = slips.check(slips.Order(**{
+                **order,
+                "payee": slips.Party(**order["payee"]),
+                "payer": slips.Party(**order.get("payer", {})),
+            }))  # fmt: skip
+        except (slips.Problems, TypeError, KeyError) as exc:
+            raise PdfError(
+                "qr_input", "Die Angaben für die QR-Rechnung sind unvollständig."
+            ) from exc
+        label = "QR-Rechnung einfügen"
+        if new_page:
+
+            def insert(doc):
+                width, height = payment_slip.A4
+                payment_slip.draw(
+                    doc.new_page(_end(doc, page + 1), width=width, height=height), slip
+                )
+
+            return self._inserting(page + 1, label, insert)
+
+        def apply(doc):
+            if not payment_slip.room(doc[page]):
+                raise PdfError("qr_room", "Unten auf dieser Seite ist nicht genug Platz frei.")
+            payment_slip.draw(doc[page], slip)
+
+        self._change(label, apply, [page])
+        return [page]
+
+    def qr_room(self, page: int) -> bool:
+        self._checked([page])
+        return payment_slip.room(self.doc[page])
 
     def insert_from(self, at: int, other: pymupdf.Document, pages: Sequence[int]) -> list[int]:
         if not pages or min(pages) < 0 or max(pages) >= other.page_count:
@@ -878,6 +917,27 @@ class PdfDocument:
                 made = redaction.apply(doc, tmp, progress)
             with open_pdf(tmp, self.password)[0] as written:
                 report.update(redaction.check(written, made))
+
+        self._new_file(target, write)
+        return report
+
+    # ------------------------------------------------------------ passing it on
+    def share_check(self) -> dict:
+        return share_check.look(self.doc, self.copy.untouched)
+
+    def clean_copy(self, target: Path, chosen: list[str]) -> dict:
+        """Write a new file without what was chosen. This document stays as it is."""
+        if reason := self.blocked():
+            raise PdfError("protected", reason)
+        if not chosen:
+            raise PdfError("nothing", "Es ist nichts zum Entfernen gewählt.")
+        report: dict = {}
+
+        def write(tmp: Path) -> None:
+            with open_pdf(self.copy.path, self.password)[0] as doc:
+                share_check.clean(doc, tmp, chosen)
+            with open_pdf(tmp, self.password)[0] as written:
+                report.update(share_check.check(self.doc, written, chosen))
 
         self._new_file(target, write)
         return report

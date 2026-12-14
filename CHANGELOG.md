@@ -4,6 +4,12 @@ Was sich für Benutzerinnen und Benutzer ändert. Die neuste Version steht zuobe
 
 ## Unveröffentlicht
 
+- **QR-Rechnung erstellen** (Extras › QR-Rechnung): setzt den Schweizer Zahlteil mit Empfangsschein unter
+  eine Rechnung oder auf eine neue Seite, nach den SIX-Vorgaben 2.3. Die Prüfziffer der Referenz rechnet das
+  Programm aus, falsche Angaben meldet es, und der fertige QR-Code wird vor dem Speichern nachgelesen
+- **Vor dem Weitergeben prüfen** (Schützen › Weitergeben): zeigt, was ungewollt mitgehen könnte, etwa
+  Kommentare, der Autor, Anhänge, Skripte, frühere Fassungen, persönliche Daten oder noch nicht geschwärzte
+  Stellen, und speichert auf Wunsch eine bereinigte Kopie, die vor dem Speichern mit dem Original verglichen wird
 - **Über PDF Unleashed** zeigt direkt unter der Versionsnummer, ob es eine neuere gibt, mit einem
   Zeichen dafür und dem passenden Knopf daneben. Ordner und Lizenz stehen darunter
 

@@ -15,7 +15,7 @@ IP-Adresse und den Programmnamen «PDFUnleashed», aber keine Angaben zu Ihnen o
 Links, die Sie anklicken, öffnen sich in Ihrem Browser.
 
 **Auf Ihrem Computer** liegen unter `%LOCALAPPDATA%\PDFUnleashed` Ihre Einstellungen, die Liste der zuletzt
-verwendeten Dateien, eine gespeicherte Unterschrift und Arbeitskopien offener Dokumente. Beim
+verwendeten Dateien, eine gespeicherte Unterschrift, auf Wunsch Konto und Adresse für QR-Rechnungen und Arbeitskopien offener Dokumente. Beim
 Deinstallieren wird der Ordner gelöscht, ausser es liegen darin noch nicht gespeicherte Änderungen.
 
 ## English
@@ -32,5 +32,5 @@ installieren** (portable: **Automatisch nach Updates suchen**). The
 
 Links you click open in your browser.
 
-**On your computer**, `%LOCALAPPDATA%\PDFUnleashed` holds your settings, the list of recent files, a saved signature
-and working copies of open documents. Uninstalling deletes the folder unless it still holds unsaved changes.
+**On your computer**, `%LOCALAPPDATA%\PDFUnleashed` holds your settings, the list of recent files, a saved signature,
+if you want it your account and address for QR bills, and working copies of open documents. Uninstalling deletes the folder unless it still holds unsaved changes.

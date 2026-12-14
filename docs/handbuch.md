@@ -144,6 +144,22 @@ Kontrollieren Sie heikle Dokumente vor dem Weitergeben.
 
 **Passwort** verschlüsselt die Datei. Vergessene Passwörter kann niemand wiederherstellen.
 
+### Vor dem Weitergeben prüfen
+
+Schützen › **Weitergeben** zeigt, was mit der Datei ungewollt mitgehen könnte:
+
+- noch nicht geschwärzte Markierungen
+- persönliche Daten wie E-Mail-Adressen, Telefon-, Konto- und AHV-Nummern
+- Dokumentinformationen wie der Autor
+- Kommentare und angehängte Dateien
+- Skripte
+- ausgeblendete Ebenen
+- frühere Fassungen, die in der Datei stecken
+
+Was Sie mit **Entfernen** wählen, fehlt in der **bereinigten Kopie**. Kommentare und Anhänge bleiben,
+solange Sie sie nicht wählen, weil sie oft gewollt sind. Die Kopie zeigt jede Seite wie vorher; das
+Programm vergleicht sie vor dem Speichern mit dem Original. Ihre Datei selbst bleibt, wie sie ist.
+
 ### Digitale Signaturen
 
 <img src="images/signaturen.png" alt="Zwei digitale Signaturen, beide unverändert" width="560">
@@ -166,10 +182,27 @@ Unterschrift gleichgestellt ist, prüft zum Beispiel der Validator des Bundes.
 | Bilder zu einem PDF | Startseite › **Bilder zu PDF** |
 | Datei verkleinern | Extras › **Verkleinern** |
 | Zwei Fassungen vergleichen | Extras › **Vergleichen** |
-| QR-Rechnung lesen | Extras › **QR-Code** |
+| QR-Rechnung lesen | Extras › **QR-Rechnung** |
+| QR-Rechnung erstellen | Extras › Pfeil neben **QR-Rechnung** › **QR-Rechnung erstellen** |
 | Viele Dateien auf einmal | Extras › **Stapel** |
 
 Word-Dateien geben Inhalt und Reihenfolge wieder, das Aussehen nur ungefähr.
+
+### QR-Rechnung erstellen
+
+Unter eine Rechnung setzt **QR-Rechnung erstellen** den Schweizer Zahlteil mit Empfangsschein, wie ihn
+Banken und Post verlangen. Geben Sie Ihr Konto (IBAN), Ihre Adresse und, wenn Sie wollen, Betrag,
+Referenz, Mitteilung und den Zahler ein. Ohne Betrag trägt ihn der Zahler selbst ein.
+
+- **Referenz:** Bei einer QR-IBAN genügt Ihre Rechnungsnummer in Ziffern; die Prüfziffer rechnet das
+  Programm aus und zeigt die fertige Referenz gleich unter dem Feld. Bei einer gewöhnlichen IBAN wird aus
+  der Rechnungsnummer eine RF-Referenz, oder Sie lassen das Feld leer.
+- **Wohin:** Unten auf die Seite, wenn dort auf einer A4-Seite 11 cm frei sind, sonst auf eine neue Seite.
+- Konto und Adresse merkt sich das Programm für die nächste Rechnung, nur auf Ihrem Computer.
+
+Der QR-Code wird nach dem Zeichnen wieder gelesen und verglichen; stimmt etwas nicht, bleibt das PDF
+unverändert. Falsche Angaben, etwa eine IBAN mit Tippfehler, meldet das Programm, statt sie zu korrigieren.
+Prüfen Sie Betrag und Konto trotzdem, bevor Sie die Rechnung verschicken.
 
 ### Messen
 

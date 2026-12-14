@@ -47,6 +47,9 @@ def _ink(rect) -> list[float]:
     return [x0, y0 + 0.08 * (y1 - y0), x1, y1 - 0.04 * (y1 - y0)]
 
 
+SHARE_CHECK_PAGES = 300  # personal data is looked for on the first pages only
+
+
 class PdfEngine:
     def __init__(self):
         pymupdf.TOOLS.mupdf_display_errors(False)
@@ -112,6 +115,8 @@ class PdfEngine:
                 doc.on_every_page(**args)
             case "blank":
                 select = doc.insert_blank(**args)
+            case "qr_bill":
+                select = doc.qr_bill(**args)
             case "file":
                 select = doc.insert_file(**{**args, "path": Path(args["path"])})
             case "session":
@@ -188,6 +193,10 @@ class PdfEngine:
     def export_word(self, session: str, pages: list[int], path: str) -> dict:
         doc = self._doc(session)
         return {"path": path, **export.word_file(doc, pages, Path(path), self.progress)}
+
+    def qr_room(self, session: str, page: int) -> dict:
+        """Whether a QR bill fits at the foot of the page."""
+        return {"room": self._doc(session).qr_room(page)}
 
     def margins(self, session: str, page: int) -> dict:
         """White border around what is on a page."""
@@ -324,6 +333,21 @@ class PdfEngine:
 
     def properties(self, session: str) -> dict:
         return self._doc(session).properties()
+
+    def share_check(self, session: str) -> dict:
+        """What could go along by mistake, with how much personal data the pages show."""
+        doc = self._doc(session)
+        personal: dict[str, int] = {}
+        for n in range(min(doc.doc.page_count, SHARE_CHECK_PAGES)):
+            text = PageText(self.text(session, n))
+            for kind in sensitive.KINDS:
+                if count := len(sensitive.find(text, [kind])):
+                    personal[kind] = personal.get(kind, 0) + count
+        return {**doc.share_check(), "personal": personal}
+
+    def clean_copy(self, session: str, path: str, chosen: list[str]) -> dict:
+        self._display_list = None
+        return self._doc(session).clean_copy(Path(path), chosen)
 
     def protect(self, session: str, path: str, values: dict | None) -> None:
         self._display_list = None

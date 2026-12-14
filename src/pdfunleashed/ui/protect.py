@@ -21,6 +21,7 @@ from pdfunleashed.domain.sensitive import KINDS
 
 from .components import label
 from .dialogs import _Form
+from .share_check_dialog import ShareCheckDialog
 
 if TYPE_CHECKING:
     from .document_view import DocumentView
@@ -349,6 +350,33 @@ class Protection(QObject):
             more = tr("Auf Seite {0} ist mehr verschwunden als markiert. Bitte prüfen.")
             text += ". " + more.format(pages)
         self._w.message.show_message("warning" if report["changed"] else "success", text)
+
+    # ------------------------------------------------------------ passing it on
+    def share_check(self, view: DocumentView) -> None:
+        """Show what could go along by mistake; offer a cleaned copy."""
+
+        def look(found: dict) -> None:
+            a = self._w.actions_
+            actions = {
+                "redact_apply": a["redact_apply"].trigger,
+                "redact_find": a["redact_find"].trigger,
+            }
+            dialog = ShareCheckDialog(self._w, found, actions)
+            if not self._w._ask(dialog) or not dialog.chosen:
+                return
+            if path := self._copy_of(view, tr("bereinigt")):
+                args = {"session": view.session, "path": str(path), "chosen": dialog.chosen}
+                self._w._run_jobs(
+                    tr("Wird bereinigt …"), [("clean_copy", args)], lambda _r: self._cleaned(path)
+                )
+
+        self._request(view, "share_check", {}, look)
+
+    def _cleaned(self, path: Path) -> None:
+        self._w.open_path(path)
+        self._w.message.show_message(
+            "success", tr("Bereinigte Kopie gespeichert und geprüft: {0}").format(path.name)
+        )
 
     # ------------------------------------------------------------ password
     def set_password(self, view: DocumentView) -> None:
