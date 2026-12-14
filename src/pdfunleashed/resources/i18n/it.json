@@ -298,6 +298,32 @@
   "Bild kopieren": "Copia immagine",
   "Text kopieren": "Copia testo"
  },
+ "Assistant": {
+  "Angehalten.": "Interrotto.",
+  "Anhalten": "Interrompi",
+  "Antworten": "Risposte",
+  "Das Dokument enthält keinen Text. Bei einem Scan zuerst den Text erkennen.": "Il documento non contiene testo. Per una scansione, riconosca prima il testo.",
+  "Das steht nicht im Dokument.": "Non è nel documento.",
+  "Die KI kann sich irren. Prüfen Sie die genannten Stellen.": "L'IA può sbagliare. Verifichi i passaggi indicati.",
+  "Frage zum Dokument": "Domanda sul documento",
+  "Fragen": "Chiedi",
+  "Fragen Sie etwas zum Dokument, oder lassen Sie es zusammenfassen. Jede Antwort zeigt die Stellen, auf die sie sich stützt.": "Faccia una domanda sul documento o lo faccia riassumere. Ogni risposta mostra i passaggi su cui si basa.",
+  "Laden …": "Scarica …",
+  "Leeren": "Svuota",
+  "Liest Teil {0} von {1} …": "Lettura della parte {0} di {1} …",
+  "Liest das Dokument …": "Lettura del documento …",
+  "Liest das Dokument … {0} %": "Lettura del documento … {0} %",
+  "Lädt das KI-Modell, das danach ohne Internet auf diesem Computer läuft.": "Scarica il modello di IA, che poi funziona senza Internet su questo computer.",
+  "Ohne Angabe der Stelle. Bitte im Dokument prüfen.": "Senza indicazione del passaggio. Verifichi nel documento.",
+  "Quellen:": "Fonti:",
+  "S. {0}": "p. {0}",
+  "Schreibt …": "Scrittura …",
+  "Sucht passende Stellen …": "Ricerca dei passaggi pertinenti …",
+  "Zum Beispiel: «Wie lange ist die Kündigungsfrist?»": "Per esempio: «Qual è il termine di disdetta?»",
+  "Zusammenfassen": "Riassumi",
+  "Zusammenfassung": "Riassunto",
+  "Zusammengefasst sind die ersten {0} Seiten.": "Sono riassunte solo le prime {0} pagine."
+ },
  "Attachments": {
   "Anhang entfernen": "Rimuovi allegato",
   "Anhang speichern": "Salva allegato",
@@ -957,12 +983,14 @@
  "LocalAi": {
   "Abbrechen": "Annulla",
   "Abgebrochen.": "Annullato.",
+  "Beantwortet Fragen zum Dokument und fasst es zusammen. Jede Antwort zeigt die Stellen, auf die sie sich stützt.": "Risponde alle domande sul documento e lo riassume. Ogni risposta mostra i passaggi su cui si basa.",
   "Dafür braucht es ein KI-Modell von {0}. Es wird einmal geladen und läuft danach ohne Internet auf diesem Computer. Ihre Dokumente verlassen ihn nie.": "Serve un modello di IA di {0}. Viene scaricato una sola volta e poi funziona senza Internet su questo computer. I suoi documenti non lo lasciano mai.",
   "Das Laden hat nicht geklappt. Ist der Computer mit dem Internet verbunden?": "Il download non è riuscito. Il computer è connesso a Internet?",
   "Die KI läuft auf diesem Computer, ohne Internet. Jede Funktion braucht ein Modell, das einmal geladen wird.": "L'IA funziona su questo computer, senza Internet. Ogni funzione ha bisogno di un modello, scaricato una sola volta.",
   "Entfernen": "Rimuovi",
   "Findet Personen, Firmen, Adressen und Geburtsdaten, auch ohne festes Muster, zum Schwärzen und vor dem Weitergeben.": "Trova persone, aziende, indirizzi e date di nascita, anche senza un formato fisso, per oscurare e prima di inoltrare.",
   "Findet Stellen, die dasselbe meinen, auch mit anderen Worten oder in einer anderen Sprache.": "Trova i passaggi che intendono la stessa cosa, anche con altre parole o in un'altra lingua.",
+  "Fragen zum Dokument": "Domande sul documento",
   "Geladen, {0}": "Scaricato, {0}",
   "KI-Funktionen": "Funzioni IA",
   "Laden": "Scarica",
@@ -975,6 +1003,7 @@
   "Schliessen": "Chiudi",
   "Suche nach Bedeutung": "Ricerca per significato",
   "Wird geladen …": "Download in corso …",
+  "{0} GB": "{0} GB",
   "{0} MB": "{0} MB",
   "{0} von {1}": "{0} di {1}"
  },
@@ -1558,6 +1587,7 @@
  },
  "SidePanel": {
   "Anhänge": "Allegati",
+  "Assistent": "Assistente",
   "Kommentare": "Commenti",
   "Lesezeichen": "Segnalibri",
   "Seiten": "Pagine"

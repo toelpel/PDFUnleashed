@@ -80,5 +80,22 @@ def test_the_manifest_pins_every_file():
     for name in models.NAMES:
         spec = models.MANIFEST[name]
         assert len(spec["revision"]) == 40 and spec["license"] in ("MIT", "Apache-2.0")
-        assert set(spec["files"]) == {"model.onnx", "tokenizer.json"}
+        assert "tokenizer.json" in spec["files"]
         assert all(len(f["sha256"]) == 64 and f["size"] > 0 for f in spec["files"].values())
+        assert all(n in models.NAMES for n in spec.get("needs", ()))
+
+
+def test_a_model_comes_with_those_it_needs(tmp_path):
+    from pdfunleashed.ui.local_ai import needed
+
+    data = tmp_path / "data"
+    assistant = models.model(data, "assistant")
+    assert [m.name for m in needed(assistant)] == ["meaning", "assistant"]
+    meaning = models.model(data, "meaning")
+    meaning.folder.mkdir(parents=True)
+    for name, f in meaning.spec["files"].items():
+        with (meaning.folder / name).open("wb") as out:
+            out.truncate(f["size"])  # sparse: as big as the real file, without its bytes
+    (meaning.folder / models.DONE).write_text(meaning.spec["revision"], "utf-8")
+    assert meaning.installed
+    assert [m.name for m in needed(assistant)] == ["assistant"]

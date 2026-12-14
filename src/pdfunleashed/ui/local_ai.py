@@ -43,6 +43,8 @@ def tr(text: str) -> str:
 
 
 def _mb(size: int) -> str:
+    if size >= 1e9:
+        return tr("{0} GB").format(f"{size / 1e9:.1f}")
     return tr("{0} MB").format(round(size / 1e6))
 
 
@@ -60,6 +62,11 @@ def titles() -> dict[str, tuple[str, str]]:
             tr("Findet Stellen, die dasselbe meinen, auch mit anderen Worten oder in einer "
                "anderen Sprache."),
         ),
+        "assistant": (
+            tr("Fragen zum Dokument"),
+            tr("Beantwortet Fragen zum Dokument und fasst es zusammen. Jede Antwort zeigt die "
+               "Stellen, auf die sie sich stützt."),
+        ),
         "personal": (
             tr("Namen, Firmen und Adressen finden"),
             tr("Findet Personen, Firmen, Adressen und Geburtsdaten, auch ohne festes Muster, "
@@ -74,16 +81,20 @@ class _Loader(QObject):
     moved = Signal(int, int)
     ended = Signal(str)  # "" when done, else why not
 
-    def __init__(self, model: models.Model):
+    def __init__(self, wanted: list[models.Model]):
         super().__init__()
-        self.model, self.stop = model, False
+        self.wanted, self.stop = wanted, False
 
     def start(self) -> None:
         threading.Thread(target=self._run, daemon=True).start()
 
     def _run(self) -> None:
         try:
-            models.install(self.model, self.moved.emit, lambda: self.stop)
+            total, before = sum(m.size for m in self.wanted), 0
+            for model in self.wanted:
+                models.install(model, lambda done, _t, b=before: self.moved.emit(b + done, total),
+                               lambda: self.stop)  # fmt: skip
+                before += model.size
         except models.Stopped:
             self.ended.emit("stopped")
         except OSError, PermissionError:
@@ -92,14 +103,21 @@ class _Loader(QObject):
             self.ended.emit("")
 
 
+def needed(model: models.Model) -> list[models.Model]:
+    """The model, after those it works with (search by meaning finds the passages to answer
+    from), as far as they are not loaded."""
+    others = [models.Model(n, model.folder.with_name(n)) for n in model.spec.get("needs", ())]
+    return [m for m in [*others, model] if not m.installed] or [model]
+
+
 class ModelDialog(QDialog):
     """What a model is for, how big it is and where it comes from; loads it on request."""
 
     def __init__(self, parent: QWidget, model: models.Model):
         super().__init__(parent)
         self.model = model
+        self.wanted = needed(model)  # the model, and those it works with that are not here yet
         title, text = titles()[model.name]
-        spec = model.spec
         self.setWindowTitle(title)
         self.setMinimumWidth(460)
         box = QVBoxLayout(self)
@@ -111,13 +129,15 @@ class ModelDialog(QDialog):
         how = label(
             tr("Dafür braucht es ein KI-Modell von {0}. Es wird einmal geladen und läuft danach "
                "ohne Internet auf diesem Computer. Ihre Dokumente verlassen ihn nie.").format(
-                _mb(model.size)
+                _mb(sum(m.size for m in self.wanted))
             ),
         )  # fmt: skip
         how.setWordWrap(True)
         box.addWidget(how)
-        source = label(tr("Modell {0}, Lizenz {1}, von huggingface.co").format(
-            spec["model"], spec["license"]), "secondary")  # fmt: skip
+        source = label("\n".join(
+            tr("Modell {0}, Lizenz {1}, von huggingface.co").format(
+                m.spec["model"], m.spec["license"]) for m in self.wanted
+        ), "secondary")  # fmt: skip
         source.setWordWrap(True)
         box.addWidget(source)
         self.bar = QProgressBar()
@@ -147,7 +167,7 @@ class ModelDialog(QDialog):
         self.status.show()
         self.status.setText(tr("Wird geladen …"))
         _fit(self)
-        self._loader = _Loader(self.model)
+        self._loader = _Loader(self.wanted)
         self._loader.moved.connect(self._moved)
         self._loader.ended.connect(self._ended)
         self._loader.start()
@@ -279,9 +299,9 @@ class LocalAi(QObject):
     def offer(self, name: str) -> bool:
         """Whether the model is here, after offering to load it."""
         target = self.model(name)
-        return (
-            target.installed or ModelDialog(self._w, target).exec() == QDialog.DialogCode.Accepted
-        )
+        if all(m.installed for m in needed(target)):
+            return True
+        return ModelDialog(self._w, target).exec() == QDialog.DialogCode.Accepted
 
     def overview(self) -> None:
         ModelsDialog(self._w, self.data).exec()
@@ -364,6 +384,11 @@ class LocalAi(QObject):
         ask_words()
 
 
+TOP = 8  # hits at most
+CLOSE = 0.1  # how far below the best hit others may lie
+LEAST = 0.46  # below this nothing is meant, however good it is among the rest
+
+
 class MeaningSearch(QObject):
     """Search by meaning in one document: compares the question with every passage.
 
@@ -371,9 +396,6 @@ class MeaningSearch(QObject):
     the next question takes a moment only. Hits come best first.
     """
 
-    TOP = 8  # hits at most
-    CLOSE = 0.1  # how far below the best hit others may lie
-    LEAST = 0.46  # below this nothing is meant, however good it is among the rest
     PAGES = 6  # pages read in one go
 
     def __init__(self, ai: LocalAi, worker: WorkerClient, session: str):
@@ -398,9 +420,11 @@ class MeaningSearch(QObject):
 
     def search(
         self, query: str, pages: list[dict], moved: Callable[[int, int], None],
-        done: Callable[[list], None], failed: Callable[[str], None],
+        done: Callable[[list], None], failed: Callable[[str], None], *, top: int = TOP,
+        close: float = CLOSE, least: float = LEAST,
     ) -> None:  # fmt: skip
-        """``done([(page, rects, text, score), ...])``, best first; ``moved(read, of)``."""
+        """``done([(page, rects, text, score), ...])``, best first; ``moved(read, of)``.
+        At most ``top`` hits, within ``close`` of the best and not below ``least``."""
         self.stop()
         run = self._run
         folder = str(self._ai.model("meaning").folder)
@@ -463,8 +487,8 @@ class MeaningSearch(QObject):
             scored.sort(reverse=True)
             best = scored[0][0] if scored else 0.0
             hits = []
-            for score, n, i in scored[: self.TOP]:
-                if score < max(self.LEAST, best - self.CLOSE):
+            for score, n, i in scored[:top]:
+                if score < max(least, best - close):
                     break
                 text, rects = self._known[keys[n]][0][i]
                 hits.append((n, rects, text, score))

@@ -62,7 +62,7 @@ und nicht bloss verdeckt. Oder die Datei mit einem Passwort verschlüsseln.
 | | |
 |---|---|
 | ✍️ **Unterschreiben und ausfüllen** | Unterschrift zeichnen, schreiben oder fotografieren; Kürzel auf allen Seiten; Formulare ausfüllen, auch gedruckte ohne Felder, aus gedruckten Formularen echte Formularfelder machen oder Felder selbst zeichnen |
-| ✨ **KI auf Ihrem Computer** | Nach Bedeutung suchen, auch in anderen Sprachen; Namen, Firmen und Adressen zum Schwärzen finden. Ohne Internet, das Modell wird beim ersten Gebrauch geladen |
+| ✨ **KI auf Ihrem Computer** | Fragen zum Dokument stellen und es zusammenfassen lassen, mit Verweis auf die Stellen; nach Bedeutung suchen, auch in anderen Sprachen; Namen, Firmen und Adressen zum Schwärzen finden. Ohne Internet, das Modell wird beim ersten Gebrauch geladen |
 | 🔎 **Vor dem Weitergeben prüfen** | Zeigt vergessene Kommentare, Autor, Anhänge, Skripte, frühere Fassungen und persönliche Daten, und speichert eine bereinigte Kopie |
 | 🛡️ **Digital unterschreiben und Signaturen prüfen** | Mit eigenem Zertifikat oder einer Zertifikatdatei unterschreiben, frühere Signaturen bleiben gültig; prüfen, wer ein PDF signiert hat und ob es seither unverändert ist, ohne Internet |
 | 🌐 **Vier Sprachen** | Deutsch, Französisch, Italienisch und Englisch; wie Windows oder unter Datei › Sprache |

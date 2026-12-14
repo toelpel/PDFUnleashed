@@ -22,5 +22,24 @@
       "tokenizer.json": {"path": "tokenizer.json", "size": 16331948,
                          "sha256": "914bd3c8fb7b525af9e23b60d0ec7b1248ddb2b99014efd9c02ebeb022f8cab7"}
     }
+  },
+  "assistant": {
+    "model": "Qwen/Qwen3.5-2B",
+    "license": "Apache-2.0",
+    "repo": "onnx-community/Qwen3.5-2B-ONNX",
+    "revision": "315216e893038beefcc6eba41ac168913dd0d879",
+    "needs": ["meaning"],
+    "files": {
+      "decoder_model_merged_q4.onnx": {"path": "onnx/decoder_model_merged_q4.onnx", "size": 885982,
+        "sha256": "33f9c1311878df2140e7286f76d9e3acb29d77d91f724210674b0b63d8330df5"},
+      "decoder_model_merged_q4.onnx_data": {"path": "onnx/decoder_model_merged_q4.onnx_data", "size": 1209126912,
+        "sha256": "c6f4807e1287961a354b0bc6f8d4c68c658f707a9541e771a297dfefaf4a1e14"},
+      "embed_tokens_q4.onnx": {"path": "onnx/embed_tokens_q4.onnx", "size": 857,
+        "sha256": "0255dd844858758f452d9678f1e2c91db178f21b7da254d29b12e7fe3d23e305"},
+      "embed_tokens_q4.onnx_data": {"path": "onnx/embed_tokens_q4.onnx_data", "size": 325795840,
+        "sha256": "9a6404d9b1c79ffc038d5c28deec04d419efb4594125453c991be38b4522ecb6"},
+      "tokenizer.json": {"path": "tokenizer.json", "size": 19226111,
+        "sha256": "89da80cc6689bef4d90cc1028249436975ffb0814618f1d93c65310e05801a9b"}
+    }
   }
 }

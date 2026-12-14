@@ -19,6 +19,7 @@ Runtime inventory, generated from the lockfile (`uv run pip-licenses`), checked 
 | Licence | Model |
 |---|---|
 | MIT | BAAI/bge-m3, as ONNX int8 by Xenova (`Xenova/bge-m3`), for the search by meaning |
+| Apache-2.0 | Qwen/Qwen3.5-2B, as ONNX with 4-bit weights by onnx-community (`onnx-community/Qwen3.5-2B-ONNX`), for questions and summaries (ADR-0013) |
 | Apache-2.0 | urchade/gliner_multi_pii-v1, as ONNX fp16 by onnx-community (`onnx-community/gliner_multi_pii-v1`), for names, companies and addresses; built on microsoft/mdeberta-v3-base (MIT) |
 
 The project itself is AGPL-3.0 (`LICENSE`). The portable build also contains Python (PSF-2.0).

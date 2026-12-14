@@ -16,6 +16,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from multiprocessing.connection import wait
+from typing import Any
 
 from PySide6.QtCore import QCoreApplication, QObject, QTimer, Signal, Slot
 
@@ -46,7 +47,7 @@ class _Job:
     group: object = field(compare=False)
     timeout_ms: int | None = field(compare=False)
     payload: bytes | memoryview = field(default=b"", compare=False)
-    progress: Callable[[int], None] | None = field(default=None, compare=False)
+    progress: Callable[[Any], None] | None = field(default=None, compare=False)
     cancelled: bool = field(default=False, compare=False)
     tag: object = field(default=None, compare=False)
 
@@ -82,7 +83,7 @@ class WorkerClient(QObject):
     def request(self, op: str, args: dict, done: Callback, failed: ErrorCallback | None = None,
                 *, priority: int = 5, group: object = None,
                 timeout_ms: int | None = None, payload: bytes | memoryview = b"",
-                progress: Callable[[int], None] | None = None, tag: object = None) -> None:  # fmt: skip
+                progress: Callable[[Any], None] | None = None, tag: object = None) -> None:  # fmt: skip
         job = _Job(priority, next(self._seq), op, args, done, failed, group, timeout_ms, payload,
                    progress=progress, tag=tag)  # fmt: skip
         heapq.heappush(self._queue, job)
@@ -94,6 +95,15 @@ class WorkerClient(QObject):
         heapq.heapify(self._queue)
         if self._current and self._current.group == group:
             self._current.cancelled = True
+
+    def interrupt(self, group: object) -> None:
+        """Drop the jobs of a group, and ask the one running to end early, for a worker that
+        listens while it works (the AI process does); its answer is discarded."""
+        self.cancel(group)
+        if self._current and self._current.group == group and self._conn is not None:
+            self._current.cancelled = True
+            with contextlib.suppress(OSError):
+                self._conn.send_bytes(encode({"op": "stop"}))
 
     def cancel_except(self, group: object, wanted: set) -> set:
         """Drop the queued jobs of a group whose tag is not wanted any more; return their tags.

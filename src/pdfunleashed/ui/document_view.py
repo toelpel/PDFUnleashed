@@ -82,6 +82,7 @@ class DocumentView(QWidget):
         self.signature_confirmed = False
         self.scanned = False  # only pictures so far
         self.busy = ""  # what is being done right now, empty if nothing
+        self.assistant = None  # questions about the document, given by the window
 
         self.canvas = PageCanvas(worker, self.session)
         self.model = PageModel(self)

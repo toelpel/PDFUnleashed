@@ -26,7 +26,7 @@ from .icons import icon
 from .pages import PageList
 
 _DATA = Qt.ItemDataRole.UserRole
-PAGES, BOOKMARKS, COMMENTS, ATTACHMENTS = range(4)
+PAGES, BOOKMARKS, COMMENTS, ATTACHMENTS, ASSISTANT = range(5)
 NAMED = 240  # pixels; narrower, the tabs show pictures only
 
 
@@ -410,9 +410,12 @@ class SidePanel(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         self.bookmarks, self.comments = Bookmarks(), Comments()
         self.attachments = Attachments()
+        from .assistant import AssistantPanel
+
+        self.assistant = AssistantPanel()
         self.outline = self.bookmarks.tree
         self._stack = QStackedWidget()
-        for w in (pages, self.bookmarks, self.comments, self.attachments):
+        for w in (pages, self.bookmarks, self.comments, self.attachments, self.assistant):
             self._stack.addWidget(w)
         head = QWidget(objectName="toolRow")
         head.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
@@ -423,7 +426,9 @@ class SidePanel(QWidget):
         self._outline_tab = self._tab(self.tr("Lesezeichen"), "bookmark", BOOKMARKS)
         self.comments_tab = self._tab(self.tr("Kommentare"), "message-square", COMMENTS)
         self.attachments_tab = self._tab(self.tr("Anhänge"), "paperclip", ATTACHMENTS)
-        self._tabs = (self._pages_tab, self._outline_tab, self.comments_tab, self.attachments_tab)
+        self.assistant_tab = self._tab(self.tr("Assistent"), "sparkles", ASSISTANT)
+        self._tabs = (self._pages_tab, self._outline_tab, self.comments_tab, self.attachments_tab,
+                      self.assistant_tab)  # fmt: skip
         for tab in self._tabs:
             row.addWidget(tab)
             tab.toggled.connect(self._name)

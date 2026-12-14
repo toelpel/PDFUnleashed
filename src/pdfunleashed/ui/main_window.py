@@ -41,6 +41,7 @@ from pdfunleashed.infrastructure.worker.client import WorkerClient
 
 from . import dialogs, i18n, page_dialogs, theme
 from .actions import ActionRegistry
+from .assistant import Assistant
 from .batch import Batch
 from .batch_dialog import BatchDialog
 from .clean_dialog import CleanDialog
@@ -66,7 +67,7 @@ from .replace_dialog import ReplaceDialog
 from .ribbon import Ribbon
 from .setup_dialogs import Installer, confirm_install
 from .shrink_dialog import ShrinkDialog
-from .side_panel import ATTACHMENTS
+from .side_panel import ASSISTANT, ATTACHMENTS
 from .signatures_dialog import SignaturesDialog, summary
 from .speech_bar import SpeechBar
 from .status_bar import StatusBar
@@ -592,8 +593,11 @@ class MainWindow(QMainWindow):
     def _new_view(self, path: Path, folder: Path) -> DocumentView:
         view = DocumentView(self._worker, self.actions_, path, folder, self._recogniser, self)
         view.canvas.verticalScrollBar().valueChanged.connect(lambda _=0: self._scroll_along(view))
-        view.search.use_ai(MeaningSearch(self.ai, self._worker, view.session),
-                           lambda: self.ai.offer("meaning"), lambda: view.model.pages)  # fmt: skip
+        meanings = MeaningSearch(self.ai, self._worker, view.session)
+        view.search.use_ai(meanings, lambda: self.ai.offer("meaning"), lambda: view.model.pages)
+        view.assistant = Assistant(view.side.assistant, self.ai, self._worker, view.session,
+                                   view.canvas, meanings, lambda: view.model.pages)  # fmt: skip
+        view.side.shown.connect(lambda n: n == ASSISTANT and view.assistant.refresh())
         view.hide()
         return view
 
@@ -744,6 +748,8 @@ class MainWindow(QMainWindow):
             return
         self._keep_place(view)
         view.release()
+        if view.assistant:
+            view.assistant.close()
         self._worker.request(
             "close",
             {"session": view.session},

@@ -11,6 +11,9 @@ Was sich für Benutzerinnen und Benutzer ändert. Die neuste Version steht zuobe
     wonach Sie fragen, auch mit anderen Worten oder in einer anderen Sprache, die beste zuerst
   - **Namen, Firmen, Adressen und Geburtsdaten** findet Schützen › Suchen jetzt auch ohne festes Muster,
     zum Schwärzen. Ist das Modell geladen, zählt sie auch Vor dem Weitergeben prüfen mit
+  - **Fragen zum Dokument:** Im neuen Reiter **Assistent** der Seitenleiste beantwortet ein kleines
+    Sprachmodell Fragen zum Dokument und fasst es zusammen. Jede Antwort nennt die Stellen, auf die sie
+    sich stützt; ein Klick zeigt sie im Dokument. Steht etwas nicht drin, sagt es das
 - **Digital unterschreiben** (Schützen › Signatur): unterschreibt ein PDF mit einem eigenen Zertifikat
   oder einer Zertifikatdatei (.pfx, .p12), auf Wunsch mit sichtbarem Vermerk an der Stelle, die Sie
   wählen. Die unterschriebene Kopie wird vor dem Speichern geprüft; frühere Signaturen bleiben gültig.

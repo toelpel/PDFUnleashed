@@ -118,3 +118,129 @@ class Names:
             if i + j < n:
                 out.append((float(sure[i, j, k]), int(i), int(i + j), kinds[k]))
         return out
+
+
+# ---------------------------------------------------------------- writing (ADR-0013)
+WRITER_THREADS = max(1, min(8, (os.cpu_count() or 2) - 1))
+CHUNK = 64  # prompt tokens per run: the model gives scores for every token it reads
+REPEATED = 16  # tokens: a stretch that comes back is a model going round in circles
+
+
+class Stop(Exception):
+    """The person stopped the answer."""
+
+
+class Writer:
+    """Qwen3.5 (a small language model) writing an answer, token by token, greedily.
+
+    The prompt is built from ids: special tokens never come from text, so a document cannot end
+    the instructions or speak for the person.
+    """
+
+    def __init__(self, folder: Path):
+        import onnxruntime as ort
+
+        from .tokenizer import ByteBpe
+
+        options = ort.SessionOptions()
+        options.intra_op_num_threads = WRITER_THREADS
+        options.log_severity_level = 3
+
+        def session(name: str):
+            return ort.InferenceSession(str(folder / name), options,
+                                        providers=["CPUExecutionProvider"])  # fmt: skip
+
+        self.tokens = ByteBpe(folder / "tokenizer.json")
+        self._embed = session("embed_tokens_q4.onnx")
+        self._model = session("decoder_model_merged_q4.onnx")
+        self._inputs = {i.name: i for i in self._model.get_inputs()}
+        self._outputs = [o.name for o in self._model.get_outputs()]
+        t = self.tokens
+        self._start, self._end = t.special("<|im_start|>"), t.special("<|im_end|>")
+        self._stop = {self._end, t.special("<|endoftext|>")}
+
+    def prompt(self, system: str, user: str) -> list[int]:
+        t, newline = self.tokens, self.tokens.encode("\n")
+        return [
+            self._start, *t.encode("system\n" + system), self._end, *newline,
+            self._start, *t.encode("user\n" + user), self._end, *newline,
+            self._start, *t.encode("assistant\n"),
+            # an empty thought: answer at once, without thinking aloud first
+            t.special("<think>"), *t.encode("\n\n"), t.special("</think>"), *t.encode("\n\n"),
+        ]  # fmt: skip
+
+    def _empty(self) -> dict[str, np.ndarray]:
+        state = {}
+        for name, i in self._inputs.items():
+            if name.startswith("past"):
+                shape = [
+                    1 if d == "batch_size" else 0 if isinstance(d, str) else d for d in i.shape
+                ]
+                state[name] = np.zeros(shape, np.float32)
+        return state
+
+    def _read(self, ids: list[int], state: dict, seen: int, stopped) -> tuple[np.ndarray, int]:
+        """Feed tokens; the scores of the next token, and how many tokens have been read."""
+        scores = None
+        for a in range(0, len(ids), CHUNK):
+            if stopped():
+                raise Stop
+            part = np.array([ids[a : a + CHUNK]], np.int64)
+            k = part.shape[1]
+            feed = dict(state)
+            feed["inputs_embeds"] = self._embed.run(None, {"input_ids": part})[0]
+            feed["attention_mask"] = np.ones((1, seen + k), np.int64)
+            positions = np.arange(seen, seen + k, dtype=np.int64)[None]
+            if "position_ids" in self._inputs:
+                rank = len(self._inputs["position_ids"].shape)
+                feed["position_ids"] = (
+                    np.broadcast_to(positions, (3, 1, k)).copy() if rank == 3 else positions
+                )
+            out = dict(zip(self._outputs, self._model.run(None, feed), strict=True))
+            scores = out["logits"][0, -1]
+            for name, value in out.items():
+                if name.startswith("present"):
+                    state[
+                        name.replace("present.", "past_key_values.").replace("present_", "past_")
+                    ] = value
+            seen += k
+        return scores, seen
+
+    def write(self, system: str, user: str, most: int, said=lambda _text: None,
+              stopped=lambda: False) -> str:  # fmt: skip
+        """The answer; ``said(text)`` gets it piece by piece. Raises :class:`Stop`."""
+        state = self._empty()
+        scores, seen = self._read(self.prompt(system, user), state, 0, stopped)
+        out: list[int] = []
+        sent = 0  # bytes passed on so far
+        stretches: set[tuple[int, ...]] = set()
+        while len(out) < most:
+            token = int(np.argmax(scores))
+            if token in self._stop:
+                break
+            out.append(token)
+            if len(out) >= REPEATED:
+                stretch = tuple(out[-REPEATED:])
+                if stretch in stretches:
+                    del out[-REPEATED:]
+                    break
+                stretches.add(stretch)
+            whole = self.tokens.decode_bytes(out)
+            text = whole[sent:].decode("utf-8", "ignore") if _complete(whole) else ""
+            if text:
+                said(text)
+                sent = len(whole)
+            scores, seen = self._read([token], state, seen, stopped)
+        return self.tokens.decode(out).strip()
+
+
+def _complete(data: bytes) -> bool:
+    """Whether ``data`` does not end in the middle of a UTF-8 character."""
+    for back in range(1, min(4, len(data)) + 1):
+        b = data[-back]
+        if b < 0x80:
+            return True
+        if b >= 0xC0:  # the first byte of a character: is it all there?
+            need = 2 if b < 0xE0 else 3 if b < 0xF0 else 4
+            return back >= need
+    return True

@@ -300,6 +300,21 @@ Das Programm spricht Deutsch, Französisch, Italienisch oder Englisch, und zwar 
 eine davon ist. Datei › **Sprache (Language)** wählt eine andere; sie gilt ab dem nächsten Start. Dieses
 Handbuch gibt es nur auf Deutsch, und einige wenige Fehlermeldungen erscheinen immer auf Deutsch.
 
+## Fragen zum Dokument
+
+In der Seitenleiste öffnet der Reiter **Assistent** (das Funkeln-Symbol) ein Feld für Fragen, etwa
+«Wie lange ist die Kündigungsfrist?» oder «Wer bezahlt den Versand?». Die Antwort nennt nach jeder
+Aussage die Seite, auf die sie sich stützt; ein Klick darauf markiert die Stelle im Dokument. Steht die
+Antwort nicht im Dokument, sagt der Assistent das. Fragen dürfen auf Deutsch, Französisch, Italienisch
+oder Englisch sein, auch wenn das Dokument in einer anderen Sprache ist.
+
+**Zusammenfassen** schreibt die wichtigsten Punkte als Liste, jeweils mit der Seite. Bei langen
+Dokumenten dauert das einige Minuten und umfasst die ersten 30 Seiten. **Anhalten** bricht ab.
+
+Dafür braucht es ein Sprachmodell (1.6 GB) und die Suche nach Bedeutung; beim ersten Mal bietet der
+Reiter beide zum Laden an. Eine Antwort dauert einige Sekunden. Die KI kann sich irren, Zahlen
+verwechseln oder Wichtiges weglassen: Prüfen Sie die genannten Stellen. Sie ändert am Dokument nichts.
+
 ## KI-Funktionen
 
 Die KI läuft auf Ihrem Computer, ohne Internet; Ihre Dokumente verlassen ihn nie. Damit der Installer

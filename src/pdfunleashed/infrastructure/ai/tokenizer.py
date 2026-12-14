@@ -148,3 +148,166 @@ class Tokenizer:
             ids.extend(pieces)
             owners.extend([n] * len(pieces))
         return [*ids, self.last], [*owners, None]
+
+
+# ---------------------------------------------------------------- byte-level BPE (ADR-0013)
+def _byte_chars() -> dict[int, str]:
+    """GPT-2's map of the 256 bytes to printable characters."""
+    shown = [*range(33, 127), *range(161, 173), *range(174, 256)]
+    out, extra = {}, 0
+    for b in range(256):
+        if b in shown:
+            out[b] = chr(b)
+        else:
+            out[b] = chr(256 + extra)
+            extra += 1
+    return out
+
+
+_CATEGORIES: dict[str, str] = {}  # "L" -> "a-zA-Z…" as ranges for a character class
+
+
+def _category(name: str) -> str:
+    r"""Python's ``re`` has no ``\p{…}``: the characters of a Unicode category, as ranges."""
+    if name not in _CATEGORIES:
+        import unicodedata
+
+        ranges: list[list[int]] = []
+        for code in range(0x110000):
+            if unicodedata.category(chr(code)).startswith(name):
+                if ranges and ranges[-1][1] == code - 1:
+                    ranges[-1][1] = code
+                else:
+                    ranges.append([code, code])
+        _CATEGORIES[name] = "".join(
+            re.escape(chr(a)) if a == b else f"{re.escape(chr(a))}-{re.escape(chr(b))}"
+            for a, b in ranges
+        )
+    return _CATEGORIES[name]
+
+
+def _python_pattern(pattern: str) -> str:
+    r"""A Rust/Oniguruma pattern with ``\p{L}`` and the like, as Python understands it."""
+    out, inside, i = [], False, 0
+    while i < len(pattern):
+        c = pattern[i]
+        if c == "\\" and i + 1 < len(pattern):
+            if pattern[i + 1] in "pP" and i + 2 < len(pattern) and pattern[i + 2] == "{":
+                end = pattern.index("}", i)
+                chars = _category(pattern[i + 3 : end])
+                negated = pattern[i + 1] == "P"
+                if inside:
+                    if negated:
+                        raise ValueError(r"\P{…} inside a character class")
+                    out.append(chars)
+                else:
+                    out.append(f"[{'^' if negated else ''}{chars}]")
+                i = end + 1
+                continue
+            out.append(pattern[i : i + 2])
+            i += 2
+            continue
+        if c == "[" and not inside:
+            inside = True
+        elif c == "]" and inside and out and out[-1] not in ("[", "[^"):
+            inside = False
+        out.append(c)
+        i += 1
+    return "".join(out)
+
+
+class ByteBpe:
+    """The byte-level BPE of GPT-style models (Qwen, Phi), read from a ``tokenizer.json``.
+
+    Special tokens are never read from text: a document that contains ``<|im_end|>`` stays text.
+    The prompt puts them in by id (:meth:`special`).
+    """
+
+    def __init__(self, path: Path):
+        import unicodedata
+
+        spec = json.loads(path.read_text("utf-8"))
+        model = spec["model"]
+        if model["type"] != "BPE":
+            raise ValueError("not a BPE tokenizer")
+        self._ids: dict[str, int] = model["vocab"]
+        self._ranks = {
+            tuple(m.split(" ", 1)) if isinstance(m, str) else tuple(m): n
+            for n, m in enumerate(model["merges"])
+        }
+        self._ignore_merges = bool(model.get("ignore_merges"))
+        self.specials = {a["content"]: a["id"] for a in spec.get("added_tokens", ())}
+        self._tokens = {n: t for t, n in self._ids.items()} | {
+            n: t for t, n in self.specials.items()
+        }
+        normalizer = spec.get("normalizer") or {}
+        kinds = [n.get("type") for n in normalizer.get("normalizers", [normalizer])]
+        self._nfc = "NFC" in kinds
+        if any(k not in (None, "NFC") for k in kinds):
+            raise ValueError(f"normalizer not supported: {kinds}")
+        self._unicodedata = unicodedata
+        pre = spec.get("pre_tokenizer") or {}
+        splits = [p for p in pre.get("pretokenizers", [pre]) if p.get("type") == "Split"]
+        how = (splits[0].get("behavior"), splits[0].get("invert")) if len(splits) == 1 else None
+        if how not in (("Isolated", False), ("Removed", True)):
+            raise ValueError("pre-tokenizer not supported")
+        self._gaps = how[0] == "Isolated"  # else only what the pattern matches is kept
+        self._split = re.compile(_python_pattern(splits[0]["pattern"]["Regex"]))
+        self._bytes = _byte_chars()
+        self._back = {c: b for b, c in self._bytes.items()}
+        self._cache: dict[str, list[int]] = {}
+        self._special_ids = set(self.specials.values())
+
+    def special(self, name: str) -> int:
+        return self.specials[name]
+
+    def _word(self, word: str) -> list[int]:
+        if (hit := self._cache.get(word)) is not None:
+            return hit
+        if self._ignore_merges and word in self._ids:
+            out = [self._ids[word]]
+        else:
+            parts = list(word)
+            ranks = self._ranks
+            while len(parts) > 1:
+                best, at = None, -1
+                for i in range(len(parts) - 1):
+                    rank = ranks.get((parts[i], parts[i + 1]))
+                    if rank is not None and (best is None or rank < best):
+                        best, at = rank, i
+                if best is None:
+                    break
+                parts[at : at + 2] = [parts[at] + parts[at + 1]]
+            out = [self._ids[p] for p in parts]
+        if len(self._cache) < 100_000:
+            self._cache[word] = out
+        return out
+
+    def encode(self, text: str) -> list[int]:
+        if self._nfc:
+            text = self._unicodedata.normalize("NFC", text)
+        pieces, at = [], 0
+        for m in self._split.finditer(text):
+            if m.start() > at and self._gaps:  # what the pattern leaves is a piece of its own
+                pieces.append(text[at : m.start()])
+            pieces.append(m[0])
+            at = m.end()
+        if at < len(text) and self._gaps:
+            pieces.append(text[at:])
+        out: list[int] = []
+        for piece in pieces:
+            out.extend(self._word("".join(self._bytes[b] for b in piece.encode("utf-8"))))
+        return out
+
+    def decode_bytes(self, ids: list[int]) -> bytes:
+        """The bytes of tokens; a character may be cut in two between calls."""
+        out = bytearray()
+        for n in ids:
+            if n in self._special_ids:
+                continue
+            token = self._tokens.get(n, "")
+            out.extend(self._back[c] for c in token)
+        return bytes(out)
+
+    def decode(self, ids: list[int]) -> str:
+        return self.decode_bytes(ids).decode("utf-8", "replace")

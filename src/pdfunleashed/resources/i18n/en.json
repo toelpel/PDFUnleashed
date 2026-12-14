@@ -298,6 +298,32 @@
   "Bild kopieren": "Copy image",
   "Text kopieren": "Copy text"
  },
+ "Assistant": {
+  "Angehalten.": "Stopped.",
+  "Anhalten": "Stop",
+  "Antworten": "Answers",
+  "Das Dokument enthält keinen Text. Bei einem Scan zuerst den Text erkennen.": "The document contains no text. For a scan, recognise the text first.",
+  "Das steht nicht im Dokument.": "That is not in the document.",
+  "Die KI kann sich irren. Prüfen Sie die genannten Stellen.": "The AI can be wrong. Check the passages it names.",
+  "Frage zum Dokument": "Question about the document",
+  "Fragen": "Ask",
+  "Fragen Sie etwas zum Dokument, oder lassen Sie es zusammenfassen. Jede Antwort zeigt die Stellen, auf die sie sich stützt.": "Ask something about the document, or have it summarised. Every answer shows the passages it is based on.",
+  "Laden …": "Download …",
+  "Leeren": "Clear",
+  "Liest Teil {0} von {1} …": "Reading part {0} of {1} …",
+  "Liest das Dokument …": "Reading the document …",
+  "Liest das Dokument … {0} %": "Reading the document … {0} %",
+  "Lädt das KI-Modell, das danach ohne Internet auf diesem Computer läuft.": "Downloads the AI model, which then runs on this computer without the internet.",
+  "Ohne Angabe der Stelle. Bitte im Dokument prüfen.": "No passage named. Please check in the document.",
+  "Quellen:": "Sources:",
+  "S. {0}": "p. {0}",
+  "Schreibt …": "Writing …",
+  "Sucht passende Stellen …": "Looking for the relevant passages …",
+  "Zum Beispiel: «Wie lange ist die Kündigungsfrist?»": "For example: “How long is the notice period?”",
+  "Zusammenfassen": "Summarise",
+  "Zusammenfassung": "Summary",
+  "Zusammengefasst sind die ersten {0} Seiten.": "Only the first {0} pages are summarised."
+ },
  "Attachments": {
   "Anhang entfernen": "Remove attachment",
   "Anhang speichern": "Save attachment",
@@ -957,12 +983,14 @@
  "LocalAi": {
   "Abbrechen": "Cancel",
   "Abgebrochen.": "Cancelled.",
+  "Beantwortet Fragen zum Dokument und fasst es zusammen. Jede Antwort zeigt die Stellen, auf die sie sich stützt.": "Answers questions about the document and summarises it. Every answer shows the passages it is based on.",
   "Dafür braucht es ein KI-Modell von {0}. Es wird einmal geladen und läuft danach ohne Internet auf diesem Computer. Ihre Dokumente verlassen ihn nie.": "This needs an AI model of {0}. It is downloaded once and then runs on this computer without the internet. Your documents never leave it.",
   "Das Laden hat nicht geklappt. Ist der Computer mit dem Internet verbunden?": "The download did not work. Is the computer connected to the internet?",
   "Die KI läuft auf diesem Computer, ohne Internet. Jede Funktion braucht ein Modell, das einmal geladen wird.": "The AI runs on this computer, without the internet. Each feature needs a model that is downloaded once.",
   "Entfernen": "Remove",
   "Findet Personen, Firmen, Adressen und Geburtsdaten, auch ohne festes Muster, zum Schwärzen und vor dem Weitergeben.": "Finds people, companies, addresses and birth dates, even without a fixed pattern, for redacting and before passing on.",
   "Findet Stellen, die dasselbe meinen, auch mit anderen Worten oder in einer anderen Sprache.": "Finds passages that mean the same, even in other words or in another language.",
+  "Fragen zum Dokument": "Questions about the document",
   "Geladen, {0}": "Downloaded, {0}",
   "KI-Funktionen": "AI features",
   "Laden": "Download",
@@ -975,6 +1003,7 @@
   "Schliessen": "Close",
   "Suche nach Bedeutung": "Search by meaning",
   "Wird geladen …": "Downloading …",
+  "{0} GB": "{0} GB",
   "{0} MB": "{0} MB",
   "{0} von {1}": "{0} of {1}"
  },
@@ -1558,6 +1587,7 @@
  },
  "SidePanel": {
   "Anhänge": "Attachments",
+  "Assistent": "Assistant",
   "Kommentare": "Comments",
   "Lesezeichen": "Bookmarks",
   "Seiten": "Pages"

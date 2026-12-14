@@ -13,16 +13,41 @@ from pdfunleashed.infrastructure.worker.protocol import ProtocolError, decode, e
 BELOW_NORMAL = 0x4000
 
 
+def _write(conn: Connection, rid, writer, args: dict) -> dict:
+    """Write an answer, sending each piece as it comes; a «stop» message ends it early."""
+    from .running import Stop
+
+    def said(text: str) -> None:
+        conn.send_bytes(encode({"id": rid, "progress": text}))
+
+    def stopped() -> bool:
+        while conn.poll():
+            try:
+                header, _ = decode(conn.recv_bytes())
+            except ProtocolError:
+                continue
+            if header.get("op") == "stop":
+                return True
+        return False
+
+    try:
+        text = writer.write(args["system"], args["user"], int(args.get("most", 400)), said, stopped)
+    except Stop:
+        return {"text": "", "stopped": True}
+    return {"text": text, "stopped": False}
+
+
 def run(conn: Connection) -> None:
     ctypes.windll.kernel32.SetPriorityClass(ctypes.c_void_p(-1), BELOW_NORMAL)
     loaded: dict[str, object] = {}
 
     def get(kind: str, folder: str):
-        from .running import Meanings, Names
+        from .running import Meanings, Names, Writer
 
         key = f"{kind}:{folder}"
         if key not in loaded:
-            loaded[key] = (Meanings if kind == "meaning" else Names)(Path(folder))
+            made = {"meaning": Meanings, "personal": Names, "assistant": Writer}[kind]
+            loaded[key] = made(Path(folder))
         return loaded[key]
 
     while True:
@@ -44,6 +69,12 @@ def run(conn: Connection) -> None:
                 case "names":
                     found = get("personal", args["folder"]).find(args["words"], args["kinds"])
                     reply["result"] = found
+                case "write":
+                    reply["result"] = _write(
+                        conn, header.get("id"), get("assistant", args["folder"]), args
+                    )
+                case "stop":
+                    continue  # came after the answer it was meant for: nothing to stop
                 case _:
                     reply |= {"ok": False, "code": "unknown_op", "message": "Unbekannte Anfrage."}
         except (OSError, ValueError, KeyError, ImportError) as exc:
