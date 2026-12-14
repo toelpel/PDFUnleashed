@@ -2,22 +2,8 @@
 
 Was sich für Benutzerinnen und Benutzer ändert. Die neuste Version steht zuoberst.
 
-## Unveröffentlicht
+## 0.13.0
 
-- **Aufgeräumte Befehlsleiste:** Alle Tabs passen auch in ein 1280 Pixel breites Fenster, nichts
-  verschwindet mehr hinter einem Pfeil. Gleiche Wörter meinen nicht mehr Verschiedenes: Kommentieren ›
-  **Hervorheben** (statt «Markieren», das nun nur noch zum Schwärzen gehört), Extras › **Datei
-  verkleinern** (statt «Verkleinern», wie die Ansicht) und **Mehrere Dateien** (statt «Stapel», wie auf der
-  Startseite). Seiten verschieben geht mit der Maus, mit Ctrl+Shift+Pfeil oder per Rechtsklick; Zoomen in
-  der Statusleiste, mit Ctrl+Mausrad oder Ctrl+Plus/Minus
-- **Barrierefreiheit prüfen** (Schützen › Barrierefreiheit): zeigt, was Screenreadern im Weg steht, also
-  fehlende Tags, Titel und Sprache, Seiten, die nur Bilder sind, unlesbarer Text, Abbildungen ohne
-  Alternativtext, Formularfelder ohne Beschreibung und die Tab-Reihenfolge. Titel, Sprache,
-  Bildbeschreibungen und Tab-Reihenfolge lassen sich gleich ergänzen, mit Rückgängig
-- **Installation für Firmen und Skripte:** Das Setup versteht die üblichen Optionen, etwa `/quiet`,
-  `/passive`, `/dir=`, `/allusers`, `/nodesktop`, `/noupdates`, `/noai`, `/lang=` und `/log=`, und kann die
-  KI-Modelle gleich mitinstallieren, auch von einer Freigabe ohne Internet. Im Fenster lässt sich der
-  Ordner wählen. Entfernen geht auch ohne Fragen. Alle Optionen: [Installation](docs/installation.md)
 - **KI auf dem eigenen Computer**, ohne Internet und ohne Konto. Die Modelle sind nicht im Installer: Das
   Programm bietet sie beim ersten Gebrauch zum Laden an und sagt, wie gross sie sind und woher sie kommen
   (Datei › KI-Funktionen zeigt und entfernt sie). Ihre Dokumente verlassen den Computer dabei nie
@@ -28,6 +14,10 @@ Was sich für Benutzerinnen und Benutzer ändert. Die neuste Version steht zuobe
   - **Fragen zum Dokument:** Im neuen Reiter **Assistent** der Seitenleiste beantwortet ein kleines
     Sprachmodell Fragen zum Dokument und fasst es zusammen. Jede Antwort nennt die Stellen, auf die sie
     sich stützt; ein Klick zeigt sie im Dokument. Steht etwas nicht drin, sagt es das
+- **Barrierefreiheit prüfen** (Schützen › Barrierefreiheit): zeigt, was Screenreadern im Weg steht, also
+  fehlende Tags, Titel und Sprache, Seiten, die nur Bilder sind, unlesbarer Text, Abbildungen ohne
+  Alternativtext, Formularfelder ohne Beschreibung und die Tab-Reihenfolge. Titel, Sprache,
+  Bildbeschreibungen und Tab-Reihenfolge lassen sich gleich ergänzen, mit Rückgängig
 - **Digital unterschreiben** (Schützen › Signatur): unterschreibt ein PDF mit einem eigenen Zertifikat
   oder einer Zertifikatdatei (.pfx, .p12), auf Wunsch mit sichtbarem Vermerk an der Stelle, die Sie
   wählen. Die unterschriebene Kopie wird vor dem Speichern geprüft; frühere Signaturen bleiben gültig.
@@ -41,6 +31,16 @@ Was sich für Benutzerinnen und Benutzer ändert. Die neuste Version steht zuobe
 - **Vor dem Weitergeben prüfen** (Schützen › Weitergeben): zeigt, was ungewollt mitgehen könnte, etwa
   Kommentare, der Autor, Anhänge, Skripte, frühere Fassungen, persönliche Daten oder noch nicht geschwärzte
   Stellen, und speichert auf Wunsch eine bereinigte Kopie, die vor dem Speichern mit dem Original verglichen wird
+- **Installation für Firmen und Skripte:** Das Setup versteht die üblichen Optionen, etwa `/quiet`,
+  `/passive`, `/dir=`, `/allusers`, `/nodesktop`, `/noupdates`, `/noai`, `/lang=` und `/log=`, und kann die
+  KI-Modelle gleich mitinstallieren, auch von einer Freigabe ohne Internet. Im Fenster lässt sich der
+  Ordner wählen. Entfernen geht auch ohne Fragen. Alle Optionen: [Installation](docs/installation.md)
+- **Aufgeräumte Befehlsleiste:** Alle Tabs passen auch in ein 1280 Pixel breites Fenster, nichts
+  verschwindet mehr hinter einem Pfeil. Gleiche Wörter meinen nicht mehr Verschiedenes: Kommentieren ›
+  **Hervorheben** (statt «Markieren», das nun nur noch zum Schwärzen gehört), Extras › **Datei
+  verkleinern** (statt «Verkleinern», wie die Ansicht) und **Mehrere Dateien** (statt «Stapel», wie auf der
+  Startseite). Seiten verschieben geht mit der Maus, mit Ctrl+Shift+Pfeil oder per Rechtsklick; Zoomen in
+  der Statusleiste, mit Ctrl+Mausrad oder Ctrl+Plus/Minus
 - **Über PDF Unleashed** zeigt direkt unter der Versionsnummer, ob es eine neuere gibt, mit einem
   Zeichen dafür und dem passenden Knopf daneben. Ordner und Lizenz stehen darunter
 
