@@ -34,7 +34,7 @@ Was sich für Benutzerinnen und Benutzer ändert. Die neuste Version steht zuobe
 - **Installation für Firmen und Skripte:** Das Setup versteht die üblichen Optionen, etwa `/quiet`,
   `/passive`, `/dir=`, `/allusers`, `/nodesktop`, `/noupdates`, `/noai`, `/lang=` und `/log=`, und kann die
   KI-Modelle gleich mitinstallieren, auch von einer Freigabe ohne Internet. Im Fenster lässt sich der
-  Ordner wählen. Entfernen geht auch ohne Fragen. Alle Optionen: [Installation](docs/installation.md)
+  Ordner wählen. Entfernen geht auch ohne Fragen. Alle Optionen: [Installation](https://github.com/toelpel/PDFUnleashed/blob/main/docs/installation.md)
 - **Aufgeräumte Befehlsleiste:** Alle Tabs passen auch in ein 1280 Pixel breites Fenster, nichts
   verschwindet mehr hinter einem Pfeil. Gleiche Wörter meinen nicht mehr Verschiedenes: Kommentieren ›
   **Hervorheben** (statt «Markieren», das nun nur noch zum Schwärzen gehört), Extras › **Datei
