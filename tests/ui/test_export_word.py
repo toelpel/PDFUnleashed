@@ -24,7 +24,7 @@ def test_export(qtbot, win, tmp_path, answer, saving):  # noqa: F811
 
     answer(page_dialogs.ExportDialog, fill)
     win.actions_["export"].trigger()
-    qtbot.waitUntil(lambda: any(saving.glob("*.docx")), timeout=15000)
-    with zipfile.ZipFile(next(saving.glob("*.docx"))) as z:
+    qtbot.waitUntil(lambda: any(saving.glob("[!.]*.docx")), timeout=15000)
+    with zipfile.ZipFile(next(saving.glob("[!.]*.docx"))) as z:
         assert b"Text auf Seite 3" in z.read("word/document.xml")
     qtbot.waitUntil(lambda: "Exportiert" in win.message.text(), timeout=5000)
