@@ -24,7 +24,7 @@ If you prefer not to install it, unzip
 - **Organise pages:** move, turn, delete, insert, merge, split, number, watermark.
 - **Recognise text** in scans and photos on your own computer; uncertain words are shown for checking.
 - **Redact** so that the content is removed from the file, and protect files with a password.
-- **Sign, fill in forms, comment, compare** two versions, read Swiss QR bills. Printed forms without fields can be filled in too, or turned into real fillable forms; signatures can be drawn, typed or taken from a photo.
+- **Sign, fill in forms, comment, compare** two versions, read Swiss QR bills. Printed forms without fields can be filled in too, or turned into real fillable forms, and you can draw form fields yourself; signatures can be drawn, typed or taken from a photo.
 - **Check digital signatures** offline: who signed, and whether the document is still as signed.
 - **Measure** lengths, paths, areas and angles in plans with a scale and keep them in the PDF if you like, view **two documents side by side**, **search a whole folder** of PDFs, and put scanned fronts and backs in order.
 - **Convert** to Word, tables to Excel, pages to images and images to PDF.

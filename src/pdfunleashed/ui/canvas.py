@@ -21,6 +21,7 @@ from pdfunleashed.infrastructure.worker.client import WorkerClient
 
 from . import theme
 from .edit_layer import EditLayer
+from .form_design import FormDesigner
 from .link_peek import LinkPeek
 from .measure import MeasureLayer
 
@@ -129,6 +130,7 @@ class PageCanvas(QAbstractScrollArea):
         self._lifted: tuple[tuple, QPixmap] | None = None
         self.layer = EditLayer(self, worker, session)
         self.measure = MeasureLayer(self)
+        self.design = FormDesigner(self)
         self.blank_mode = False  # offer the empty places of forms without fields
         self.peek = LinkPeek(self, worker, session)
         self.setFrameShape(QAbstractScrollArea.Shape.NoFrame)
@@ -656,6 +658,8 @@ class PageCanvas(QAbstractScrollArea):
             painter.drawRect(rect.adjusted(-0.5, -0.5, 0.5, 0.5))
             self.layer.paint(painter, n, rect)
             self.measure.paint(painter, n)
+            if self._tool == "form_fields":
+                self.design.paint(painter, n)
             if self._flash and self._flash[0] == n:
                 x0, y0, x1, y1 = self.page_matrix(n).apply_rect(self._flash[1])
                 painter.setPen(QPen(QColor(theme.LIGHT.accent), 3))
@@ -811,6 +815,8 @@ class PageCanvas(QAbstractScrollArea):
         self.layer.set_tool(tool)
         if tool != "measure":
             self.measure.cancel()  # finished measurements stay; they belong to the page
+        if tool != "form_fields":
+            self.design.forget()
         if self.layer.active and self.has_selection():
             self._select(None, None)
         self._update_cursor(None)
@@ -893,6 +899,9 @@ class PageCanvas(QAbstractScrollArea):
         elif left and self._tool == "measure":
             self.setFocus()
             self.measure.press(event.position(), _shift(event), _alt(event))
+        elif left and self._tool == "form_fields":
+            self.setFocus()
+            self.design.press(event.position())
         elif left and self.layer.active:
             self.setFocus()
             self.layer.press(event)
@@ -917,6 +926,9 @@ class PageCanvas(QAbstractScrollArea):
         elif self._tool == "measure":
             self.measure.move(event.position(), _shift(event), _alt(event))
             self._update_cursor(event.position())
+        elif self._tool == "form_fields":
+            self.design.move(event.position())
+            self._update_cursor(event.position())
         elif self.layer.active:
             self.layer.move(event)
         elif not self.presenting:
@@ -935,6 +947,11 @@ class PageCanvas(QAbstractScrollArea):
         if self._tool == "measure" and not panned:
             if event.button() == Qt.MouseButton.LeftButton:
                 self.measure.release(event.position(), _shift(event), _alt(event))
+            self._update_cursor(event.position())
+            return
+        if self._tool == "form_fields" and not panned:
+            if event.button() == Qt.MouseButton.LeftButton:
+                self.design.release(event.position())
             self._update_cursor(event.position())
             return
         if self.layer.active and not panned:
@@ -956,6 +973,9 @@ class PageCanvas(QAbstractScrollArea):
     def mouseDoubleClickEvent(self, event) -> None:
         if self._tool == "measure":
             self.measure.finish()
+            return
+        if self._tool == "form_fields":
+            self.design.double_click(event.position())
             return
         if self._pages and self.layer.active:
             self.layer.double_click(event)
@@ -984,6 +1004,8 @@ class PageCanvas(QAbstractScrollArea):
             shape = Qt.CursorShape.OpenHandCursor
         elif self._tool == "measure":
             shape = self.measure.cursor_at(pos) if pos is not None else Qt.CursorShape.CrossCursor
+        elif self._tool == "form_fields":
+            shape = self.design.cursor_at(pos) if pos is not None else Qt.CursorShape.CrossCursor
         elif pos is not None and self._pages:
             n, x, y = self._viewport_to_display(pos)
             p = self._pages[n]
@@ -1000,6 +1022,8 @@ class PageCanvas(QAbstractScrollArea):
         # Sent on from the viewport, so the position is in its coordinates.
         at = QPointF(event.pos())
         if self._tool == "measure" and self._pages and self.measure.menu(at, event.globalPos()):
+            return
+        if self._tool == "form_fields" and self._pages and self.design.menu(at, event.globalPos()):
             return
         super().contextMenuEvent(event)
 
@@ -1037,6 +1061,8 @@ class PageCanvas(QAbstractScrollArea):
         if self.layer.active and self._pages and self.layer.key(event):
             return
         if self._tool == "measure" and self.measure.key(event):
+            return
+        if self._tool == "form_fields" and self._pages and self.design.key(event):
             return
         v, h = self.verticalScrollBar(), self.horizontalScrollBar()
         match event.key():

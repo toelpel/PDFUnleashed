@@ -76,10 +76,21 @@ In einem Scan muss der Text zuerst [erkannt](#scans-und-texterkennung) werden.
 - **Formulare ohne Felder:** Auch hier **Ausfüllen** (F4). Leere Linien, Lücken aus Punkten oder
   Unterstrichen und Kästchen werden blau markiert. Klicken und schreiben, Tab springt zur nächsten Stelle.
   Was Sie eintragen, wird gewöhnlicher Text im PDF. **Ankreuzen** setzt Häkchen, Kreuze oder das Datum frei.
-- **Formular für andere vorbereiten:** Unter dem Pfeil neben **Ausfüllen** macht **Formularfelder
-  erstellen** aus den leeren Linien und Kästchen echte Felder. Wer das PDF bekommt, kann es dann in
-  jedem PDF-Programm ausfüllen. Die Felder heissen wie ihre Beschriftung, etwa «Name» oder «Ich fahre
-  mit». Quer gedrehte Seiten werden ausgelassen.
+- **Formular für andere vorbereiten:** Mit **Felder** zeichnen Sie Formularfelder selbst. Wer das
+  PDF bekommt, kann es dann in jedem PDF-Programm ausfüllen.
+  - Unter dem Pfeil neben **Felder** wählen Sie die Art: **Textfeld**, **Mehrzeiliges Textfeld**,
+    **Kontrollkästchen** oder **Auswahlliste**.
+  - Ein Feld aufziehen, oder einmal klicken für ein Feld in üblicher Grösse. Es heisst wie die
+    Beschriftung links oder darüber, etwa «Name», sonst «Textfeld 1».
+  - Ein Feld lässt sich verschieben, an den Ecken vergrössern, mit den Pfeiltasten genau setzen
+    (mit Shift in grösseren Schritten) und mit Entf löschen.
+  - **Doppelklick** zeigt die Eigenschaften: Name, Beschreibung für Bildschirmleser, ob es
+    ausgefüllt werden muss, mehrere Zeilen, wie viele Zeichen höchstens, Schriftgrösse und bei einer
+    Auswahlliste die Einträge.
+  - **Formularfelder automatisch erstellen** unter demselben Pfeil macht aus allen leeren Linien und
+    Kästchen auf einmal Felder. Quer gedrehte Seiten lässt es aus; dort zeichnen Sie die Felder selbst.
+  - Mit **Formular abschliessen** unter dem Pfeil neben **Ausfüllen** werden die Felder zu festem
+    Inhalt.
 - **Unterschrift:** Zeichnen, mit Ihrem Namen in einer Handschrift schreiben oder ein Foto Ihrer
   Unterschrift auf Papier nehmen. Das Programm entfernt den Hintergrund und merkt sich die Unterschrift.
 - **Kürzel:** Unterschrift › **Kürzel auf allen Seiten …** setzt Ihr Kürzel in eine Ecke jeder Seite,

@@ -7,7 +7,17 @@ from pathlib import Path
 
 import pymupdf
 
-from . import annotations, fonts, images, redaction, symbols, system_fonts, text_flow, text_section
+from . import (
+    annotations,
+    fonts,
+    form_design,
+    images,
+    redaction,
+    symbols,
+    system_fonts,
+    text_flow,
+    text_section,
+)
 from .errors import PdfError
 from .font_codec import FontUnsupported
 from .objects import PageContent, pdf_to_page
@@ -39,6 +49,9 @@ LABELS = {
     "note": "Kommentar hinzufügen",
     "stamp": "Stempel hinzufügen",
     "measure": "Messung ins PDF übernehmen",
+    "field_add": "Formularfeld hinzufügen",
+    "field_change": "Formularfeld ändern",
+    "field_remove": "Formularfeld löschen",
     "annot_text": "Kommentar ändern",
     "annot_colour": "Farbe ändern",
 }
@@ -525,6 +538,18 @@ def _measure(doc, pno, items, colour):
     return {"annots": made}
 
 
+def _field_add(doc, pno, kind, rect):
+    return form_design.add(doc, pno, kind, rect)
+
+
+def _field_change(doc, pno, xref, rect=None, values=None):
+    return form_design.change(doc, pno, xref, rect, values)
+
+
+def _field_remove(doc, pno, xref):
+    return form_design.remove(doc, pno, xref)
+
+
 def _annot_text(doc, pno, xref, text):
     annotations.set_text(doc[pno], xref, text)
     return {"annot": xref}
@@ -555,6 +580,9 @@ def _clean(doc, pno, angle=0.0, white=False):
 
 _ACTIONS = {
     "measure": _measure,
+    "field_add": _field_add,
+    "field_change": _field_change,
+    "field_remove": _field_remove,
     "clean": _clean,
     "text": _replace_text,
     "scan_text": _scan_text,

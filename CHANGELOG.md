@@ -8,6 +8,11 @@ Was sich für Benutzerinnen und Benutzer ändert. Die neuste Version steht zuobe
   löschen. Sie bleiben stehen, wenn Sie ein anderes Werkzeug wählen. Neu sind **Streckenzug** und
   **Winkel**. Per Rechtsklick kommt eine Messung als Kommentar mit ihrem Ergebnis ins PDF, sichtbar
   in jedem PDF-Programm
+- **Formularfelder selbst zeichnen:** Bearbeiten › **Felder** zeichnet Textfelder, mehrzeilige
+  Textfelder, Kontrollkästchen und Auswahllisten. Felder lassen sich verschieben, vergrössern und
+  löschen; ein Doppelklick zeigt Name, Beschreibung, Pflichtfeld, Zeichenzahl und die Einträge einer
+  Liste. Das gilt auch für Felder, die schon im PDF sind. Auf gedrehten Seiten stehen die Felder
+  richtig herum
 
 ## 0.11.0
 

@@ -73,7 +73,7 @@ from .updates import Updates
 
 APP_NAME = "PDF Unleashed"
 OBJECT_MIME = "application/x-pdfunleashed-objects"
-EDIT_TOOLS = ("edit", "add_text", "add_image", "sign", "tick", *SHAPES, "ink")
+EDIT_TOOLS = ("edit", "add_text", "add_image", "sign", "tick", *SHAPES, "ink", "form_fields")
 _READ_TOOLS = ("select", "hand", "area")
 TAB_TOOLS = {
     "start": _READ_TOOLS, "view": _READ_TOOLS, "pages": _READ_TOOLS, "extras": (*_READ_TOOLS, "measure"),
@@ -313,8 +313,26 @@ class MainWindow(QMainWindow):
         self._sync_scroll.setChecked(self._settings["sync_scroll"])
         self._sync_scroll.toggled.connect(self._sync_scroll_toggled)
         self.ribbon.add_menu("side_by_side", pairing)
+        designing = QMenu(self)
+        field_kinds = QActionGroup(designing)
+        self._field_kinds = {}
+        for kind, text, name in (
+            ("text", self.tr("Textfeld"), "text-cursor-input"),
+            ("lines", self.tr("Mehrzeiliges Textfeld"), "align-left"),
+            ("check", self.tr("Kontrollkästchen"), "square-check"),
+            ("choice", self.tr("Auswahlliste"), "list"),
+        ):  # fmt: skip
+            act = designing.addAction(icon(name), text)
+            act.setCheckable(True)
+            act.setChecked(kind == "text")
+            field_kinds.addAction(act)
+            act.triggered.connect(lambda _=False, k=kind: self._use_field_kind(k))
+            self._field_kinds[kind] = act
+        designing.addSeparator()
+        fill(designing, "make_form")
+        self.ribbon.add_menu("form_fields", designing)
         filling = QMenu(self)
-        fill(filling, "make_form")
+        fill(filling, "flatten")
         self.ribbon.add_menu("fill", filling)
         signing = QMenu(self)
         signing.addAction(self.tr("Neue Unterschrift …")).triggered.connect(
@@ -376,7 +394,7 @@ class MainWindow(QMainWindow):
         a["next_tab"].triggered.connect(lambda: self._cycle(1))
         a["prev_tab"].triggered.connect(lambda: self._cycle(-1))
         for name in ("select", "hand", "add_text", "add_image", *SHAPES, "ink", "note", "stamp",
-                     "area", "ocr_area", "tick", "measure"):  # fmt: skip
+                     "area", "ocr_area", "tick", "measure", "form_fields"):  # fmt: skip
             a[name].triggered.connect(lambda _=False, name=name: self._pick_tool(name))
         a["edit_tool"].triggered.connect(lambda: self._pick_tool("edit"))
         a["sign"].triggered.connect(self._sign)
@@ -646,6 +664,7 @@ class MainWindow(QMainWindow):
             lambda text: self.status.set_info(text) if view is self.current_view() else None
         )
         view.canvas.measure.keep_wanted.connect(lambda items: self._keep_measurements(view, items))
+        view.canvas.design.told.connect(lambda text: self.message.show_message("info", text))
         bubble = view.area_bubble
         bubble.text_wanted.connect(lambda: self._copy_area_text(view))
         bubble.image_wanted.connect(
@@ -1709,6 +1728,12 @@ class MainWindow(QMainWindow):
             view.layer.style["tick"] = kind
         self._set_tool("tick")
 
+    def _use_field_kind(self, kind: str) -> None:
+        for view in self.views():
+            view.canvas.design.kind = kind
+        self._field_kinds[kind].setChecked(True)
+        self._set_tool("form_fields")
+
     def _use_measure(self, kind: str) -> None:
         for view in self.views():
             view.canvas.measure.kind = kind
@@ -2308,6 +2333,7 @@ class MainWindow(QMainWindow):
             "ink",
             "note",
             "stamp",
+            "form_fields",
         ):
             a[name].setEnabled(editable or (view.busy != "" and not state["blocked"]))
         for name in ("highlight", "underline", "strikeout"):

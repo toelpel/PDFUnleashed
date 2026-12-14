@@ -47,6 +47,10 @@ def listing(page: pymupdf.Page) -> list[dict]:
             "locked": bool(flags & READ_ONLY or shown & _LOCKED or (flags & PASSWORD
                            and kind == "text")),
             "computed": bool(w.script_calc),
+            # For changing the field itself; see form_design.
+            "field": w.field_name or "", "tip": w.field_label or "",
+            "required": bool(flags & 2), "read_only": bool(flags & READ_ONLY),
+            "shared": doc.xref_get_key(w.xref, "Parent")[0] != "null",
         }  # fmt: skip
         if kind == "text":
             item |= {"lines": bool(flags & MULTILINE), "max": w.text_maxlen or 0,

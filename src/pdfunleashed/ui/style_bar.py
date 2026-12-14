@@ -320,6 +320,10 @@ class StyleBar(QWidget):
                 "Ein Bild anklicken oder einen Rahmen um das ziehen, was erkannt werden soll."
             ),
             "hand": self.tr("Die Hand verschiebt die Ansicht."),
+            "form_fields": self.tr(
+                "Ein Feld aufziehen oder klicken. Felder verschieben, an den Ecken vergrössern; "
+                "Doppelklick zeigt die Eigenschaften, Entf löscht."
+            ),
         }.get(tool, self.tr("Mit gedrückter Maustaste aufziehen. Umschalt hält es regelmässig."))
 
 
