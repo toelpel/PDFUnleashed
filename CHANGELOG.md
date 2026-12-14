@@ -4,6 +4,10 @@ Was sich für Benutzerinnen und Benutzer ändert. Die neuste Version steht zuobe
 
 ## Unveröffentlicht
 
+- **Installation für Firmen und Skripte:** Das Setup versteht die üblichen Optionen, etwa `/quiet`,
+  `/passive`, `/dir=`, `/allusers`, `/nodesktop`, `/noupdates`, `/noai`, `/lang=` und `/log=`, und kann die
+  KI-Modelle gleich mitinstallieren, auch von einer Freigabe ohne Internet. Im Fenster lässt sich der
+  Ordner wählen. Entfernen geht auch ohne Fragen. Alle Optionen: [Installation](docs/installation.md)
 - **KI auf dem eigenen Computer**, ohne Internet und ohne Konto. Die Modelle sind nicht im Installer: Das
   Programm bietet sie beim ersten Gebrauch zum Laden an und sagt, wie gross sie sind und woher sie kommen
   (Datei › KI-Funktionen zeigt und entfernt sie). Ihre Dokumente verlassen den Computer dabei nie

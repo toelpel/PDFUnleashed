@@ -160,6 +160,8 @@ def waiting(data: Path, current: str) -> tuple[str, Path] | None:
 def install_when_closed(root: Path, *, restart: bool = False, files: Iterable[Path] = ()) -> None:
     """Install the loaded program as soon as this process, the running one, has ended."""
     command = [root / setup.STARTER, *setup.MODULE, "--install", "--wait", str(os.getpid())]
+    if here := setup.portable_root():  # same folder and choices as the copy it replaces
+        command += ["--same-as", str(here)]
     if restart:
         command += ["--restart", *map(str, files)]
     with contextlib.suppress(OSError):

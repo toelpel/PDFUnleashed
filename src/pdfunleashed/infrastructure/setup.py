@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import contextlib
 import ctypes
+import functools
+import json
 import os
 import shutil
 import subprocess
@@ -25,6 +27,13 @@ PROG_ID = "PDFUnleashed.Document"
 NAME = "PDF Unleashed"
 MODULE = ("-m", "pdfunleashed.app")
 STARTER = Path("runtime") / "pythonw.exe"
+RECORD = "install.json"  # in the program folder: how it was installed, for updates and removal
+POLICY = "policy.json"  # in the program folder: what an administrator decided for everybody
+KEPT = ("models", POLICY)  # stay in the program folder when a new version replaces it
+
+
+class NotOurs(OSError):
+    """The chosen folder holds other files: it is never replaced."""
 
 
 def _desktop() -> Path:
@@ -38,8 +47,25 @@ def _desktop() -> Path:
         ctypes.windll.ole32.CoTaskMemFree(out)
 
 
+def _public_desktop() -> Path:
+    out = ctypes.c_wchar_p()
+    folder = _GUID.of("C4AA340D-F20F-4863-AFEF-F87EF2E6BA25")
+    ctypes.oledll.shell32.SHGetKnownFolderPath(ctypes.byref(folder), 0, None, ctypes.byref(out))
+    try:
+        return Path(out.value)
+    finally:
+        ctypes.windll.ole32.CoTaskMemFree(out)
+
+
 def _profile(name: str, *rest: str) -> Path:
     return Path(os.environ[name]).joinpath(*rest)
+
+
+def is_admin() -> bool:
+    try:
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except OSError:
+        return False
 
 
 @dataclass
@@ -53,7 +79,21 @@ class Places:
         )
     )
     desktop: Path = field(default_factory=lambda: _desktop())
-    registry: str = "Software"  # below HKEY_CURRENT_USER
+    registry: str = "Software"  # below the hive
+    hive: int = winreg.HKEY_CURRENT_USER  # HKEY_LOCAL_MACHINE: for all users
+
+    @classmethod
+    def machine(cls, target: Path | None = None) -> Places:
+        """For every user of the computer; needs an administrator."""
+        return cls(
+            target or _profile("ProgramFiles", NAME),
+            _profile("ProgramData", "Microsoft", "Windows", "Start Menu", "Programs"),
+            _public_desktop(), "Software", winreg.HKEY_LOCAL_MACHINE,
+        )  # fmt: skip
+
+    @property
+    def scope(self) -> str:
+        return "machine" if self.hive == winreg.HKEY_LOCAL_MACHINE else "user"
 
     @property
     def shortcut(self) -> Path:
@@ -87,9 +127,42 @@ def is_installed(places: Places | None = None) -> bool:
     return ((places or Places()).target / STARTER).is_file()
 
 
+def record(root: Path | None = None) -> dict:
+    """How the program in ``root`` (by default this one) was installed; empty if it was not."""
+    root = root or portable_root()
+    try:
+        found = json.loads((root / RECORD).read_text("utf-8")) if root else {}
+    except OSError, ValueError:
+        return {}
+    return found if isinstance(found, dict) else {}
+
+
+def policy(root: Path | None = None) -> dict:
+    """What the administrator set when installing: ``updates``, ``ai`` (False: off), ``language``."""
+    root = root or portable_root()
+    try:
+        found = json.loads((root / POLICY).read_text("utf-8")) if root else {}
+    except OSError, ValueError:
+        return {}
+    return found if isinstance(found, dict) else {}
+
+
+def places_of(root: Path) -> Places:
+    """Where the installation in ``root`` put its shortcuts and registry entries."""
+    if record(root).get("scope") == "machine":
+        return Places.machine(root)
+    return Places(target=root)
+
+
 def runs_installed(places: Places | None = None) -> bool:
+    """Installed for this user, so that it may replace itself with a new version. A copy
+    installed for all users is updated by the administrator."""
     root = portable_root()
-    return root is not None and root == (places or Places()).target.resolve()
+    if root is None:
+        return False
+    if found := record(root):
+        return found.get("scope") == "user"
+    return root == (places or Places()).target.resolve()
 
 
 def _stamp(root: Path | None) -> list[str]:
@@ -118,13 +191,19 @@ def others(places: Places | None = None) -> list[int]:
 
 
 # ------------------------------------------------------------------ install
-def install(root: Path, places: Places | None = None, *, desktop: bool = False) -> Path:
-    """Copy the program into the profile and register it. Returns its folder.
+def install(
+    root: Path, places: Places | None = None, *, desktop: bool = False, menu: bool = True,
+    assoc: bool = True,
+) -> Path:  # fmt: skip
+    """Copy the program into its folder and register it. Returns the folder.
 
-    Raises OSError with the old installation untouched, e.g. because it is running.
+    Raises OSError with the old installation untouched, e.g. because it is running, and
+    :class:`NotOurs` for a folder that holds something else.
     """
     places = places or Places()
     target = places.target
+    if target.is_dir() and not (target / STARTER).is_file() and any(target.iterdir()):
+        raise NotOurs(f"{target} is not empty")
     if root.resolve() != target.resolve():
         # Windows lets the folder of a running program be renamed. The old one would go on
         # running and answer every start of the new one.
@@ -136,34 +215,67 @@ def install(root: Path, places: Places | None = None, *, desktop: bool = False) 
         fresh = target.with_name(f"{target.name}.new-{uuid.uuid4().hex[:6]}")
         old = target.with_name(f"{target.name}.old-{uuid.uuid4().hex[:6]}")
         try:
-            shutil.copytree(root, fresh)
+            shutil.copytree(root, fresh, ignore=shutil.ignore_patterns(RECORD))
             if others(places):  # started in the meantime
                 raise PermissionError(f"{NAME} is running")
             if target.exists():
                 os.replace(target, old)  # fails as a whole while the program is running
+            for name in KEPT:  # models and rules stay; renaming them costs nothing
+                if (old / name).exists() and not (fresh / name).exists():
+                    os.replace(old / name, fresh / name)
             try:
                 os.replace(fresh, target)
             except OSError:
+                for name in KEPT:
+                    if (fresh / name).exists() and not (old / name).exists():
+                        os.replace(fresh / name, old / name)
                 if old.exists():
                     os.replace(old, target)
                 raise
         finally:
             shutil.rmtree(fresh, ignore_errors=True)
             shutil.rmtree(old, ignore_errors=True)
-    _register(places, desktop=desktop)
+    (target / RECORD).write_text(json.dumps(
+        {"scope": places.scope, "desktop": desktop, "menu": menu, "assoc": assoc}
+    ), "utf-8")  # fmt: skip
+    _register(places, desktop=desktop, menu=menu, assoc=assoc)
     return target
 
 
-def _register(places: Places, *, desktop: bool = False) -> None:
+def _register(places: Places, *, desktop: bool = False, menu: bool = True,
+              assoc: bool = True) -> None:  # fmt: skip
     starter = places.target / STARTER
     icon = places.target / f"{NAME}.ico"
-    for link in (places.shortcut, *([places.desktop_shortcut] if desktop else [])):
+    places.shortcut.unlink(missing_ok=True)
+    places.desktop_shortcut.unlink(missing_ok=True)
+    links = [*([places.shortcut] if menu else []), *([places.desktop_shortcut] if desktop else [])]
+    for link in links:
         link.parent.mkdir(parents=True, exist_ok=True)
         create_shortcut(
             link, starter, subprocess.list2cmdline(MODULE), places.target,
             icon if icon.is_file() else starter,
         )  # fmt: skip
     command = f'"{starter}" {" ".join(MODULE)}'
+    _set = functools.partial(_set_in, places.hive)
+    if assoc:
+        _associate(places, command, icon)
+    else:
+        _unassociate(places)
+    for name, value in (
+        ("DisplayName", NAME), ("DisplayIcon", str(icon)), ("Publisher", NAME),
+        ("InstallLocation", str(places.target)), ("UninstallString", f"{command} --uninstall"),
+        ("QuietUninstallString", f"{command} --uninstall --quiet"),
+    ):  # fmt: skip
+        _set(places.uninstall, name, value)
+    if number := version(places.target):
+        _set(places.uninstall, "DisplayVersion", number)
+    for name in ("NoModify", "NoRepair"):
+        _set(places.uninstall, name, 1)
+    _notify_shell()
+
+
+def _associate(places: Places, command: str, icon: Path) -> None:
+    _set = functools.partial(_set_in, places.hive)
     _set(rf"{places.classes}\{PROG_ID}", "", "PDF-Dokument")
     _set(rf"{places.classes}\{PROG_ID}", "FriendlyTypeName", "PDF-Dokument")
     _set(rf"{places.classes}\{PROG_ID}\Application", "ApplicationName", NAME)
@@ -179,22 +291,16 @@ def _register(places: Places, *, desktop: bool = False) -> None:
     _set(places.capabilities, "ApplicationIcon", str(icon))
     _set(rf"{places.capabilities}\FileAssociations", ".pdf", PROG_ID)
     _set(rf"{places.registry}\RegisteredApplications", NAME, places.capabilities)
-    for name, value in (
-        ("DisplayName", NAME), ("DisplayIcon", str(icon)), ("Publisher", NAME),
-        ("InstallLocation", str(places.target)), ("UninstallString", f"{command} --uninstall"),
-    ):  # fmt: skip
-        _set(places.uninstall, name, value)
-    if number := version(places.target):
-        _set(places.uninstall, "DisplayVersion", number)
-    for name in ("NoModify", "NoRepair"):
-        _set(places.uninstall, name, 1)
-    _notify_shell()
+
+
+def _set_in(hive: int, key: str, name: str, value: str | int) -> None:
+    kind = winreg.REG_DWORD if isinstance(value, int) else winreg.REG_SZ
+    with winreg.CreateKeyEx(hive, key, access=winreg.KEY_WRITE) as handle:
+        winreg.SetValueEx(handle, name, 0, kind, value)
 
 
 def _set(key: str, name: str, value: str | int) -> None:
-    kind = winreg.REG_DWORD if isinstance(value, int) else winreg.REG_SZ
-    with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, key, access=winreg.KEY_WRITE) as handle:
-        winreg.SetValueEx(handle, name, 0, kind, value)
+    _set_in(winreg.HKEY_CURRENT_USER, key, name, value)
 
 
 # ------------------------------------------------------------------ default program
@@ -225,47 +331,50 @@ def is_default() -> bool:
 
 
 # ------------------------------------------------------------------ uninstall
+def _unassociate(places: Places) -> None:
+    _delete_tree(rf"{places.registry}\PDFUnleashed", places.hive)
+    with (
+        contextlib.suppress(OSError),
+        winreg.OpenKey(
+            places.hive, rf"{places.registry}\RegisteredApplications", 0, winreg.KEY_WRITE,
+        ) as key,
+    ):  # fmt: skip
+        winreg.DeleteValue(key, NAME)
+    _delete_tree(rf"{places.classes}\{PROG_ID}", places.hive)
+    with (
+        contextlib.suppress(OSError),
+        winreg.OpenKey(
+            places.hive, rf"{places.classes}\.pdf\OpenWithProgids", 0, winreg.KEY_WRITE,
+        ) as key,
+    ):  # fmt: skip
+        winreg.DeleteValue(key, PROG_ID)
+
+
 def unregister(places: Places | None = None) -> None:
     places = places or Places()
     places.shortcut.unlink(missing_ok=True)
     places.desktop_shortcut.unlink(missing_ok=True)
-    _delete_tree(rf"{places.registry}\PDFUnleashed")
-    with (
-        contextlib.suppress(OSError),
-        winreg.OpenKey(
-            winreg.HKEY_CURRENT_USER, rf"{places.registry}\RegisteredApplications", 0,
-            winreg.KEY_WRITE,
-        ) as key,
-    ):  # fmt: skip
-        winreg.DeleteValue(key, NAME)
-    _delete_tree(rf"{places.classes}\{PROG_ID}")
-    _delete_tree(places.uninstall)
-    with (
-        contextlib.suppress(OSError),
-        winreg.OpenKey(
-            winreg.HKEY_CURRENT_USER, rf"{places.classes}\.pdf\OpenWithProgids", 0,
-            winreg.KEY_WRITE,
-        ) as key,
-    ):  # fmt: skip
-        winreg.DeleteValue(key, PROG_ID)
+    _unassociate(places)
+    _delete_tree(places.uninstall, places.hive)
     _notify_shell()
 
 
-def _delete_tree(key: str) -> None:
+def _delete_tree(key: str, hive: int = winreg.HKEY_CURRENT_USER) -> None:
     try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as handle:
+        with winreg.OpenKey(hive, key) as handle:
             children = [winreg.EnumKey(handle, i) for i in range(winreg.QueryInfoKey(handle)[0])]
     except OSError:
         return
     for child in children:
-        _delete_tree(rf"{key}\{child}")
-    winreg.DeleteKey(winreg.HKEY_CURRENT_USER, key)
+        _delete_tree(rf"{key}\{child}", hive)
+    winreg.DeleteKey(hive, key)
 
 
 def remove_folder_later(places: Places | None = None) -> None:
     """Delete the program folder once this process, which runs from it, has ended."""
     target = (places or Places()).target.resolve()
-    if target.name != NAME or not (target / STARTER).is_file() or '"' in str(target):
+    ours = target.name == NAME or (target / RECORD).is_file()  # a folder chosen when installing
+    if not ours or not (target / STARTER).is_file() or '"' in str(target) or len(target.parts) < 3:
         return
     system = Path(os.environ["SYSTEMROOT"]) / "System32"
     subprocess.Popen(

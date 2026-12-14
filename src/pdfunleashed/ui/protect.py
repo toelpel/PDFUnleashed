@@ -56,7 +56,7 @@ def _password_field(dialog: _Form, text: str) -> QLineEdit:
 class FindDialog(_Form):
     """What to look for and mark: a text, or personal data by its pattern."""
 
-    def __init__(self, parent: QWidget):
+    def __init__(self, parent: QWidget, ai: bool = True):
         super().__init__(parent, tr("Suchen und markieren"), tr("Markieren"))
         self.setMinimumWidth(420)
         self.field = self.row(tr("Text:"), QLineEdit())
@@ -71,7 +71,10 @@ class FindDialog(_Form):
             self.kinds[kind].toggled.connect(self._sync)
         self.names = QCheckBox(tr("Namen, Firmen und Adressen (KI)"))
         self.names.setToolTip(tr("Findet sie mit einem KI-Modell, das auf diesem Computer läuft."))
-        self.form.addRow("", self.names)
+        if ai:  # an administrator may have switched the local AI off
+            self.form.addRow("", self.names)
+        else:
+            self.names.hide()
         self.names.toggled.connect(self._sync)
         self.form.addRow(
             _note(
@@ -290,7 +293,7 @@ class Protection(QObject):
             view.change("mark", pages=[[n, [list(r) for r in rects]] for n, rects in areas])
 
     def find(self, view: DocumentView) -> None:
-        dialog = FindDialog(self._w)
+        dialog = FindDialog(self._w, self._w.ai.allowed)
         if not self._w._ask(dialog):
             return
         args = {
@@ -398,7 +401,8 @@ class Protection(QObject):
                 "redact_apply": a["redact_apply"].trigger,
                 "redact_find": a["redact_find"].trigger,
             }
-            if self._w.ai.model("personal").installed and "names" not in found:
+            ai = self._w.ai
+            if ai.allowed and ai.model("personal").installed and "names" not in found:
                 counts: dict[str, int] = {}
 
                 def named(_places: list) -> None:

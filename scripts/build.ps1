@@ -97,17 +97,23 @@ $source = 'build\portable\setup.cs'
 & $csc /nologo /target:winexe /platform:x64 /optimize+ /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll "/resource:$zip,program.zip" $icon "/out:$setup" $source; Assert-Exit 'Setup'
 $box = Join-Path $env:TEMP "PDF Unleashed Pr$([char]0xFC)fung $PID"
 try {
-    $p = Start-Process -FilePath $setup -ArgumentList '/quiet', '--desktop', '--sandbox', "`"$box`"" -PassThru
+    $p = Start-Process -FilePath $setup -ArgumentList "/quiet /desktop /sandbox=`"$box`" /log=`"$box.log`"" -PassThru
     if (-not $p.WaitForExit(300000)) { $p.Kill(); throw 'Setup-Test: Zeitlimit erreicht.' }
-    if ($p.ExitCode) { throw "Setup-Test fehlgeschlagen (Code $($p.ExitCode))." }
-    foreach ($f in 'PDF Unleashed\PDF Unleashed.exe', 'Menu\PDF Unleashed.lnk', 'Desktop\PDF Unleashed.lnk') {
+    if ($p.ExitCode) { throw "Setup-Test fehlgeschlagen (Code $($p.ExitCode)), siehe $box.log" }
+    foreach ($f in 'PDF Unleashed\PDF Unleashed.exe', 'PDF Unleashed\install.json', 'Menu\PDF Unleashed.lnk', 'Desktop\PDF Unleashed.lnk') {
         if (-not (Test-Path -LiteralPath "$box\$f")) { throw "Setup-Test: $f fehlt." }
     }
+    # options of the command line: a folder of its own, rules, a wrong option (ADR-0014)
+    $p = Start-Process -FilePath $setup -ArgumentList "/S /sandbox=`"$box`" /dir=`"$box\Eigener Ordner\`" /nostartmenu /noupdates /lang=fr" -PassThru
+    if (-not $p.WaitForExit(300000) -or $p.ExitCode) { throw "Setup-Test mit Optionen fehlgeschlagen (Code $($p.ExitCode))." }
+    if ((Get-Content -Raw "$box\Eigener Ordner\policy.json") -notmatch '"language": "fr"') { throw 'Setup-Test: Vorgaben fehlen.' }
+    $p = Start-Process -FilePath $setup -ArgumentList '/quiet /gibtsnicht' -PassThru
+    if (-not $p.WaitForExit(30000) -or $p.ExitCode -ne 87) { throw "Setup-Test: falsche Option gab Code $($p.ExitCode) statt 87." }
     $p = Start-Process -FilePath "$box\PDF Unleashed\PDF Unleashed.exe" -ArgumentList '--smoke-test', "`"$out`"" -PassThru
     if (-not $p.WaitForExit(120000)) { $p.Kill(); throw 'Setup-Test: Zeitlimit erreicht.' }
     if ($p.ExitCode) { throw "Installierte App: Smoke-Test fehlgeschlagen, siehe $out\smoke.json" }
 } finally {
-    Remove-Item -Recurse -Force -LiteralPath $box -ErrorAction SilentlyContinue
+    Remove-Item -Recurse -Force -LiteralPath $box, "$box.log" -ErrorAction SilentlyContinue
     Remove-Item -Recurse -Force -LiteralPath 'HKCU:\Software\PDFUnleashedSandbox' -ErrorAction SilentlyContinue
 }
 "$((Get-FileHash -LiteralPath $setup).Hash.ToLower())  $(Split-Path -Leaf $setup)" | Set-Content -LiteralPath "$setup.sha256"

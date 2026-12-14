@@ -52,7 +52,7 @@ def create(
     app = QApplication.instance() or QApplication(argv)
     app.setApplicationName(APP_NAME)
     settings = Settings(data / "settings.json")
-    language = i18n.choose(settings["language"])
+    language = i18n.choose(settings["language"] or setup.policy().get("language", ""))
     QLocale.setDefault(QLocale(f"{language}_CH"))
     translator = Translator(app, i18n.catalogue(language), i18n.recording())
     # Qt's own dialogs; there is no file for English, its original language.
@@ -68,41 +68,158 @@ def create(
     return app, MainWindow(WorkerClient(), ThemeManager(app, mode), store, settings)
 
 
+# Exit codes of the installation, as setup programs usually have them (MSI and others).
+DONE, BAD_OPTION, RUNNING, NO_ADMIN, FAILED = 0, 87, 32, 740, 1603
+MODEL_NAMES = ("meaning", "personal", "assistant")
+
+
+def _options(argv: list[str]):
+    import argparse
+
+    parser = argparse.ArgumentParser(prog="pdfunleashed", add_help=False, exit_on_error=False)
+    for flag in ("--install", "--allusers", "--desktop", "--no-menu", "--no-assoc", "--no-updates",
+                 "--no-ai", "--close", "--quiet"):  # fmt: skip
+        parser.add_argument(flag, action="store_true")
+    for name in ("--target", "--language", "--models", "--model-source", "--log", "--sandbox",
+                 "--same-as", "--wait"):  # fmt: skip
+        parser.add_argument(name)
+    parser.add_argument("--restart", nargs="*")
+    return parser.parse_args(argv[1:])
+
+
 def install(argv: list[str]) -> int:
-    """What the setup program calls, from where it unpacked the files. Without a window."""
-    root, places = setup.portable_root(), None
+    """What the setup program calls, from where it unpacked the files. Without a window.
+
+    The options are those of ``PDF-Unleashed-Setup.exe`` (docs/installation.md), spelled for
+    Python: ``--target``, ``--allusers``, ``--desktop``, ``--no-menu``, ``--no-assoc``,
+    ``--no-updates``, ``--no-ai``, ``--language``, ``--models``, ``--model-source``, ``--log``.
+    An update passes ``--same-as`` the folder it replaces, and takes over how it was installed.
+    """
+    root = setup.portable_root()
     if root is None:
         return 2
-    if "--sandbox" in argv:  # the build tries it out without touching the user's own Windows
-        base = Path(argv[argv.index("--sandbox") + 1])
+    try:
+        options = _options(argv)
+    except Exception:  # argparse.ArgumentError and the like: an option it does not know
+        return BAD_OPTION
+    log = _Log(options.log)
+    log(f"PDF Unleashed {setup.version(root)}: {' '.join(argv[1:])}")
+    places = None
+    if options.same_as:  # an update: same folder, same choices
+        before = Path(options.same_as)
+        places = setup.places_of(before)
+        found = setup.record(before)
+        options.desktop = found.get("desktop", options.desktop)
+        options.no_menu = not found.get("menu", True)
+        options.no_assoc = not found.get("assoc", True)
+    elif options.sandbox:  # the build tries it out without touching the user's own Windows
+        base = Path(options.sandbox)
         places = setup.Places(
             base / setup.NAME, base / "Menu", base / "Desktop", r"Software\PDFUnleashedSandbox"
         )
+        if options.target:
+            places.target = Path(options.target)
+    elif options.allusers:
+        if not setup.is_admin():
+            log("Für alle Benutzer braucht es Administratorrechte.")
+            return NO_ADMIN
+        places = setup.Places.machine(Path(options.target) if options.target else None)
+    elif options.target:
+        places = setup.Places(target=Path(options.target))
+    target = (places or setup.Places()).target
     try:
-        return _install(root, places, argv)
+        code = _install(root, places, options, log)
+        if code == DONE:
+            code = _after(target, options, log)
+        log(f"Ende, Code {code}")
+        return code
     finally:
-        if "--restart" in argv:  # the new version, or the old one if that was not possible
-            target = (places or setup.Places()).target
-            files = argv[argv.index("--restart") + 1 :]
+        if options.restart is not None:  # the new version, or the old one if that was not possible
             with contextlib.suppress(OSError):
-                subprocess.Popen([target / setup.STARTER, *setup.MODULE, *files], cwd=target)
+                subprocess.Popen([target / setup.STARTER, *setup.MODULE, *options.restart],
+                                 cwd=target)  # fmt: skip
 
 
-def _install(root: Path, places: setup.Places | None, argv: list[str]) -> int:
-    if "--wait" in argv:  # for the program that is being updated, with its helpers
-        processes.ended(int(argv[argv.index("--wait") + 1]), 60_000)
+class _Log:
+    """Lines for ``--log``, appended, with the time; nothing without the option."""
+
+    def __init__(self, path: str | None):
+        self.path = Path(path) if path else None
+
+    def __call__(self, text: str) -> None:
+        if self.path:
+            with contextlib.suppress(OSError), self.path.open("a", encoding="utf-8") as out:
+                out.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')}  {text}\n")
+
+
+def _install(root: Path, places, options, log) -> int:
+    if options.wait:  # for the program that is being updated, with its helpers
+        processes.ended(int(options.wait), 60_000)
         until = time.monotonic() + 20
         while setup.others(places) and time.monotonic() < until:
             time.sleep(0.2)
-    if "--close" in argv and not processes.close(setup.others(places)):
-        return 3
+    if options.close and not processes.close(setup.others(places)):
+        log("PDF Unleashed läuft noch und liess sich nicht schliessen.")
+        return RUNNING
     try:
-        setup.install(root, places, desktop="--desktop" in argv)
+        folder = setup.install(root, places, desktop=options.desktop, menu=not options.no_menu,
+                               assoc=not options.no_assoc)  # fmt: skip
+    except setup.NotOurs:
+        log("Der Ordner enthält schon andere Dateien. Bitte einen leeren oder neuen wählen.")
+        return BAD_OPTION
     except PermissionError:
-        return 3  # it is running
-    except OSError:
-        return 4
-    return 0
+        log("PDF Unleashed läuft noch. Mit /closeapps wird es geschlossen.")
+        return RUNNING
+    except OSError as error:
+        log(f"Installation nicht möglich: {error}")
+        return FAILED
+    log(f"Installiert in {folder}")
+    return DONE
+
+
+def _after(target: Path, options, log) -> int:
+    """The administrator's rules, and AI models loaded ahead."""
+    import json
+
+    rules = {}
+    if options.no_updates:
+        rules["updates"] = False
+    if options.no_ai:
+        rules["ai"] = False
+    if options.language:
+        if options.language not in ("de", "fr", "it", "en"):
+            log(f"Unbekannte Sprache: {options.language}")
+            return BAD_OPTION
+        rules["language"] = options.language
+    if rules:
+        (target / setup.POLICY).write_text(json.dumps(rules), "utf-8")
+        log(f"Vorgaben: {rules}")
+    if not options.models:
+        return DONE
+    from pdfunleashed.infrastructure.ai import models
+
+    names = MODEL_NAMES if options.models == "all" else options.models.split(",")
+    if unknown := [n for n in names if n not in MODEL_NAMES]:
+        log(f"Unbekannte KI-Modelle: {', '.join(unknown)}")
+        return BAD_OPTION
+    wanted = set(names)
+    for name in names:  # those a model works with come along
+        wanted.update(models.MANIFEST[name].get("needs", ()))
+    for name in [n for n in MODEL_NAMES if n in wanted]:
+        model = models.Model(name, target / "models" / name)
+        if model.installed:
+            log(f"KI-Modell {name}: schon da")
+            continue
+        try:
+            fetch = (
+                models.local(Path(options.model_source), model) if options.model_source else None
+            )
+            models.install(model, **({"fetch": fetch} if fetch else {}))
+        except (OSError, models.Stopped) as error:
+            log(f"KI-Modell {name}: nicht geladen ({error})")
+            return FAILED
+        log(f"KI-Modell {name}: geladen und geprüft")
+    return DONE
 
 
 def main() -> int:
@@ -118,7 +235,7 @@ def main() -> int:
     if "--uninstall" in sys.argv:
         from pdfunleashed.ui.setup_dialogs import uninstall
 
-        return uninstall()
+        return uninstall(quiet="--quiet" in sys.argv)
     from PySide6.QtCore import QTimer
 
     from pdfunleashed.ui.boot import Bell

@@ -227,7 +227,7 @@ def test_restart_afterwards_whatever_happened(stage, monkeypatch, works):
     if not works:
         monkeypatch.setattr(setup, "install", lambda *_a, **_k: (_ for _ in ()).throw(OSError()))
     code = app.install(["app", "--install", "--sandbox", str(box), "--restart", "C:/Ü b.pdf"])
-    assert code == (0 if works else 4)
+    assert code == (app.DONE if works else app.FAILED)
     assert started == [[target / setup.STARTER, "-m", "pdfunleashed.app", "C:/Ü b.pdf"]]
 
 
@@ -235,7 +235,7 @@ def test_a_program_started_in_the_meantime_is_left_alone(stage, monkeypatch):
     box, target = stage
     answers = iter([[], [], [4711]])
     monkeypatch.setattr(setup, "others", lambda _places=None: next(answers))
-    assert app.install(["app", "--install", "--wait", "0", "--sandbox", str(box)]) == 3
+    assert app.install(["app", "--install", "--wait", "0", "--sandbox", str(box)]) == app.RUNNING
     assert setup.version(target) == "1.0.0"
     assert [p.name for p in box.iterdir() if p.name.startswith(setup.NAME)] == [setup.NAME]
 

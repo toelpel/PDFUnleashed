@@ -75,6 +75,7 @@ from .table_dialog import TableDialog
 from .theme import ThemeManager, ThemeMode
 from .turn_dialog import TurnDialog
 from .updates import AboutDialog, Updates
+from .updates import allowed as updates_allowed
 
 APP_NAME = "PDF Unleashed"
 OBJECT_MIME = "application/x-pdfunleashed-objects"
@@ -250,8 +251,8 @@ class MainWindow(QMainWindow):
             file.aboutToShow.connect(
                 lambda: self._default_action.setVisible(not setup.is_default())
             )
-        fill(file, None, "ai_models", "shortcuts")
-        if setup.portable_root():
+        fill(file, None, *(["ai_models"] if self.ai.allowed else []), "shortcuts")
+        if setup.portable_root() and updates_allowed():
             file.addAction(self.updates.search)
             file.addAction(self.updates.automatic)
         file.addAction(self.tr("Über PDF Unleashed")).triggered.connect(
@@ -593,11 +594,15 @@ class MainWindow(QMainWindow):
     def _new_view(self, path: Path, folder: Path) -> DocumentView:
         view = DocumentView(self._worker, self.actions_, path, folder, self._recogniser, self)
         view.canvas.verticalScrollBar().valueChanged.connect(lambda _=0: self._scroll_along(view))
-        meanings = MeaningSearch(self.ai, self._worker, view.session)
-        view.search.use_ai(meanings, lambda: self.ai.offer("meaning"), lambda: view.model.pages)
-        view.assistant = Assistant(view.side.assistant, self.ai, self._worker, view.session,
-                                   view.canvas, meanings, lambda: view.model.pages)  # fmt: skip
-        view.side.shown.connect(lambda n: n == ASSISTANT and view.assistant.refresh())
+        if self.ai.allowed:
+            meanings = MeaningSearch(self.ai, self._worker, view.session)
+            view.search.use_ai(meanings, lambda: self.ai.offer("meaning"),
+                               lambda: view.model.pages)  # fmt: skip
+            view.assistant = Assistant(view.side.assistant, self.ai, self._worker, view.session,
+                                       view.canvas, meanings, lambda: view.model.pages)  # fmt: skip
+            view.side.shown.connect(lambda n: n == ASSISTANT and view.assistant.refresh())
+        else:
+            view.side.assistant_tab.hide()
         view.hide()
         return view
 

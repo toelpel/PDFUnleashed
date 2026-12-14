@@ -81,34 +81,56 @@ def replace_running(pid: int) -> bool:
     return True
 
 
-def uninstall() -> int:
-    """Entry point of the uninstall command in the Windows settings."""
+def _elevated(arguments: list[str]) -> int:
+    """Start this uninstall again with administrator rights (Windows asks)."""
+    import ctypes
+    import subprocess
+
+    shown = 0 if "--quiet" in arguments else 1
+    done = ctypes.windll.shell32.ShellExecuteW(
+        None, "runas", sys.executable, subprocess.list2cmdline(arguments), None, shown
+    )
+    return 0 if done > 32 else 1
+
+
+def uninstall(*, quiet: bool = False) -> int:
+    """Entry point of the uninstall command in the Windows settings; ``quiet`` asks nothing
+    (``QuietUninstallString``, for software distribution)."""
     from pdfunleashed.app import data_folder
 
+    root = setup.portable_root()
+    places = setup.places_of(root) if root else setup.Places()
+    if places.scope == "machine" and not setup.is_admin():
+        return _elevated([*setup.MODULE, "--uninstall", *(["--quiet"] if quiet else [])])
     app = QApplication.instance() or QApplication(sys.argv)
-    answer = _choose(
-        None, setup.NAME, tr("PDF Unleashed von diesem Computer entfernen?"),
-        tr("Ihre PDF-Dateien und nicht gespeicherte Änderungen bleiben erhalten."),
-        tr("Entfernen"), tr("Abbrechen"),
-    )  # fmt: skip
-    if answer:
-        return 1
+    if not quiet:
+        answer = _choose(
+            None, setup.NAME, tr("PDF Unleashed von diesem Computer entfernen?"),
+            tr("Ihre PDF-Dateien und nicht gespeicherte Änderungen bleiben erhalten."),
+            tr("Entfernen"), tr("Abbrechen"),
+        )  # fmt: skip
+        if answer:
+            return 1602
     data = data_folder()
-    if others := setup.others():
+    if (others := setup.others(places)) and not quiet:
         _closing(others)
+    elif others:
+        processes.close(others)
     store = SessionStore(data / "sessions")
-    if setup.others() or store.others_running():
+    if setup.others(places) or store.others_running():
         store.close()
-        QMessageBox.warning(None, setup.NAME, tr("PDF Unleashed läuft noch. Bitte schliessen Sie "
-                            "es zuerst."))  # fmt: skip
-        return 1
+        if not quiet:
+            QMessageBox.warning(None, setup.NAME, tr("PDF Unleashed läuft noch. Bitte schliessen "
+                                "Sie es zuerst."))  # fmt: skip
+        return 32
     kept = store.orphans()  # unsaved work is never removed along with the program
     store.close()
     shutil.rmtree(data / "updates", ignore_errors=True)
-    if not kept:
+    if not kept and places.scope == "user":  # the data of other users stays theirs
         shutil.rmtree(data, ignore_errors=True)
-    setup.unregister()
-    setup.remove_folder_later()
-    QMessageBox.information(None, setup.NAME, tr("PDF Unleashed wurde entfernt."))
+    setup.unregister(places)
+    setup.remove_folder_later(places)
+    if not quiet:
+        QMessageBox.information(None, setup.NAME, tr("PDF Unleashed wurde entfernt."))
     app.quit()
     return 0

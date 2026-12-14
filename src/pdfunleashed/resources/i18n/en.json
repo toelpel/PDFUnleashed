@@ -991,6 +991,7 @@
   "Findet Personen, Firmen, Adressen und Geburtsdaten, auch ohne festes Muster, zum Schwärzen und vor dem Weitergeben.": "Finds people, companies, addresses and birth dates, even without a fixed pattern, for redacting and before passing on.",
   "Findet Stellen, die dasselbe meinen, auch mit anderen Worten oder in einer anderen Sprache.": "Finds passages that mean the same, even in other words or in another language.",
   "Fragen zum Dokument": "Questions about the document",
+  "Für alle Benutzer bereitgestellt, {0}": "Provided for all users, {0}",
   "Geladen, {0}": "Downloaded, {0}",
   "KI-Funktionen": "AI features",
   "Laden": "Download",

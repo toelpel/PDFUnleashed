@@ -42,7 +42,12 @@ def manifests(version: str, sha256: str) -> dict[str, str]:
         + common
         + (
             "InstallerType: exe\nScope: user\nInstallModes:\n- interactive\n- silent\n"
-            "InstallerSwitches:\n  Silent: /quiet\n  SilentWithProgress: /quiet\n"
+            "- silentWithProgress\n"
+            "InstallerSwitches:\n  Silent: /quiet\n  SilentWithProgress: /passive\n"
+            '  InstallLocation: /dir="<INSTALLPATH>"\n  Log: /log="<LOGPATH>"\n'
+            "ExpectedReturnCodes:\n- InstallerReturnCode: 32\n  ReturnResponse: packageInUse\n"
+            "- InstallerReturnCode: 1602\n  ReturnResponse: cancelledByUser\n"
+            "- InstallerReturnCode: 87\n  ReturnResponse: invalidParameter\n"
             "UpgradeBehavior: install\nProductCode: PDFUnleashed\n"
             "AppsAndFeaturesEntries:\n- DisplayName: PDF Unleashed\n  Publisher: PDF Unleashed\n"
             "  ProductCode: PDFUnleashed\n"

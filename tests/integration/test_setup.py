@@ -178,10 +178,139 @@ def test_install_from_the_command_line(tmp_path, portable, monkeypatch):
     box = tmp_path / "Kiste"
     assert app.install(["app", "--install", "--desktop", "--sandbox", str(box)]) == 0
     assert (box / "PDF Unleashed" / "runtime" / "pythonw.exe").is_file()
-    assert seen[0][1] == {"desktop": True} and "Sandbox" in seen[0][0].registry
+    assert seen[0][1] == {"desktop": True, "menu": True, "assoc": True}
+    assert "Sandbox" in seen[0][0].registry
+    assert app.install(["app", "--install", "--unknown"]) == app.BAD_OPTION
 
     def busy(*_args, **_how):
         raise PermissionError
 
     monkeypatch.setattr(setup, "install", busy)
-    assert app.install(["app", "--install", "--sandbox", str(box)]) == 3
+    assert app.install(["app", "--install", "--sandbox", str(box)]) == app.RUNNING
+
+
+def test_options_of_the_setup_program(places, portable, monkeypatch, tmp_path):
+    """A folder of one's own, without menu entry and «Öffnen mit», with rules for everybody;
+    an update keeps all of it, and the models put there."""
+    from pdfunleashed import app
+
+    monkeypatch.setattr(setup, "portable_root", lambda: portable)
+    own = tmp_path / "Werkzeuge" / "PDF"
+    log = tmp_path / "setup.log"
+    sandbox = ["--sandbox", str(tmp_path / "box"), "--target", str(own), "--log", str(log)]
+    code = app.install(["app", "--install", *sandbox, "--no-menu", "--no-assoc", "--no-updates",
+                        "--no-ai", "--language", "fr"])  # fmt: skip
+    assert code == 0, log.read_text("utf-8")
+    assert (own / setup.STARTER).is_file()
+    assert setup.record(own) == {"scope": "user", "desktop": False, "menu": False, "assoc": False}
+    assert setup.policy(own) == {"updates": False, "ai": False, "language": "fr"}
+    assert "Installiert in" in log.read_text("utf-8")
+    sandbox_places = setup.Places(own, tmp_path / "box" / "Menu", tmp_path / "box" / "Desktop",
+                                  r"Software\PDFUnleashedSandbox")  # fmt: skip
+    try:
+        assert not sandbox_places.shortcut.exists()
+        with pytest.raises(OSError):
+            read(rf"{sandbox_places.classes}\{setup.PROG_ID}")
+        assert "--quiet" in read(sandbox_places.uninstall, "QuietUninstallString")
+        # models and rules go along when a new version replaces the folder
+        (own / "models" / "meaning").mkdir(parents=True)
+        (own / "models" / "meaning" / "model.onnx").write_bytes(b"gewichte")
+        (own / "app" / "alt.py").write_text("alt")
+        setup.install(portable, sandbox_places, menu=False, assoc=False)
+        assert not (own / "app" / "alt.py").exists()
+        assert (own / "models" / "meaning" / "model.onnx").read_bytes() == b"gewichte"
+        assert setup.policy(own)["ai"] is False
+        assert setup.places_of(own).target == own
+    finally:
+        setup._delete_tree(r"Software\PDFUnleashedSandbox")
+
+
+def test_a_folder_with_other_files_is_never_replaced(places, portable):
+    places.target.mkdir(parents=True)
+    (places.target / "Brief.docx").write_text("wichtig")
+    with pytest.raises(setup.NotOurs):
+        setup.install(portable, places)
+    assert (places.target / "Brief.docx").read_text() == "wichtig"
+
+
+def test_updates_take_over_the_folder_and_choices(places, portable, monkeypatch):
+    from pdfunleashed.infrastructure import update
+
+    setup.install(portable, places, desktop=True, menu=False)
+    started = []
+    monkeypatch.setattr(subprocess, "Popen", lambda command, **_k: started.append(command))
+    monkeypatch.setattr(setup, "portable_root", lambda: places.target)
+    update.install_when_closed(portable)
+    command = [str(c) for c in started[0]]
+    assert command[command.index("--same-as") + 1] == str(places.target)
+    assert setup.record(places.target)["desktop"] is True
+
+
+def test_runs_installed_follows_the_record(tmp_path, monkeypatch):
+    root = tmp_path / "Irgendwo"
+    (root / "runtime").mkdir(parents=True)
+    monkeypatch.setattr(setup, "portable_root", lambda: root)
+    assert not setup.runs_installed()  # a portable copy
+    (root / setup.RECORD).write_text('{"scope": "user"}')
+    assert setup.runs_installed()
+    (root / setup.RECORD).write_text('{"scope": "machine"}')
+    assert not setup.runs_installed()  # the administrator updates it
+    assert setup.places_of(root).hive == winreg.HKEY_LOCAL_MACHINE
+
+
+def test_models_from_a_folder_instead_of_the_internet(tmp_path, monkeypatch, portable):
+    import hashlib
+
+    from pdfunleashed import app
+    from pdfunleashed.infrastructure.ai import models
+
+    weights = b"kleines modell"
+    fake = {"meaning": {"model": "x", "license": "MIT", "repo": "a/b", "revision": "0" * 40,
+                        "files": {"model.onnx": {"path": "onnx/m.onnx", "size": len(weights),
+                                                 "sha256": hashlib.sha256(weights).hexdigest()}}}}  # fmt: skip
+    monkeypatch.setattr(models, "MANIFEST", fake)
+    monkeypatch.setattr(app, "MODEL_NAMES", ("meaning",))
+    monkeypatch.setattr(setup, "portable_root", lambda: portable)
+    source = tmp_path / "Freigabe"
+    (source / "meaning").mkdir(parents=True)
+    (source / "meaning" / "model.onnx").write_bytes(weights)
+    own, log = tmp_path / "Ziel", tmp_path / "log.txt"
+    base = ["app", "--install", "--sandbox", str(tmp_path / "box"), "--target", str(own),
+            "--log", str(log)]  # fmt: skip
+    try:
+        assert app.install([*base, "--models", "all", "--model-source", str(source)]) == 0
+        assert models.Model("meaning", own / "models" / "meaning").installed
+        (source / "meaning" / "model.onnx").write_bytes(b"anderes modell")
+        import shutil
+
+        shutil.rmtree(own / "models")
+        assert (
+            app.install([*base, "--models", "meaning", "--model-source", str(source)]) == app.FAILED
+        )
+        assert "nicht geladen" in log.read_text("utf-8")
+        assert app.install([*base, "--models", "gibtsnicht"]) == app.BAD_OPTION
+    finally:
+        setup._delete_tree(r"Software\PDFUnleashedSandbox")
+
+
+def test_quiet_uninstall_asks_nothing(places, portable, monkeypatch, tmp_path, qapp):
+    from pdfunleashed import app
+    from pdfunleashed.ui import setup_dialogs
+
+    setup.install(portable, places, desktop=True)
+    data = tmp_path / "Daten"
+    (data / "sessions").mkdir(parents=True)
+    monkeypatch.setattr(app, "data_folder", lambda: data)  # never the real one
+    monkeypatch.setattr(setup, "portable_root", lambda: places.target)
+    monkeypatch.setattr(setup, "places_of", lambda _root: places)
+    removed = []
+    monkeypatch.setattr(setup, "remove_folder_later", lambda p: removed.append(p.target))
+    asked = []
+    monkeypatch.setattr(setup_dialogs, "_choose", lambda *a: asked.append(a) or 0)
+    monkeypatch.setattr(setup_dialogs.QMessageBox, "information", lambda *a: asked.append(a))
+    assert setup_dialogs.uninstall(quiet=True) == 0
+    assert not asked and removed == [places.target]
+    assert not places.shortcut.exists() and not places.desktop_shortcut.exists()
+    with pytest.raises(OSError):
+        read(places.uninstall)
+    assert not data.exists()

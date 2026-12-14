@@ -202,8 +202,10 @@ class ModelDialog(QDialog):
 class ModelsDialog(QDialog):
     """Datei › KI-Funktionen: what is loaded, to load or remove."""
 
-    def __init__(self, parent: QWidget, data: Path):
+    def __init__(self, parent: QWidget, data: Path,
+                 find: Callable[[str], models.Model] | None = None):  # fmt: skip
         super().__init__(parent)
+        self._find = find or (lambda name: models.model(data, name))
         self.setWindowTitle(tr("KI-Funktionen"))
         self.setMinimumWidth(520)
         self._data = data
@@ -235,7 +237,7 @@ class ModelsDialog(QDialog):
             if item.widget():
                 item.widget().deleteLater()
         for row, name in enumerate(models.NAMES):
-            model = models.model(self._data, name)
+            model = self._find(name)
             title, text = titles()[name]
             column = QVBoxLayout()
             column.setSpacing(2)
@@ -246,7 +248,9 @@ class ModelsDialog(QDialog):
             head.setFont(bold)
             what = label(text, "secondary")
             what.setWordWrap(True)
-            state = tr("Geladen, {0}") if model.installed else tr("Nicht geladen, {0}")
+            shared = model.installed and not model.folder.is_relative_to(self._data)
+            state = (tr("Für alle Benutzer bereitgestellt, {0}") if shared
+                     else tr("Geladen, {0}") if model.installed else tr("Nicht geladen, {0}"))  # fmt: skip
             column.addWidget(head)
             column.addWidget(what)
             column.addWidget(label(state.format(_mb(model.size)), "secondary"))
@@ -257,6 +261,7 @@ class ModelsDialog(QDialog):
             button.setAutoDefault(False)
             button.clicked.connect(lambda _c=False, m=model: self._toggle(m))
             self.buttons[name] = button
+            button.setVisible(not shared)  # only the administrator can remove it
             self.grid.addWidget(button, row, 1, Qt.AlignmentFlag.AlignTop)
         self.grid.setColumnStretch(0, 1)
 
@@ -281,8 +286,22 @@ class LocalAi(QObject):
     def data(self) -> Path:
         return self._w._settings.folder
 
+    @property
+    def allowed(self) -> bool:
+        """An administrator can switch the local AI off when installing (``/noai``)."""
+        from pdfunleashed.infrastructure import setup
+
+        return setup.policy().get("ai", True) is not False
+
     def model(self, name: str) -> models.Model:
-        return models.model(self.data, name)
+        """The user's own copy, or one an administrator put into the program folder."""
+        own = models.model(self.data, name)
+        if not own.installed:
+            from pdfunleashed.infrastructure import setup
+
+            if (root := setup.portable_root()) and (shared := models.model(root, name)).installed:
+                return shared
+        return own
 
     def client(self) -> WorkerClient:
         """Its own process, started when it is first needed."""
@@ -304,7 +323,7 @@ class LocalAi(QObject):
         return ModelDialog(self._w, target).exec() == QDialog.DialogCode.Accepted
 
     def overview(self) -> None:
-        ModelsDialog(self._w, self.data).exec()
+        ModelsDialog(self._w, self.data, self.model).exec()
 
     # ------------------------------------------------------------ names
     def names(

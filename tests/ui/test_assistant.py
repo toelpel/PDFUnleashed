@@ -97,3 +97,14 @@ def test_without_the_model_the_panel_offers_it(qtbot, win, monkeypatch, tmp_path
     panel.load.click()
     assert offered == [["meaning", "assistant"]]  # loaded together: answers need the search
     assert panel.offer.isVisibleTo(panel)
+
+
+def test_switched_off_by_the_administrator(qtbot, win, monkeypatch, tmp_path):  # noqa: F811
+    from pdfunleashed.infrastructure import setup
+
+    monkeypatch.setattr(setup, "policy", lambda root=None: {"ai": False})
+    view = opened(qtbot, win, contract(tmp_path / "vertrag.pdf"), monkeypatch)
+    assert not view.side.assistant_tab.isVisibleTo(view.side)
+    assert view.assistant is None
+    win.actions_["find"].trigger()
+    assert not view.search.meaning.isVisibleTo(view.search)

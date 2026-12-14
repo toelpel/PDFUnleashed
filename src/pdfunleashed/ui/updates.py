@@ -39,6 +39,11 @@ AT_START = timedelta(hours=1)  # a new start looks again unless it has just look
 AFTER_TROUBLE = timedelta(hours=1)
 
 
+def allowed() -> bool:
+    """Whether this copy looks for updates at all: an administrator can switch that off."""
+    return setup.policy().get("updates", True) is not False
+
+
 class Updates(QObject):
     said = Signal(str, str)  # severity and text, only ever in answer to the user
     wants_restart = Signal()
@@ -86,9 +91,11 @@ class Updates(QObject):
         """Begin to look from time to time. Returns the version this start brought, if any."""
         if not setup.portable_root():
             return ""
-        self._data = data
         before, now = self._settings["version"], setup.version()
         self._settings["version"] = now
+        if not allowed():  # switched off for everybody when it was installed
+            return now if before and update.is_newer(now, before) else ""
+        self._data = data
         if setup.runs_installed():
             self.ready = update.waiting(data, now)
         if self.ready:

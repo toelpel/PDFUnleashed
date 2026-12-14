@@ -65,6 +65,20 @@ def url(spec: dict, path: str) -> str:
     return f"https://huggingface.co/{spec['repo']}/resolve/{spec['revision']}/{path}"
 
 
+def local(folder: Path, target: Model):
+    """A ``fetch`` that reads the files from ``folder/<name>/`` instead of the internet, for
+    computers without it; they are checked just the same."""
+    places = {url(target.spec, f["path"]): folder / target.name / name
+              for name, f in target.spec["files"].items()}  # fmt: skip
+
+    def fetch(address: str, take, limit: int = 0, allowed=None) -> None:
+        with places[address].open("rb") as source:
+            while piece := source.read(1 << 20):
+                take(piece)
+
+    return fetch
+
+
 def install(
     target: Model,
     progress: Callable[[int, int], None] = lambda _done, _total: None,
