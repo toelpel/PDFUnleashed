@@ -2,6 +2,11 @@
 
 Was sich für Benutzerinnen und Benutzer ändert. Die neuste Version steht zuoberst.
 
+## Unveröffentlicht
+
+- **Über PDF Unleashed** zeigt direkt unter der Versionsnummer, ob es eine neuere gibt, mit einem
+  Zeichen dafür und dem passenden Knopf daneben. Ordner und Lizenz stehen darunter
+
 ## 0.12.1
 
 - **Updates schneller bemerkt:** Das Programm sucht bei jedem Start nach einer neuen Version (höchstens

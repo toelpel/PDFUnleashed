@@ -220,7 +220,7 @@ Das installierte Programm sucht beim Start nach einer neuen Version, solange das
 vier Stunden, und lädt sie im Hintergrund. Oben rechts steht dann **Update bereit**, auch auf der Startseite. Sie wird installiert, sobald Sie das Programm schliessen, oder gleich mit
 **Jetzt neu starten und aktualisieren**.
 
-**Datei › Über PDF Unleashed** zeigt die Version und sucht gleich nach einer neueren, wie man es von
+**Datei › Über PDF Unleashed** zeigt die Version und gleich darunter, ob es eine neuere gibt, wie man es von
 Browsern kennt; eine bereitstehende Version lässt sich dort mit **Jetzt neu starten** installieren. Sind die
 automatischen Updates ausgeschaltet, sucht dort ein Knopf von Hand. Unter **Datei** können Sie ebenfalls von
 Hand suchen oder die automatischen Updates abschalten. Wer die ZIP-Datei

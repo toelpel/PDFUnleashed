@@ -15,6 +15,7 @@ from PySide6.QtGui import QAction, QDesktopServices
 from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QMenu,
@@ -29,6 +30,7 @@ from pdfunleashed.infrastructure.storage.settings import Settings
 
 from . import theme
 from .components import label
+from .icons import icon
 
 FIRST_MS = 10_000  # after the start, which has better things to do
 AGAIN_MS = 900_000  # how often to see whether it is time to look again
@@ -248,32 +250,49 @@ class AboutDialog(QDialog):
         box.setSpacing(theme.SPACE_M)
         title = label(setup.NAME, "title")
         box.addWidget(title)
-        version = setup.build() or self.tr("Entwicklung")
-        root = setup.portable_root() or Path(__file__).resolve().parents[2]
-        facts = QLabel(
-            self.tr("Version {0}\n\nOrdner: {1}\n\nFreie Software unter der Lizenz AGPL-3.0.\n"
-                    "Quelltext: {2}").format(version, root, SOURCE)
-        )  # fmt: skip
-        facts.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        facts.setWordWrap(True)
-        box.addWidget(facts)
+        version = label(self.tr("Version {0}").format(setup.build() or self.tr("Entwicklung")))
+        version.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        box.addWidget(version)
 
+        # Like a browser: whether this is the newest version sits right under the version.
+        row = QHBoxLayout()
+        row.setSpacing(theme.SPACE_M)
+        self.sign = QLabel()
+        self.sign.setFixedSize(24, 24)
+        self.sign.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        row.addWidget(self.sign, 0, Qt.AlignmentFlag.AlignTop)
         self.status = QLabel()
         self.status.setWordWrap(True)
         self.status.setAccessibleName(self.tr("Updates"))
-        box.addWidget(self.status)
-        row = QHBoxLayout()
+        row.addWidget(self.status, 1)
         self.button = QPushButton()
+        self.button.setAutoDefault(False)  # focus alone must not make it the blue one
         self.button.clicked.connect(self._button)
-        row.addWidget(self.button)
-        row.addStretch(1)
+        row.addWidget(self.button, 0, Qt.AlignmentFlag.AlignVCenter)
         box.addLayout(row)
 
+        line = QFrame()
+        line.setFrameShape(QFrame.Shape.HLine)
+        line.setProperty("role", "rule")
+        box.addWidget(line)
+        root = setup.portable_root() or Path(__file__).resolve().parents[2]
+        facts = QLabel(
+            self.tr("Freie Software unter der Lizenz AGPL-3.0.\nQuelltext: {0}").format(SOURCE)
+        )
+        facts.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        facts.setWordWrap(True)
+        box.addWidget(facts)
+        folder = label(self.tr("Ordner: {0}").format(root), "secondary")
+        folder.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        folder.setWordWrap(True)
+        box.addWidget(folder)
+
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
-        buttons.button(QDialogButtonBox.StandardButton.Close).setText(self.tr("Schliessen"))
+        self.close_button = buttons.button(QDialogButtonBox.StandardButton.Close)
+        self.close_button.setText(self.tr("Schliessen"))
         buttons.rejected.connect(self.reject)
         box.addWidget(buttons)
-        self.setMinimumWidth(460)
+        self.setMinimumWidth(480)
 
         updates.changed.connect(self._show)
         if updates.available and updates.automatic.isChecked() and updates.state in (
@@ -284,8 +303,9 @@ class AboutDialog(QDialog):
 
     def _show(self) -> None:
         u = self.updates
-        button = ""
+        button, sign, role = "", "refresh-cw", "text_secondary"
         if not u.available:
+            sign = "info"
             text = self.tr("Diese Fassung läuft aus dem Quelltext; Updates gibt es nur für die "
                            "heruntergeladene.")  # fmt: skip
         elif u.state == "searching":
@@ -296,23 +316,31 @@ class AboutDialog(QDialog):
             text = self.tr("Version {0} ist bereit und wird beim Schliessen installiert.").format(
                 u.ready[0]
             )
-            button = self.tr("Jetzt neu starten")
+            button, sign, role = self.tr("Jetzt neu starten"), "download", "accent"
         elif u.known:
             text = self.tr("Version {0} ist verfügbar.").format(u.known)
-            button = self.tr("Herunterladen …")
+            button, sign, role = self.tr("Herunterladen …"), "download", "accent"
         elif u.state == "latest":
             text = self.tr("PDF Unleashed ist auf dem neuesten Stand.")
-            button = self.tr("Erneut suchen")
+            button, sign, role = self.tr("Erneut suchen"), "check", "success"
         elif u.state == "failed":
+            sign, role = "triangle-alert", "warning"
             text = self.tr("Die Suche nach Updates war nicht möglich. Besteht eine Verbindung "
                            "zum Internet?")  # fmt: skip
             button = self.tr("Erneut suchen")
         else:
             text = self.tr("Automatische Updates sind ausgeschaltet.")
-            button = self.tr("Nach Updates suchen")
+            button, sign = self.tr("Nach Updates suchen"), "info"
         self.status.setText(text)
+        dpr = self.devicePixelRatioF()
+        picture = icon(sign, role).pixmap(round(20 * dpr), round(20 * dpr))
+        picture.setDevicePixelRatio(dpr)  # sharp on a high-resolution screen
+        self.sign.setPixmap(picture)
         self.button.setText(button)
         self.button.setVisible(bool(button))
+        # A waiting update is the one thing to do here, so it gets the blue button.
+        self.button.setDefault(role == "accent")
+        self.close_button.setDefault(role != "accent")
 
     def _button(self) -> None:
         u = self.updates

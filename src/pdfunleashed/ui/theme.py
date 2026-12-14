@@ -85,6 +85,7 @@ QWidget { color: $text; }
 QLabel[role="title"] { font-size: ${title_px}px; font-weight: 600; }
 QLabel[role="secondary"] { color: $text_secondary; }
 QLabel[role="error"] { color: $error; }
+QFrame[role="rule"] { border: none; border-top: 1px solid $border; max-height: 1px; }
 QLabel[role="heading"] { font-size: ${heading_px}px; font-weight: 600; }
 
 QToolBar#commandBar {

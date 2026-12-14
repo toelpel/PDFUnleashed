@@ -177,11 +177,13 @@ def test_about_looks_by_itself_and_offers_the_restart(qtbot, start, copy):
     about = AboutDialog(win, win.updates)
     qtbot.waitUntil(lambda: win.updates.state == "latest", timeout=5000)
     assert "neuesten Stand" in about.status.text() and about.button.text() == "Erneut suchen"
+    assert about.close_button.isDefault() and not about.button.isDefault()
     copy["latest"] = "1.1.0"
     about.button.click()
     qtbot.waitUntil(lambda: win.updates.state == "ready", timeout=5000)
     assert "1.1.0 ist bereit" in about.status.text()
     assert about.button.text() == "Jetzt neu starten"
+    assert about.button.isDefault() and not about.close_button.isDefault()  # the thing to do
     assert not win.message.isVisible()  # the dialog says it; the window does not
     about.button.click()
     assert not win.isVisible() and win.updates.restart
