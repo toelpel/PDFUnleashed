@@ -2,7 +2,7 @@
 
 Was sich für Benutzerinnen und Benutzer ändert. Die neuste Version steht zuoberst.
 
-## Unveröffentlicht
+## 0.12.1
 
 - **Updates schneller bemerkt:** Das Programm sucht bei jedem Start nach einer neuen Version (höchstens
   einmal pro Stunde) und danach alle vier Stunden, statt nur einmal am Tag
