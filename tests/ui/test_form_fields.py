@@ -36,6 +36,14 @@ def values(view):
     return {w.field_name: w.field_value for p in doc for w in p.widgets() if w.field_value != "Off"}
 
 
+def saved(view):
+    """What the file holds, read while it may still be being written."""
+    try:
+        return values(view)
+    except pymupdf.FileDataError, pymupdf.FileNotFoundError, RuntimeError:
+        return {}  # the save replaces the file; look again
+
+
 def save(qtbot, win, view):  # noqa: F811
     win.actions_["save"].trigger()
     qtbot.waitUntil(lambda: not view.state["dirty"] and not view.busy, timeout=15000)
@@ -115,9 +123,8 @@ def test_saving_keeps_what_is_being_typed(qtbot, win, form):  # noqa: F811
     quiet(qtbot, form)
     click(form, *middle(field(form, "bemerkung")))
     form.layer.editor.field.setPlainText("Offen")
-    save_to = lambda: values(form).get("bemerkung") == "Offen"  # noqa: E731
     win.actions_["save"].trigger()
-    qtbot.waitUntil(save_to, timeout=15000)
+    qtbot.waitUntil(lambda: saved(form).get("bemerkung") == "Offen", timeout=15000)
 
 
 def test_several_open_choices(qtbot, win, form):  # noqa: F811
