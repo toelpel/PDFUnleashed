@@ -164,16 +164,31 @@ Word-Dateien geben Inhalt und Reihenfolge wieder, das Aussehen nur ungefähr.
 
 <img src="images/messen.png" alt="Fläche und Strecke in einem Grundriss messen" width="760">
 
-Extras › **Messen** (G) misst Strecken und Flächen in Plänen. Legen Sie zuerst unter dem Pfeil neben
+Extras › **Messen** (G) misst Strecken, Streckenzüge, Flächen und Winkel in Plänen. Legen Sie zuerst unter dem Pfeil neben
 **Messen** den **Massstab** fest, zum Beispiel 1:50, oder ziehen Sie eine Linie über eine bekannte Länge.
 Pläne aus CAD-Programmen bringen ihren Massstab oft selbst mit. Dann steht unten «Massstab 1:50 (aus der
 Datei)», und Details mit einem anderen Massstab werden richtig gemessen. Ein Massstab, den Sie selbst
 festlegen, gilt vor.
 
+Welche Art Sie messen, wählen Sie unter dem Pfeil neben **Messen**:
+
 - **Strecke:** Klicken, ziehen, loslassen. Mit Shift waagrecht, senkrecht oder im 45°-Winkel.
+- **Streckenzug:** Punkte nacheinander anklicken, mit Doppelklick oder Enter abschliessen. Angezeigt
+  wird die ganze Länge, zum Beispiel einer Leitung um Ecken.
 - **Fläche:** Eckpunkte nacheinander anklicken, mit Doppelklick oder Enter abschliessen. Angezeigt werden Fläche und Umfang.
+- **Winkel:** Einen Schenkel, den Scheitel und den anderen Schenkel anklicken.
 - Die Punkte rasten an Ecken der Zeichnung ein; Alt gedrückt halten, um frei zu setzen.
-- Ctrl+C kopiert das letzte Ergebnis. Die Messungen werden nicht in die Datei geschrieben.
+
+Messungen bleiben auf der Seite, solange das Dokument offen ist, auch wenn Sie ein anderes Werkzeug
+wählen. Mit **Messen** lassen sie sich ändern:
+
+- Eine Messung **anklicken** wählt sie aus. Ihre Punkte haben dann Griffe zum Verschieben; an der
+  Linie gezogen, verschiebt sich die ganze Messung.
+- **Entf** löscht die ausgewählte Messung, Esc hebt die Auswahl auf. Ctrl+C kopiert ihr Ergebnis.
+- Per **Rechtsklick** kommt eine Messung als Kommentar **ins PDF**: Linie und Ergebnis sind dann
+  Teil der Datei und in jedem PDF-Programm zu sehen. Rückgängig machen geht wie bei jeder Änderung;
+  danach ist es ein gewöhnlicher Kommentar, den Sie unter Kommentieren auswählen und löschen.
+- Unter dem Pfeil neben **Messen** übernehmen oder löschen Sie alle Messungen auf einmal.
 
 ## Speichern und drucken
 

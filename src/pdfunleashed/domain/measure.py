@@ -80,6 +80,36 @@ def area(points: list[Point]) -> float:
     return abs(twice) / 2
 
 
+def angle(a: Point, vertex: Point, b: Point) -> float:
+    """The angle at ``vertex`` between the lines to ``a`` and ``b``, 0 to 180 degrees."""
+    turn = math.atan2(b[1] - vertex[1], b[0] - vertex[0]) - math.atan2(
+        a[1] - vertex[1], a[0] - vertex[0]
+    )
+    degrees = abs(math.degrees(turn)) % 360
+    return 360 - degrees if degrees > 180 else degrees
+
+
+def format_angle(degrees: float) -> str:
+    return f"{_number(degrees, 1)}°"
+
+
+def distance_to_line(p: Point, a: Point, b: Point) -> float:
+    """How far ``p`` is from the line piece between ``a`` and ``b``."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    span = dx * dx + dy * dy
+    t = 0.0 if span == 0 else max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / span))
+    return math.dist(p, (a[0] + t * dx, a[1] + t * dy))
+
+
+def inside(p: Point, points: list[Point]) -> bool:
+    """Whether ``p`` lies within the closed polygon (even-odd rule)."""
+    hit = False
+    for (x0, y0), (x1, y1) in zip(points, points[1:] + points[:1], strict=True):
+        if (y0 > p[1]) != (y1 > p[1]) and p[0] < x0 + (p[1] - y0) * (x1 - x0) / (y1 - y0):
+            hit = not hit
+    return hit
+
+
 def centre(points: list[Point]) -> Point:
     return sum(p[0] for p in points) / len(points), sum(p[1] for p in points) / len(points)
 

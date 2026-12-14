@@ -26,7 +26,7 @@ If you prefer not to install it, unzip
 - **Redact** so that the content is removed from the file, and protect files with a password.
 - **Sign, fill in forms, comment, compare** two versions, read Swiss QR bills. Printed forms without fields can be filled in too, or turned into real fillable forms; signatures can be drawn, typed or taken from a photo.
 - **Check digital signatures** offline: who signed, and whether the document is still as signed.
-- **Measure** lengths and areas in plans with a scale, view **two documents side by side**, **search a whole folder** of PDFs, and put scanned fronts and backs in order.
+- **Measure** lengths, paths, areas and angles in plans with a scale and keep them in the PDF if you like, view **two documents side by side**, **search a whole folder** of PDFs, and put scanned fronts and backs in order.
 - **Convert** to Word, tables to Excel, pages to images and images to PDF.
 - **Shrink** files, process **many files at once**, print booklets, read aloud, dark mode.
 

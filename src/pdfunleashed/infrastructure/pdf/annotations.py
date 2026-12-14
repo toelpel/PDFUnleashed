@@ -129,6 +129,66 @@ def add_stamp(page: pymupdf.Page, x: float, y: float, text: str, colour: str) ->
     return xref
 
 
+MEASURE_KINDS = {"length": "/LineDimension", "path": "/PolyLineDimension",
+                 "area": "/PolygonDimension", "angle": None}  # fmt: skip
+LABEL_SIZE = 9.0
+
+
+def add_measure(page: pymupdf.Page, kind: str, points: list, text: str, colour: str) -> list[int]:
+    """A measurement as a line, polyline or polygon, and its result as a visible label.
+
+    Both are ordinary annotations: every viewer shows them, and they can be moved or deleted.
+    """
+    if kind not in MEASURE_KINDS or not text.strip() or len(text) > 120:
+        raise PdfError("bad_object", "Diese Messung lässt sich nicht übernehmen.")
+    count = len(points)
+    if count < {"length": 2, "path": 2, "area": 3, "angle": 3}[kind] or (
+        kind in ("length", "angle") and count != (2 if kind == "length" else 3)
+    ):
+        raise PdfError("bad_object", "Diese Messung lässt sich nicht übernehmen.")
+    pts = [pymupdf.Point(x, y) for x, y in points]
+    rgb = _rgb(colour)
+    if kind == "length":
+        shape = page.add_line_annot(pts[0], pts[1])
+        shape.set_line_ends(pymupdf.PDF_ANNOT_LE_BUTT, pymupdf.PDF_ANNOT_LE_BUTT)
+    elif kind == "area":
+        shape = page.add_polygon_annot(pts)
+    else:
+        shape = page.add_polyline_annot(pts)
+    shape.set_colors(stroke=rgb)
+    shape.set_border(width=1.5)
+    shape.set_info(subject="Messung")
+    xref = _finish(shape, text.strip())
+    if intent := MEASURE_KINDS[kind]:
+        page.parent.xref_set_key(xref, "IT", intent)
+    return [xref, _measure_label(page, kind, pts, text.strip(), rgb)]
+
+
+def _measure_label(page: pymupdf.Page, kind: str, pts: list, text: str, rgb) -> int:
+    if kind == "area":
+        at = pymupdf.Point(sum(p.x for p in pts) / len(pts), sum(p.y for p in pts) / len(pts))
+    elif kind == "angle":  # outside the angle, away from both lines
+        ua, ub = pts[0] - pts[1], pts[2] - pts[1]
+        away = -(ua / max(abs(ua), 1e-6) + ub / max(abs(ub), 1e-6))
+        at = pts[1] + (away / abs(away) * 14 if abs(away) > 1e-3 else pymupdf.Point(0, -14))
+    elif kind == "length":
+        at = (pts[0] + pts[1]) / 2
+    else:  # the middle of the middle piece
+        k = (len(pts) - 1) // 2
+        at = (pts[k] + pts[k + 1]) / 2
+    w = pymupdf.get_text_length(text, "helv", LABEL_SIZE) + 8
+    h = LABEL_SIZE + 6
+    if page.rotation % 180:
+        w, h = h, w
+    box = pymupdf.Rect(at.x - w / 2, at.y - h / 2, at.x + w / 2, at.y + h / 2)
+    label = page.add_freetext_annot(
+        box, text, fontsize=LABEL_SIZE, fontname="helv", text_color=(1, 1, 1),
+        fill_color=rgb, rotate=page.rotation, align=pymupdf.TEXT_ALIGN_CENTER,
+    )  # fmt: skip
+    label.set_info(subject="Messung")
+    return _finish(label, text)
+
+
 def _place(page: pymupdf.Page, xref: int, rect) -> None:
     """Set the rectangle only: going through MuPDF would redraw the appearance."""
     r = pdf_to_page(page).inverted().apply_rect(tuple(rect))

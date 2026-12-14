@@ -96,8 +96,9 @@ TIPS: dict[str, str] = {
     "side_by_side": "Zeigt zwei offene Dokumente nebeneinander. Ein Klick in eines macht es zum "
                     "aktuellen. Per Rechtsklick auf einen Tab: «Daneben anzeigen». Unter dem Pfeil: "
                     "«Gemeinsam blättern» hält beide auf derselben Seite.",
-    "measure": "Misst Strecken und Flächen auf Plänen, im Massstab des Plans. Shift: gerade "
-               "Linien. Ins Dokument wird nichts geschrieben.",
+    "measure": "Misst Strecken, Streckenzüge, Flächen und Winkel, im Massstab des Plans. "
+               "Shift: gerade Linien. Messungen lassen sich anklicken, verschieben und löschen; "
+               "per Rechtsklick kommen sie als Kommentar ins PDF.",
     "table": "Übernimmt eine Tabelle der Seite nach Excel oder in die Zwischenablage.",
     "codes": "Liest QR-Codes der Seite, auch Schweizer QR-Rechnungen mit IBAN und Betrag.",
     "compare": "Zeigt, was sich zwischen zwei Fassungen eines Dokuments geändert hat.",

@@ -38,6 +38,7 @@ LABELS = {
     "redact": "Zum Schwärzen markieren",
     "note": "Kommentar hinzufügen",
     "stamp": "Stempel hinzufügen",
+    "measure": "Messung ins PDF übernehmen",
     "annot_text": "Kommentar ändern",
     "annot_colour": "Farbe ändern",
 }
@@ -515,6 +516,15 @@ def _stamp(doc, pno, x, y, text, colour):
     return {"annot": annotations.add_stamp(doc[pno], x, y, text, colour)}
 
 
+def _measure(doc, pno, items, colour):
+    made = []
+    for item in items:
+        made += annotations.add_measure(
+            doc[pno], item["kind"], item["points"], item["text"], colour
+        )
+    return {"annots": made}
+
+
 def _annot_text(doc, pno, xref, text):
     annotations.set_text(doc[pno], xref, text)
     return {"annot": xref}
@@ -544,6 +554,7 @@ def _clean(doc, pno, angle=0.0, white=False):
 
 
 _ACTIONS = {
+    "measure": _measure,
     "clean": _clean,
     "text": _replace_text,
     "scan_text": _scan_text,

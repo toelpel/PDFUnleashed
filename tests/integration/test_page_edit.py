@@ -390,3 +390,59 @@ def test_flat_initials_keep_their_size_on_every_page(tmp_path):
     with pytest.raises(PdfError):
         doc.on_every_page([0], {"type": "image", "path": str(path), "ratio": 0.0}, 40, "top_right")
     doc.close()
+
+
+@pytest.mark.parametrize("name", ALL_PAGES)
+def test_measurements_are_kept_as_annotations(open_doc, tmp_path, name):
+    doc = open_doc(name)
+    items = [
+        {"kind": "length", "points": [[100, 300], [300, 300]], "text": "5 m"},
+        {"kind": "path", "points": [[100, 400], [200, 400], [200, 450]], "text": "3.5 m"},
+        {"kind": "area", "points": [[320, 300], [400, 300], [400, 380]], "text": "4 m² · 9.66 m"},
+        {"kind": "angle", "points": [[100, 500], [150, 500], [150, 550]], "text": "90°"},
+    ]
+    made = doc.edit(0, "measure", {"items": items, "colour": "#d1366f"})
+    assert len(made["annots"]) == 8
+    assert doc.describe()["undo"] == "Messung ins PDF übernehmen"
+    out = saved(doc, tmp_path)
+    page = out[0]
+    annots = list(page.annots())
+    assert [a.type[1] for a in annots] == [
+        "Line",
+        "FreeText",
+        "PolyLine",
+        "FreeText",
+        "Polygon",
+        "FreeText",
+        "PolyLine",
+        "FreeText",
+    ]
+    assert [a.info["content"] for a in annots[::2]] == [i["text"] for i in items]
+    assert all(a.info["subject"] == "Messung" for a in annots)
+    intents = [out.xref_get_key(a.xref, "IT")[1] for a in annots[::2]]
+    assert intents == ["/LineDimension", "/PolyLineDimension", "/PolygonDimension", "null"]
+    line = annots[0].vertices
+    assert [tuple(round(v) for v in p) for p in line] == [(100, 300), (300, 300)]
+    for label, item in zip(annots[1::2], items, strict=True):
+        assert label.info["content"] == item["text"]
+        shown = label.rect * page.rotation_matrix
+        shown.normalize()
+        assert shown.width > shown.height  # reads upright on a turned page too
+    # They are ordinary annotations: they can be selected and removed.
+    listed = describe(doc.doc, 0)["annots"]
+    doc.edit(0, "remove", {"annots": [a["xref"] for a in listed[:2]]})
+    assert [a["kind"] for a in describe(doc.doc, 0)["annots"]][:1] == ["PolyLine"]
+
+
+def test_a_measurement_must_make_sense(open_doc):
+    doc = open_doc("base14_text")
+    for item in (
+        {"kind": "length", "points": [[1, 1]], "text": "1 m"},
+        {"kind": "angle", "points": [[1, 1], [2, 2]], "text": "1°"},
+        {"kind": "area", "points": [[1, 1], [2, 2]], "text": "1 m²"},
+        {"kind": "circle", "points": [[1, 1], [2, 2]], "text": "1 m"},
+        {"kind": "length", "points": [[1, 1], [2, 2]], "text": " "},
+    ):
+        with pytest.raises(PdfError):
+            doc.edit(0, "measure", {"items": [item], "colour": "#d1366f"})
+    assert not list(doc.doc[0].annots())

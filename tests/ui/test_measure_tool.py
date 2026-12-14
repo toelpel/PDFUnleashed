@@ -67,27 +67,101 @@ def test_an_area_is_closed_by_a_double_click(qtbot, win, view, monkeypatch):  # 
     assert m.done and len(m.points) == 4
     assert view.canvas.measure.summary() == "6.45 m² · Umfang 10.16 m"
     view.canvas.viewport().grab()
-    QTest.keyClick(view.canvas, Qt.Key.Key_Escape)
-    assert not view.canvas.measure.items
+    QTest.keyClick(view.canvas, Qt.Key.Key_Escape)  # lets go of it
+    assert view.canvas.measure.selected is None and view.canvas.measure.items
 
 
-def test_other_tools_clear_the_measurements(qtbot, win, view):  # noqa: F811
+def test_measurements_stay_when_another_tool_is_chosen(qtbot, win, view):  # noqa: F811
     win.actions_["measure"].trigger()
     drag(view, (72, 300), (300, 300))
-    assert view.canvas.measure.items
+    layer = view.canvas.measure
+    vp = view.canvas.viewport()
+    QTest.mousePress(vp, LEFT, pos=at(view, 72, 400))  # one that is not finished yet
     win.actions_["select"].trigger()
-    assert not view.canvas.measure.items
+    assert [m.done for m in layer.items] == [True]
+    assert layer.selected is None
+
+
+def test_a_measurement_is_picked_up_changed_and_deleted(qtbot, win, view):  # noqa: F811
+    win.actions_["measure"].trigger()
+    layer = view.canvas.measure
+    drag(view, (72, 300), (72 + 283.4646, 300), Qt.KeyboardModifier.AltModifier)
+    drag(view, (72, 400), (172, 400), Qt.KeyboardModifier.AltModifier)
+    first, second = layer.items
+    assert layer.selected is second
+    # Its end is dragged further: the same measurement gets longer, no new one is made.
+    drag(
+        view, (72 + 283.4646, 300), (72 + 2 * 283.4646 * 0.9, 300), Qt.KeyboardModifier.AltModifier
+    )
+    assert len(layer.items) == 2 and layer.selected is first
+    assert layer.summary() == "18 cm"
+    # Dragged by its line, it moves as a whole.
+    drag(view, (200, 300), (200, 350), Qt.KeyboardModifier.AltModifier)
+    assert first.points[0] == pytest.approx((72, 350), abs=1)
+    assert layer.summary() == "18 cm"
+    QTest.keyClick(view.canvas, Qt.Key.Key_Delete)
+    assert layer.items == [second] and layer.selected is None
+    # A click beside every measurement starts no new one and lets go.
+    click(view, 400, 600)
+    assert layer.items == [second]
+
+
+def test_a_path_and_an_angle(qtbot, win, view):  # noqa: F811
+    win._use_measure("path")
+    assert win._measure_kinds["path"].isChecked()
+    vp = view.canvas.viewport()
+    points = [(100, 100), (100 + 72, 100), (100 + 72, 100 + 72)]
+    for x, y in points:
+        click(view, x, y, Qt.KeyboardModifier.AltModifier)
+        QTest.mouseMove(vp, at(view, x + 1, y + 1))
+    QTest.keyClick(view.canvas, Qt.Key.Key_Return)
+    layer = view.canvas.measure
+    (m,) = layer.items
+    assert m.kind == "path" and m.done and len(m.points) == 3
+    assert layer.summary() == "50.8 mm"  # two inches
+    win._use_measure("angle")
+    for x, y in [(300, 100), (300, 200), (400, 200)]:
+        click(view, x, y, Qt.KeyboardModifier.AltModifier)
+        QTest.mouseMove(vp, at(view, x + 1, y + 1))
+    angle = layer.items[-1]
+    assert angle.kind == "angle" and angle.done and layer.summary() == "90°"
+    view.canvas.viewport().grab()  # draws the arc
+
+
+def test_measurements_go_into_the_document(qtbot, win, view, tmp_path, monkeypatch):  # noqa: F811
+    win.actions_["measure"].trigger()
+    layer = view.canvas.measure
+    drag(view, (72, 300), (72 + 283.4646, 300), Qt.KeyboardModifier.AltModifier)
+    drag(view, (72, 400), (172, 400), Qt.KeyboardModifier.AltModifier)
+    layer.keep([layer.items[0]])
+    qtbot.waitUntil(lambda: len(layer.items) == 1 and not view.busy, timeout=15000)
+    assert view.state["undo"] == "Messung ins PDF übernehmen"
+    assert "ins PDF übernommen" in win.message._text.text()
+    win.actions_["save"].trigger()
+    qtbot.waitUntil(lambda: not view.state["dirty"] and not view.busy, timeout=15000)
+    import pymupdf
+
+    with pymupdf.open(view.path) as doc:
+        page = doc[0]
+        kept = [(a.type[1], a.info["content"]) for a in page.annots()]
+    assert kept == [("Line", "10 cm"), ("FreeText", "10 cm")]
+    # The one left over is still there to be kept later.
+    assert layer.items[0].points[0] == pytest.approx((72, 400), abs=1)
 
 
 def test_points_go_onto_the_corners_of_the_drawing(qtbot, win, open_copy):  # noqa: F811
     view = open_copy("flat_form")
     settle(qtbot, win)
+    click(view, 5, 5)  # QTest remembers Alt from an earlier test for its moves: let go of it
     win.actions_["measure"].trigger()
     layer = view.canvas.measure
     vp = view.canvas.viewport()
-    QTest.mouseMove(vp, at(view, 101, 143))  # asks for the corners of the page
-    key = view.canvas.page_key(0)
-    qtbot.waitUntil(lambda: layer._corners.get(key) is not None, timeout=15000)
+
+    def corners() -> bool:  # hovering asks for them; pages read again forget them
+        QTest.mouseMove(vp, at(view, 101, 143))
+        return layer._corners.get(view.canvas.page_key(0)) is not None
+
+    qtbot.waitUntil(corners, timeout=15000)
     drag(view, (101.5, 143), (398.5, 141))  # a bit beside both ends of the name line
     (m,) = layer.items
     assert m.points == [(100.0, 142.0), (400.0, 142.0)]

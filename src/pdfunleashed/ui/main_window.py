@@ -52,6 +52,7 @@ from .help_dialog import HelpDialog
 from .home import HomePage, Recent
 from .icons import icon
 from .jobs import JobRun
+from .measure import COLOUR as MEASURE_COLOUR
 from .pages import IMAGE_SUFFIXES, PageList, decode_pages, encode_pages
 from .pages import MIME as PAGE_MIME
 from .protect import Protection
@@ -282,13 +283,29 @@ class MainWindow(QMainWindow):
         fill(finding, "find", "replace", None, "search_files")
         self.ribbon.add_menu("find", finding)
         measuring = QMenu(self)
-        for kind, text, name in (("length", self.tr("Strecke messen"), "ruler"),
-                                 ("area", self.tr("Fläche messen"), "square")):  # fmt: skip
-            measuring.addAction(icon(name), text).triggered.connect(
-                lambda _=False, k=kind: self._use_measure(k)
-            )
+        kinds = QActionGroup(measuring)
+        self._measure_kinds = {}
+        for kind, text, name in (
+            ("length", self.tr("Strecke messen"), "ruler"),
+            ("path", self.tr("Streckenzug messen"), "spline"),
+            ("area", self.tr("Fläche messen"), "square"),
+            ("angle", self.tr("Winkel messen"), "triangle-right"),
+        ):  # fmt: skip
+            act = measuring.addAction(icon(name), text)
+            act.setCheckable(True)
+            act.setChecked(kind == "length")
+            kinds.addAction(act)
+            act.triggered.connect(lambda _=False, k=kind: self._use_measure(k))
+            self._measure_kinds[kind] = act
         measuring.addSeparator()
         measuring.addAction(self.tr("Massstab festlegen …")).triggered.connect(self._set_scale)
+        measuring.addSeparator()
+        measuring.addAction(self.tr("Alle Messungen ins PDF übernehmen")).triggered.connect(
+            lambda: self._with_view(lambda v: v.canvas.measure.keep())
+        )
+        measuring.addAction(self.tr("Alle Messungen löschen")).triggered.connect(
+            lambda: self._with_view(lambda v: v.canvas.measure.clear())
+        )
         self.ribbon.add_menu("measure", measuring)
         pairing = QMenu(self)
         self._sync_scroll = pairing.addAction(self.tr("Gemeinsam blättern"))
@@ -628,6 +645,7 @@ class MainWindow(QMainWindow):
         view.canvas.measure.changed.connect(
             lambda text: self.status.set_info(text) if view is self.current_view() else None
         )
+        view.canvas.measure.keep_wanted.connect(lambda items: self._keep_measurements(view, items))
         bubble = view.area_bubble
         bubble.text_wanted.connect(lambda: self._copy_area_text(view))
         bubble.image_wanted.connect(
@@ -1695,7 +1713,39 @@ class MainWindow(QMainWindow):
         for view in self.views():
             view.canvas.measure.kind = kind
             view.canvas.measure.finish()
+        self._measure_kinds[kind].setChecked(True)
         self._set_tool("measure")
+        hints = {
+            "length": self.tr("Ziehen Sie eine Linie von Punkt zu Punkt."),
+            "path": self.tr("Klicken Sie die Punkte nacheinander an, Doppelklick beendet."),
+            "area": self.tr("Klicken Sie die Ecken an, Doppelklick oder Klick auf den ersten "
+                            "Punkt schliesst die Fläche."),
+            "angle": self.tr("Klicken Sie auf einen Schenkel, den Scheitel und den anderen Schenkel."),
+        }  # fmt: skip
+        self.message.show_message("info", hints[kind])
+
+    def _keep_measurements(self, view: DocumentView, items: list) -> None:
+        """Write measurements into the document as annotations, one page at a time."""
+        layer = view.canvas.measure
+        by_page: dict[int, list] = {}
+        for m in items:
+            by_page.setdefault(m.page, []).append(m)
+        colour = MEASURE_COLOUR.name()
+        for page, ms in sorted(by_page.items()):
+            wanted = [{k: v for k, v in w.items() if k != "page"} for w in layer.wanted(ms)]
+
+            def done(_made, ms=ms) -> None:
+                for m in ms:
+                    layer.remove(m)
+                count = len(ms)
+                self.message.show_message(
+                    "info",
+                    self.tr("Messung ins PDF übernommen. Sie ist jetzt ein Kommentar, den jedes "
+                            "PDF-Programm zeigt.") if count == 1 else
+                    self.tr("{0} Messungen ins PDF übernommen.").format(count),
+                )  # fmt: skip
+
+            view.edit(page, "measure", {"items": wanted, "colour": colour}, then=done)
 
     def _set_scale(self) -> None:
         if not (view := self.current_view()):

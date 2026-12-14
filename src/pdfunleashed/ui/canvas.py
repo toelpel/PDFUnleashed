@@ -810,7 +810,7 @@ class PageCanvas(QAbstractScrollArea):
         self._tool = tool
         self.layer.set_tool(tool)
         if tool != "measure":
-            self.measure.clear()
+            self.measure.cancel()  # finished measurements stay; they belong to the page
         if self.layer.active and self.has_selection():
             self._select(None, None)
         self._update_cursor(None)
@@ -916,6 +916,7 @@ class PageCanvas(QAbstractScrollArea):
             self._select(self._anchor, self._caret(event.position()))
         elif self._tool == "measure":
             self.measure.move(event.position(), _shift(event), _alt(event))
+            self._update_cursor(event.position())
         elif self.layer.active:
             self.layer.move(event)
         elif not self.presenting:
@@ -982,7 +983,7 @@ class PageCanvas(QAbstractScrollArea):
         if self._tool == "hand":
             shape = Qt.CursorShape.OpenHandCursor
         elif self._tool == "measure":
-            shape = Qt.CursorShape.CrossCursor
+            shape = self.measure.cursor_at(pos) if pos is not None else Qt.CursorShape.CrossCursor
         elif pos is not None and self._pages:
             n, x, y = self._viewport_to_display(pos)
             p = self._pages[n]
@@ -994,6 +995,13 @@ class PageCanvas(QAbstractScrollArea):
             elif p.text and p.text.hits_text(*p.to_display.inverted().apply(x, y)):
                 shape = Qt.CursorShape.IBeamCursor
         self.viewport().setCursor(shape)
+
+    def contextMenuEvent(self, event) -> None:
+        # Sent on from the viewport, so the position is in its coordinates.
+        at = QPointF(event.pos())
+        if self._tool == "measure" and self._pages and self.measure.menu(at, event.globalPos()):
+            return
+        super().contextMenuEvent(event)
 
     def wheelEvent(self, event) -> None:
         self.peek.forget()

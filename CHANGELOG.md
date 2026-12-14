@@ -2,6 +2,13 @@
 
 Was sich für Benutzerinnen und Benutzer ändert. Die neuste Version steht zuoberst.
 
+## Unveröffentlicht
+
+- **Messen überarbeitet:** Messungen lassen sich anklicken, an ihren Punkten verschieben und mit Entf
+  löschen. Sie bleiben stehen, wenn Sie ein anderes Werkzeug wählen. Neu sind **Streckenzug** und
+  **Winkel**. Per Rechtsklick kommt eine Messung als Kommentar mit ihrem Ergebnis ins PDF, sichtbar
+  in jedem PDF-Programm
+
 ## 0.11.0
 
 - **Französisch, Italienisch und Englisch:** Das Programm spricht die Sprache von Windows, wenn es

@@ -82,3 +82,20 @@ def test_scale_from_a_plans_own_number_format(conversion, unit, label):
                                                   (float("nan"), "m"), (1, "sq m")])  # fmt: skip
 def test_no_scale_from_what_is_not_one(conversion, unit):
     assert Scale.from_pdf(conversion, unit) is None
+
+
+def test_angles():
+    assert measure.angle((10, 0), (0, 0), (0, 10)) == pytest.approx(90)
+    assert measure.angle((0, 10), (0, 0), (10, 0)) == pytest.approx(90)  # either way round
+    assert measure.angle((-10, 0), (0, 0), (10, 0.001)) == pytest.approx(180, abs=0.01)
+    assert measure.angle((10, 0), (0, 0), (10, 10)) == pytest.approx(45)
+    assert measure.angle((10, 0), (0, 0), (10, -10)) == pytest.approx(45)
+    assert measure.format_angle(47.26) == "47.3°" and measure.format_angle(90) == "90°"
+
+
+def test_what_a_click_hits():
+    assert measure.distance_to_line((5, 3), (0, 0), (10, 0)) == pytest.approx(3)
+    assert measure.distance_to_line((14, 3), (0, 0), (10, 0)) == pytest.approx(5)
+    assert measure.distance_to_line((1, 1), (0, 0), (0, 0)) == pytest.approx(2**0.5)
+    square = [(0, 0), (10, 0), (10, 10), (0, 10)]
+    assert measure.inside((5, 5), square) and not measure.inside((15, 5), square)
