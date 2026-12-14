@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 
 from pdfunleashed.domain.sensitive import KINDS
 
+from .accessibility_dialog import AccessibilityDialog, picture_of
 from .components import label
 from .dialogs import _Form
 from .digital_sign_dialog import DigitalSignDialog
@@ -422,6 +423,36 @@ class Protection(QObject):
                 )
 
         self._request(view, "share_check", {}, look)
+
+    # ------------------------------------------------------------ accessibility
+    def accessibility(self, view: DocumentView) -> None:
+        """Show what keeps screen readers from the document; put right what can be."""
+
+        def render(page: int, rect: list[float], size: tuple[int, int], show) -> None:
+            dpr = self._w.devicePixelRatioF()
+            width, height = rect[2] - rect[0], rect[3] - rect[1]
+            scale = min(size[0] / max(width, 1), size[1] / max(height, 1), 3) * dpr
+            clip = [round(v * scale) for v in rect]
+            args = {"session": view.session, "page": page, "scale": scale, "clip": clip,
+                    "once": True}  # fmt: skip
+            self._w._worker.request(
+                "render", args, lambda info, data: show(picture_of(info, data, dpr)),
+                lambda *_: None, priority=2,
+            )  # fmt: skip
+
+        def look(found: dict) -> None:
+            a = self._w.actions_
+            actions = {k: a[k].trigger for k in ("ocr_all", "form_fields", "protect")}
+            dialog = AccessibilityDialog(self._w, found, actions, render,
+                                         editable=not view.state["blocked"])  # fmt: skip
+            if not self._w._ask(dialog) or not (wanted := dialog.wanted()):
+                return
+            view.change("accessible", wanted=wanted,
+                        then=lambda _r: self._w.message.show_message(
+                            "success", tr("Barrierefreiheit verbessert. Rückgängig ist möglich; "
+                                          "zum Behalten speichern.")))  # fmt: skip
+
+        self._request(view, "accessibility", {}, look)
 
     def _cleaned(self, path: Path) -> None:
         self._w.open_path(path)

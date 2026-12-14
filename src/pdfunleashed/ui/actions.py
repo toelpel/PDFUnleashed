@@ -136,6 +136,7 @@ SPECS: dict[str, Spec] = {
     "protect": Spec("Mit Passwort schützen …", "lock", short="Passwort"),
     "unprotect": Spec("Passwort entfernen …", "lock-open", short="Ohne Passwort"),
     "share_check": Spec("Vor dem Weitergeben prüfen …", "shield-check", short="Weitergeben"),
+    "accessibility": Spec("Barrierefreiheit prüfen …", "accessibility", short="Barrierefrei"),
     "properties": Spec("Dokumenteigenschaften …", "info", short="Eigenschaften"),
     "signing": Spec("Signatur", "pen-line"),
     "sign_digital": Spec("Digital unterschreiben …", "pen-line"),

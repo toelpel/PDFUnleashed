@@ -131,6 +131,8 @@ class PdfEngine:
                 return {**doc.describe(), "select": None, "answers": answers}
             case "properties":
                 doc.set_properties(**args)
+            case "accessible":
+                doc.make_accessible(**args)
             case "bookmarks":
                 doc.set_outline(**args)
             case "attach":
@@ -367,6 +369,9 @@ class PdfEngine:
 
     def e_invoice(self, session: str) -> dict:
         return self._doc(session).e_invoice()
+
+    def accessibility(self, session: str) -> dict:
+        return self._doc(session).accessibility()
 
     def share_check(self, session: str) -> dict:
         """What could go along by mistake, with how much personal data the pages show."""

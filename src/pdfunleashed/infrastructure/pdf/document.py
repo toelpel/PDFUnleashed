@@ -20,6 +20,7 @@ from pdfunleashed.infrastructure.storage import identity
 from pdfunleashed.infrastructure.storage.working_copy import WorkingCopy, unchanged
 
 from . import (
+    accessibility,
     form_maker,
     forms,
     optimise,
@@ -957,6 +958,13 @@ class PdfDocument:
 
         self._new_file(target, write)
         return report
+
+    # ------------------------------------------------------------ accessibility
+    def accessibility(self) -> dict:
+        return accessibility.look(self.doc)
+
+    def make_accessible(self, wanted: dict) -> None:
+        self._change("Barrierefreiheit verbessern", lambda doc: accessibility.fix(doc, wanted))
 
     # ------------------------------------------------------------ passing it on
     def share_check(self) -> dict:

@@ -83,6 +83,9 @@ TIPS: dict[str, str] = {
     "unprotect": "Speichert eine Kopie ohne Passwort. Dazu muss man das Passwort kennen.",
     "share_check": "Zeigt, was beim Weitergeben ungewollt mitgehen könnte, und speichert eine "
                    "bereinigte Kopie.",
+    "accessibility": "Prüft, ob Screenreader das PDF vorlesen können: Tags, Titel, Sprache, "
+                     "Bildbeschreibungen, Text statt Bilder. Titel, Sprache und "
+                     "Bildbeschreibungen lassen sich gleich ergänzen.",
     "properties": "Zeigt und ändert Titel, Verfasser und Stichwörter der Datei.",
     "fill": "Springt zum ersten Formularfeld. Mit der Tabulatortaste geht es weiter.",
     "flatten": "Macht aus den Formularfeldern festen Inhalt, der sich nicht mehr ausfüllen lässt.",

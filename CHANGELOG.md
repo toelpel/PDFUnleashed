@@ -4,6 +4,10 @@ Was sich für Benutzerinnen und Benutzer ändert. Die neuste Version steht zuobe
 
 ## Unveröffentlicht
 
+- **Barrierefreiheit prüfen** (Schützen › Barrierefrei): zeigt, was Screenreadern im Weg steht, also
+  fehlende Tags, Titel und Sprache, Seiten, die nur Bilder sind, unlesbarer Text, Abbildungen ohne
+  Alternativtext, Formularfelder ohne Beschreibung und die Tab-Reihenfolge. Titel, Sprache,
+  Bildbeschreibungen und Tab-Reihenfolge lassen sich gleich ergänzen, mit Rückgängig
 - **Installation für Firmen und Skripte:** Das Setup versteht die üblichen Optionen, etwa `/quiet`,
   `/passive`, `/dir=`, `/allusers`, `/nodesktop`, `/noupdates`, `/noai`, `/lang=` und `/log=`, und kann die
   KI-Modelle gleich mitinstallieren, auch von einer Freigabe ohne Internet. Im Fenster lässt sich der

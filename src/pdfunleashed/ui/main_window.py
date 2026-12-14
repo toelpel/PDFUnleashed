@@ -460,6 +460,7 @@ class MainWindow(QMainWindow):
         on_document("redact_apply", self.protection.apply)
         on_document("protect", self.protection.set_password)
         on_document("share_check", self.protection.share_check)
+        on_document("accessibility", self.protection.accessibility)
         on_document("unprotect", self.protection.remove_password)
         on_view("properties", self.protection.properties)
         on_view("signatures", self._show_signatures)
@@ -2423,6 +2424,7 @@ class MainWindow(QMainWindow):
             "copy_path",
             "protect",
             "share_check",
+            "accessibility",
             "properties",
             "shrink",
             "rebuild",

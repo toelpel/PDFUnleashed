@@ -180,6 +180,28 @@ Was Sie mit **Entfernen** wählen, fehlt in der **bereinigten Kopie**. Kommentar
 solange Sie sie nicht wählen, weil sie oft gewollt sind. Die Kopie zeigt jede Seite wie vorher; das
 Programm vergleicht sie vor dem Speichern mit dem Original. Ihre Datei selbst bleibt, wie sie ist.
 
+### Barrierefreiheit prüfen
+
+Schützen › **Barrierefrei** prüft, ob Menschen mit Screenreader oder Braillezeile das PDF lesen können:
+
+- **Tags** (die Dokumentstruktur mit Überschriften, Listen und Lesereihenfolge)
+- **Titel** und **Sprache** des Dokuments
+- **Seiten, die nur Bilder sind**, etwa Scans ohne erkannten Text
+- **unlesbarer Text**, dessen Schrift nicht verrät, welche Zeichen sie zeigt
+- **Abbildungen ohne Alternativtext**
+- **Formularfelder ohne Beschreibung**
+- **Tab-Reihenfolge** und ein **Passwortschutz**, der Hilfsmittel aussperrt
+
+Titel und Sprache schlägt das Programm aus dem Inhalt vor; **Beschreiben …** zeigt jede Abbildung, damit
+Sie in einem Satz sagen können, was sie zeigt. **Verbessern** übernimmt das ins Dokument; es lässt sich
+rückgängig machen und wird mit dem nächsten Speichern behalten. Für gescannte Seiten führt **Text erkennen**
+zur Texterkennung, für Formularfelder **Felder bearbeiten** zum Formular-Editor.
+
+Tags selbst erstellt das Programm nicht: Eine aus dem Aussehen erratene Struktur würde eine
+Lesereihenfolge behaupten, die niemand geprüft hat. Tags entstehen zuverlässig im Programm, mit dem das PDF
+erstellt wurde, zum Beispiel in Word beim Speichern als PDF. Die Prüfung deckt die maschinell prüfbaren
+Punkte ab; ob ein PDF die Norm PDF/UA ganz erfüllt, prüft zum Beispiel der kostenlose PAC-Checker.
+
 ### Digitale Signaturen
 
 <img src="images/signaturen.png" alt="Zwei digitale Signaturen, beide unverändert" width="560">
