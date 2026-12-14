@@ -17,6 +17,8 @@ def fill(dialog: QrBillDialog) -> None:
     dialog.amount.setText("1'250.50")
     dialog.reference.setText("4711")
     dialog.message.setText("Rechnung 4711")
+    # Offered is the language of the program, which follows Windows; the test computer's may differ.
+    dialog.language.setCurrentIndex(dialog.language.findData("de"))
 
 
 def test_made_kept_and_undone(qtbot, win, open_copy, fixtures, monkeypatch):  # noqa: F811
