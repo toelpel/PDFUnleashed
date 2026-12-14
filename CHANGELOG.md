@@ -2,7 +2,7 @@
 
 Was sich für Benutzerinnen und Benutzer ändert. Die neuste Version steht zuoberst.
 
-## Unveröffentlicht
+## 0.12.0
 
 - **Messen überarbeitet:** Messungen lassen sich anklicken, an ihren Punkten verschieben und mit Entf
   löschen. Sie bleiben stehen, wenn Sie ein anderes Werkzeug wählen. Neu sind **Streckenzug** und
