@@ -98,7 +98,8 @@ In einem Scan muss der Text zuerst [erkannt](#scans-und-texterkennung) werden.
 
 <img src="images/formular-erstellen.png" alt="Aus einem gedruckten Formular wurden fünf Formularfelder" width="760">
 
-Die Unterschrift ist ein Bild Ihrer Unterschrift, keine qualifizierte elektronische Signatur.
+Die Unterschrift ist ein Bild Ihrer Unterschrift, keine digitale Signatur. Digital unterschreiben:
+siehe [Digital unterschreiben](#digital-unterschreiben).
 
 ## Kommentieren
 
@@ -165,13 +166,35 @@ Programm vergleicht sie vor dem Speichern mit dem Original. Ihre Datei selbst bl
 <img src="images/signaturen.png" alt="Zwei digitale Signaturen, beide unverändert" width="560">
 
 Öffnen Sie ein digital signiertes PDF, steht oben, wer es signiert hat und ob es seither unverändert ist.
-Rot heisst: Der signierte Inhalt wurde verändert, die Signatur gilt nicht mehr. Schützen › **Signaturen**
+Rot heisst: Der signierte Inhalt wurde verändert, die Signatur gilt nicht mehr. Schützen › **Signatur** › **Digitale Signaturen prüfen**
 zeigt die Einzelheiten: wann, aus welchem Grund, wer das Zertifikat ausgestellt hat, und ob danach noch
 etwas dazukam. Weitere Signaturen, Formulareinträge und Kommentare gelten als Ergänzung, nicht als Änderung.
 
 Das Programm prüft ohne Internet. Ob die Stelle, die das Zertifikat ausgestellt hat, vertrauenswürdig ist,
 und ob das Zertifikat widerrufen wurde, kann es deshalb nicht sagen. Ob eine Signatur einer eigenhändigen
 Unterschrift gleichgestellt ist, prüft zum Beispiel der Validator des Bundes.
+
+### Digital unterschreiben
+
+Schützen › **Signatur** › **Digital unterschreiben …** unterschreibt das gespeicherte PDF mit einem
+Zertifikat. Beim ersten Mal geben Sie Ihren Namen an, dazu wenn Sie wollen Firma und E-Mail; das Programm
+legt daraus ein eigenes Zertifikat an. Haben Sie ein Zertifikat als Datei (.pfx oder .p12), zum Beispiel
+von Ihrer Firma, wählen Sie **Oder eine Zertifikatdatei verwenden …**. Grund und Ort sind freiwillig.
+
+Mit **Vermerk auf der Seite zeigen** klicken Sie danach auf die Seite oder ziehen ein Feld auf; dort steht
+dann Ihr Name, «Digital unterschrieben» und die Zeit. Das Programm speichert eine neue Datei, prüft die
+Unterschrift darin und öffnet sie. Ihre Datei selbst bleibt, wie sie ist. Hat das PDF schon Signaturen,
+bleiben sie gültig: Die neue Unterschrift wird nur angehängt.
+
+Die digitale Unterschrift zeigt, wer unterschrieben hat, und jede spätere Änderung wird sichtbar. Sie ist
+keine **qualifizierte** elektronische Signatur. Für die meisten Verträge, Offerten und Bestätigungen reicht
+das. Wo das Gesetz die Schriftform verlangt, zum Beispiel bei einer Bürgschaft, einer Abtretung oder der
+Kündigung einer Wohnung, braucht es eine eigenhändige Unterschrift oder einen anerkannten Anbieter
+qualifizierter Signaturen. Ein eigenes Zertifikat kennt nur, wer es von Ihnen bekommt: Andere Programme
+zeigen es deshalb als «unbekannt» an, auch wenn das Dokument unverändert ist.
+
+Der Schlüssel des Zertifikats bleibt auf Ihrem Computer, von Windows für Ihr Benutzerkonto verschlüsselt.
+Unter **Ändern …** im selben Fenster lässt er sich ersetzen oder löschen.
 
 ## Umwandeln, verkleinern, vergleichen
 

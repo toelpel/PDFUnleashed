@@ -4,6 +4,10 @@ Was sich für Benutzerinnen und Benutzer ändert. Die neuste Version steht zuobe
 
 ## Unveröffentlicht
 
+- **Digital unterschreiben** (Schützen › Signatur): unterschreibt ein PDF mit einem eigenen Zertifikat
+  oder einer Zertifikatdatei (.pfx, .p12), auf Wunsch mit sichtbarem Vermerk an der Stelle, die Sie
+  wählen. Die unterschriebene Kopie wird vor dem Speichern geprüft; frühere Signaturen bleiben gültig.
+  Es ist keine qualifizierte elektronische Signatur, das Fenster sagt es
 - **QR-Rechnung erstellen** (Extras › Rechnung): setzt den Schweizer Zahlteil mit Empfangsschein unter
   eine Rechnung oder auf eine neue Seite, nach den SIX-Vorgaben 2.3. Die Prüfziffer der Referenz rechnet das
   Programm aus, falsche Angaben meldet es, und der fertige QR-Code wird vor dem Speichern nachgelesen

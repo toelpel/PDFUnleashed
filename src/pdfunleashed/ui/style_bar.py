@@ -304,6 +304,9 @@ class StyleBar(QWidget):
             "add_image": self.tr("Klicken oder einen Rahmen aufziehen, dann ein Bild wählen."),
             "sign": self.tr("Klicken, wo die Unterschrift stehen soll."),
             "tick": self.tr("Auf die Kästchen klicken. Esc beendet."),
+            "seal": self.tr(
+                "Klicken oder ein Feld aufziehen, wo der Vermerk stehen soll. Esc bricht ab."
+            ),
             "note": self.tr("Klicken, wo der Kommentar stehen soll."),
             "stamp": self.tr("Klicken, wo der Stempel «{0}» stehen soll.").format(
                 self._layer.style["stamp"]

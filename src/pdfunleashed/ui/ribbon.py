@@ -48,7 +48,7 @@ TABS: dict[str, tuple[str, tuple[tuple[str, ...], ...]]] = {
     "ocr": ("&OCR", (("ocr_all", "ocr_page", "ocr_area"), ("clean_scan",), ("ocr_remove",))),
     "protect": ("S&chützen", (
         ("select",), ("redact", "redact_find", "redact_apply"), ("protect", "unprotect"),
-        ("share_check", "properties", "signatures"),
+        ("share_check", "properties", "signing"),
     )),
     "extras": ("E&xtras", (("select", "area"), ("measure",), ("table", "bills", "compare"), ("shrink", "rebuild"), ("batch", "merge"))),
     "view": ("&Ansicht", (
@@ -61,7 +61,7 @@ TABS: dict[str, tuple[str, tuple[tuple[str, ...], ...]]] = {
 
 # Buttons that only open a menu.
 NARROW = 780  # logical pixels
-MENUS = {"insert_pages", "page_text", "spread", "colours", "bills"}
+MENUS = {"insert_pages", "page_text", "spread", "colours", "bills", "signing"}
 
 
 class CommandSearch(QLineEdit):

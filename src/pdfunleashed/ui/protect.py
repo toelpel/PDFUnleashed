@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QCoreApplication, QObject, Qt
+from PySide6.QtCore import QCoreApplication, QDateTime, QLocale, QObject, Qt
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -13,6 +14,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QListWidget,
     QListWidgetItem,
+    QMessageBox,
     QPushButton,
     QWidget,
 )
@@ -21,6 +23,7 @@ from pdfunleashed.domain.sensitive import KINDS
 
 from .components import label
 from .dialogs import _Form
+from .digital_sign_dialog import DigitalSignDialog
 from .share_check_dialog import ShareCheckDialog
 
 if TYPE_CHECKING:
@@ -28,6 +31,7 @@ if TYPE_CHECKING:
     from .main_window import MainWindow
 
 _PDF_FILTER = "PDF-Dateien (*.pdf)"
+KEYS = "signing"  # beside the settings: the certificate for signing and its protected key
 MAX_WORDS = 40
 ROLE = Qt.ItemDataRole.UserRole
 
@@ -250,6 +254,7 @@ class Protection(QObject):
     def __init__(self, window: MainWindow):
         super().__init__(window)
         self._w = window
+        self._signing: tuple[DocumentView, dict] | None = None  # waiting for the place of the note
 
     def _request(self, view: DocumentView, op: str, args: dict, use) -> None:
         self._w._worker.request(
@@ -376,6 +381,69 @@ class Protection(QObject):
         self._w.open_path(path)
         self._w.message.show_message(
             "success", tr("Bereinigte Kopie gespeichert und geprüft: {0}").format(path.name)
+        )
+
+    # ------------------------------------------------------------ signing
+    def sign_digital(self, view: DocumentView) -> None:
+        """Ask who signs, then where the note goes, then where the signed copy is saved."""
+        self._signing = None
+        if view.state["encrypted"]:
+            self._w.message.show_message(
+                "error", tr("PDFs mit Passwort können noch nicht unterschrieben werden.")
+            )
+            return
+        if view.state["dirty"]:
+            sure = QMessageBox.question(
+                self._w, tr("Digital unterschreiben"),
+                tr("Unterschrieben wird die gespeicherte Fassung. Jetzt speichern?"),
+                QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Cancel,
+            )  # fmt: skip
+            if sure == QMessageBox.StandardButton.Save:
+                self._w.save(view, then=lambda: self.sign_digital(view))
+            return
+        dialog = DigitalSignDialog(self._w, self._w._settings.folder / KEYS, self._w._settings)
+        if not self._w._ask(dialog):
+            return
+        values = {**dialog.values(), "signer": dialog.info["name"]}
+        if values["visible"]:
+            self._signing = (view, values)
+            self._w._pick_tool("seal")
+        else:
+            self._sign(view, values, 0, None)
+
+    @property
+    def waiting(self) -> bool:
+        """Whether a signature waits for the place of its note."""
+        return self._signing is not None
+
+    def sealed(self, view: DocumentView, page: int, box: list) -> None:
+        """The place of the note was chosen."""
+        if self._signing and self._signing[0] is view:
+            values, self._signing = self._signing[1], None
+            self._sign(view, values, page, box)
+
+    def _sign(self, view: DocumentView, values: dict, page: int, box: list | None) -> None:
+        path = self._copy_of(view, tr("unterschrieben"))
+        if not path:
+            return
+        now = datetime.datetime.now().astimezone().replace(microsecond=0)
+        shown = QLocale().toString(QDateTime.currentDateTime(), QLocale.FormatType.ShortFormat)
+        lines = [values["signer"], tr("Digital unterschrieben"), shown]
+        if values["reason"]:
+            lines.append(tr("Grund: {0}").format(values["reason"]))
+        options = {
+            "page": page, "rect": box, "lines": lines, "signer": values["signer"],
+            "reason": values["reason"], "place": values["place"], "when": now.isoformat(),
+        }  # fmt: skip
+        args = {"session": view.session, "path": str(path),
+                "keys": str(self._w._settings.folder / KEYS), "options": options}  # fmt: skip
+        self._w._run_jobs(tr("Wird unterschrieben …"), [("sign", args)],
+                          lambda _r: self._signed(path))  # fmt: skip
+
+    def _signed(self, path: Path) -> None:
+        self._w.open_path(path)
+        self._w.message.show_message(
+            "success", tr("Unterschrieben und geprüft: {0}").format(path.name)
         )
 
     # ------------------------------------------------------------ password

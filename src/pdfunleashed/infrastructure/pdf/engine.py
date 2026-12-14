@@ -352,6 +352,9 @@ class PdfEngine:
         self._display_list = None
         return self._doc(session).clean_copy(Path(path), chosen)
 
+    def sign(self, session: str, path: str, keys: str, options: dict) -> dict:
+        return self._doc(session).sign(Path(path), Path(keys), options)
+
     def protect(self, session: str, path: str, values: dict | None) -> None:
         self._display_list = None
         self._doc(session).protect(Path(path), values)

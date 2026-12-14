@@ -28,10 +28,11 @@ if TYPE_CHECKING:
     from .canvas import PageCanvas
 
 SHAPES = ("rect", "ellipse", "line", "arrow")
-PLACING = ("add_text", "add_image", "sign", "tick", "note", "stamp")
+PLACING = ("add_text", "add_image", "sign", "tick", "note", "stamp", "seal")
 TOOLS = ("edit", *PLACING, *SHAPES, "ink", "area", "ocr_area", "redact")
 HANDLE, GRAB, SNAP = 8, 7, 6  # logical pixels
 MIN_BOX = 4.0  # points
+SEAL_SIZE = (190.0, 54.0)  # points: the note of a digital signature, when just clicked
 
 DEFAULT_STYLE = {
     "stroke": "#0866d9", "fill": None, "width": 2.0, "opacity": 1.0,
@@ -87,6 +88,7 @@ class EditLayer(QObject):
     refused = Signal(str)  # why something cannot be edited
     area_changed = Signal()  # a part of a page was marked, or no longer is
     nothing_to_fill = Signal()  # no field and no empty place in the whole document
+    seal_placed = Signal(int, list)  # page, box as the page is seen: for a digital signature
 
     def __init__(self, canvas: PageCanvas, worker: WorkerClient, session: str):
         super().__init__(canvas)
@@ -894,6 +896,8 @@ class EditLayer(QObject):
             self._place_signature(n, box, drag.moved and box[2] - box[0] > 20)
         elif tool == "tick":
             self._place_tick(n, box, drag.moved and box[3] - box[1] >= MIN_BOX)
+        elif tool == "seal":
+            self._place_seal(n, box, drag.moved and box[2] - box[0] > 40 and box[3] - box[1] > 16)
         elif tool == "redact":
             if drag.moved and min(box[2] - box[0], box[3] - box[1]) >= MIN_BOX:
                 rect = QRectF(drag.start, drag.pos).normalized()
@@ -947,6 +951,17 @@ class EditLayer(QObject):
         self.ask(n, "add", {"objects": [obj], "label": "Unterschrift einfügen"},
                  self.select_made(n))  # fmt: skip
         self.tool_finished.emit()
+
+    def _place_seal(self, n: int, box: list[float], dragged: bool) -> None:
+        """Where the note of a digital signature goes: the box drawn, or one around the click."""
+        if not dragged:
+            w, h = SEAL_SIZE
+            box = [box[0] - w / 2, box[1] - h / 2, box[0] + w / 2, box[1] + h / 2]
+        page_w, page_h = self.canvas.page_size(n)
+        dx = max(0.0, -box[0]) - max(0.0, box[2] - page_w)
+        dy = max(0.0, -box[1]) - max(0.0, box[3] - page_h)
+        self.tool_finished.emit()
+        self.seal_placed.emit(n, [box[0] + dx, box[1] + dy, box[2] + dx, box[3] + dy])
 
     def _place_tick(self, n: int, box: list[float], dragged: bool) -> None:
         """The tool stays: there is often more than one thing to tick."""

@@ -80,7 +80,7 @@ EDIT_TOOLS = ("edit", "add_text", "add_image", "sign", "tick", *SHAPES, "ink", "
 _READ_TOOLS = ("select", "hand", "area")
 TAB_TOOLS = {
     "start": _READ_TOOLS, "view": _READ_TOOLS, "pages": _READ_TOOLS, "extras": (*_READ_TOOLS, "measure"),
-    "ocr": (*_READ_TOOLS, "ocr_area"), "protect": (*_READ_TOOLS, "redact"), "edit": (*EDIT_TOOLS, "hand"), "comment": (*_READ_TOOLS, "note", "stamp", "ink"),
+    "ocr": (*_READ_TOOLS, "ocr_area"), "protect": (*_READ_TOOLS, "redact", "seal"), "edit": (*EDIT_TOOLS, "hand"), "comment": (*_READ_TOOLS, "note", "stamp", "ink"),
 }  # fmt: skip
 _PDF_FILTER = "PDF-Dateien (*.pdf)"
 # Beside the settings: pictures of the signature and the initials.
@@ -291,6 +291,9 @@ class MainWindow(QMainWindow):
         bills = QMenu(self)
         fill(bills, "codes", "qr_create", None, "e_invoice")
         self.ribbon.add_menu("bills", bills, only=True)
+        signing = QMenu(self)
+        fill(signing, "sign_digital", "signatures")
+        self.ribbon.add_menu("signing", signing, only=True)
         measuring = QMenu(self)
         kinds = QActionGroup(measuring)
         self._measure_kinds = {}
@@ -456,6 +459,7 @@ class MainWindow(QMainWindow):
         on_document("unprotect", self.protection.remove_password)
         on_view("properties", self.protection.properties)
         on_view("signatures", self._show_signatures)
+        on_view("sign_digital", self.protection.sign_digital)
         a["merge"].triggered.connect(lambda: self.merge())
         a["batch"].triggered.connect(lambda: self.batch())
         a["shortcuts"].triggered.connect(self._help)
@@ -671,6 +675,7 @@ class MainWindow(QMainWindow):
         view.layer.area_changed.connect(self._sync)
         view.layer.nothing_to_fill.connect(lambda: self._nothing_to_fill(view))
         view.layer.image_wanted.connect(lambda place: self._choose_image(view, place))
+        view.layer.seal_placed.connect(lambda n, box: self.protection.sealed(view, n, box))
         view.layer.signature = self._signature()
         view.canvas.measure.changed.connect(
             lambda text: self.status.set_info(text) if view is self.current_view() else None
@@ -2387,6 +2392,9 @@ class MainWindow(QMainWindow):
         a["flatten"].setEnabled(editable and state["form"])
         a["make_form"].setEnabled(editable)
         a["signatures"].setEnabled(ready and state["signed"])
+        a["seal"].setEnabled(
+            ready and self.protection.waiting
+        )  # only after «Digital unterschreiben»
         for name in ("redact", "redact_find", "redact_apply"):
             a[name].setEnabled(editable)
         a["read_aloud"].setChecked(self.speech.active)
@@ -2406,6 +2414,8 @@ class MainWindow(QMainWindow):
             "codes",
             "bills",
             "e_invoice",
+            "signing",
+            "sign_digital",
         ):
             a[name].setEnabled(ready)
         a["unprotect"].setEnabled(ready and state["encrypted"])

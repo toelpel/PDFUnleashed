@@ -14,7 +14,7 @@ _DEFAULTS = {"theme": "system", "recent": [], "sidebar": True, "continuous": Tru
              "pinned": [], "asked": False, "asked_default": False, "opened": {},
              "places": {}, "session": [], "spread": "", "rate": 0, "voices": {}, "colours": "normal",
              "updates": True, "checked": "", "version": "", "sync_scroll": False, "keys": {}, "language": "",
-             "qr_bill": {}}  # fmt: skip
+             "qr_bill": {}, "signing": {}}  # fmt: skip
 
 
 class Settings:

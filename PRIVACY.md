@@ -33,4 +33,4 @@ installieren** (portable: **Automatisch nach Updates suchen**). The
 Links you click open in your browser.
 
 **On your computer**, `%LOCALAPPDATA%\PDFUnleashed` holds your settings, the list of recent files, a saved signature,
-if you want it your account and address for QR bills, and working copies of open documents. Uninstalling deletes the folder unless it still holds unsaved changes.
+if you want it your account and address for QR bills, the certificate for signing digitally with its key encrypted by Windows for your user account, and working copies of open documents. Uninstalling deletes the folder unless it still holds unsaved changes.

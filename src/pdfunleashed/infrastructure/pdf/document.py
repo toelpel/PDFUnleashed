@@ -16,6 +16,7 @@ import pymupdf
 
 from pdfunleashed.domain import e_invoice, naming, page_range
 from pdfunleashed.domain import payment_slip as slips
+from pdfunleashed.infrastructure.storage import identity
 from pdfunleashed.infrastructure.storage.working_copy import WorkingCopy, unchanged
 
 from . import (
@@ -29,6 +30,8 @@ from . import (
     redaction,
     scan_clean,
     share_check,
+    signatures,
+    signing,
     text_layer,
 )
 from .errors import PdfError
@@ -972,6 +975,50 @@ class PdfDocument:
                 share_check.clean(doc, tmp, chosen)
             with open_pdf(tmp, self.password)[0] as written:
                 report.update(share_check.check(self.doc, written, chosen))
+
+        self._new_file(target, write)
+        return report
+
+    # ------------------------------------------------------------ signing
+    def sign(self, target: Path, keys: Path, options: dict) -> dict:
+        """Write a signed copy of the saved file. Earlier signatures stay valid."""
+        if self.copy.dirty:
+            raise PdfError("sign_unsaved", "Bitte zuerst speichern, dann unterschreiben.")
+        source = Path(self.copy.state.source)
+        if not source.is_file() or not unchanged(source, self.copy.state.known):
+            raise PdfError("sign_outside", "Die Datei wurde ausserhalb geändert. Bitte neu öffnen.")
+        if is_encrypted(self.doc):
+            raise PdfError(
+                "sign_encrypted", "PDFs mit Passwort können noch nicht unterschrieben werden."
+            )
+        if self._restricted:
+            raise PdfError("protected", "Dafür braucht es das Besitzerpasswort dieses PDFs.")
+        try:
+            certs, key = identity.chain(keys), identity.key(keys)
+        except (OSError, ValueError, identity.IdentityError) as exc:
+            raise PdfError("sign_key", "Das Zertifikat zum Unterschreiben fehlt.") from exc
+        if not certs:
+            raise PdfError("sign_key", "Das Zertifikat zum Unterschreiben fehlt.")
+        before = signatures.check(self.doc, source)
+        report: dict = {}
+
+        def write(tmp: Path) -> None:
+            with open_pdf(source, None)[0] as doc:
+                if doc.can_save_incrementally():
+                    shutil.copyfile(source, tmp)
+                elif before:  # rewriting it would break the signatures it has
+                    raise PdfError("sign_rewrite", "Dieses signierte PDF ist beschädigt.")
+                else:
+                    doc.save(tmp, garbage=1)
+            name = signing.sign(tmp, key, certs, options)
+            with open_pdf(tmp, None)[0] as doc:
+                found = signatures.check(doc, tmp)
+            mine = [s for s in found if s["field"] == name]
+            others = [s for s in found if s["field"] != name]
+            kept = sum(s["intact"] for s in others) >= sum(s["intact"] for s in before)
+            if len(mine) != 1 or not (mine[0]["intact"] and mine[0]["whole"]) or not kept:
+                raise PdfError("invalid", "Die gespeicherte Datei hat die Prüfung nicht bestanden.")
+            report.update(mine[0])
 
         self._new_file(target, write)
         return report

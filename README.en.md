@@ -27,7 +27,7 @@ If you prefer not to install it, unzip
 - **Check before passing on:** forgotten comments, the author, attachments, scripts, earlier versions
   and personal data are shown, and a cleaned copy can be saved.
 - **Sign, fill in forms, comment, compare** two versions, read Swiss QR bills and e-invoices (ZUGFeRD, Factur-X), and add the payment part with QR code to your own invoices. Printed forms without fields can be filled in too, or turned into real fillable forms, and you can draw form fields yourself; signatures can be drawn, typed or taken from a photo.
-- **Check digital signatures** offline: who signed, and whether the document is still as signed.
+- **Sign digitally** with a certificate of your own or from a file, keeping earlier signatures valid, and **check digital signatures** offline: who signed, and whether the document is still as signed.
 - **Measure** lengths, paths, areas and angles in plans with a scale and keep them in the PDF if you like, view **two documents side by side**, **search a whole folder** of PDFs, and put scanned fronts and backs in order.
 - **Convert** to Word, tables to Excel, pages to images and images to PDF.
 - **Shrink** files, process **many files at once**, print booklets, read aloud, dark mode.
