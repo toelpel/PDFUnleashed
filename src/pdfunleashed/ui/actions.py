@@ -93,6 +93,7 @@ SPECS: dict[str, Spec] = {
     "colours": Spec("Seitenfarbe", "moon"),
     "present": Spec("Präsentieren", "presentation", ("F5",), checkable=True),
     "read_aloud": Spec("Vorlesen", "volume-2", ("Ctrl+Shift+U",), checkable=True),
+    "ai_models": Spec("KI-Funktionen …", "wand-sparkles", needs_document=False),
     "shortcuts": Spec("Tastenkürzel und Hilfe", "keyboard", ("F1",), needs_document=False),
     "bookmark": Spec("Lesezeichen setzen", "bookmark", ("Ctrl+Shift+B",), short="Lesezeichen"),
     "comments": Spec("Kommentare anzeigen", "message-square", short="Alle zeigen"),

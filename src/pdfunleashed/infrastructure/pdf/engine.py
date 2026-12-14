@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pymupdf
 
-from pdfunleashed.domain import sensitive
+from pdfunleashed.domain import passages, sensitive
 from pdfunleashed.domain.search import Haystack, find
 from pdfunleashed.domain.text_selection import PageText
 
@@ -329,6 +329,37 @@ class PdfEngine:
                     [[_ink(r) for r in text.rects(a, b)], " ".join(text.text(a, b).split())]
                     for a, b in sorted(spans)
                 ]])  # fmt: skip
+        return out
+
+    def page_words(self, session: str, pages: list[int]) -> list[dict]:
+        """The words of pages, for the name finder: ``[{"page", "words", "spans"}, ...]``."""
+        out = []
+        for n in pages:
+            found = sensitive.words(PageText(self.text(session, n)))
+            out.append({"page": n, "words": [w for w, _, _ in found],
+                        "spans": [[a, b] for _, a, b in found]})  # fmt: skip
+        return out
+
+    def passages(self, session: str, pages: list[int]) -> list:
+        """The passages the search by meaning compares: ``[[page, [[text, [rects]], ...]], ...]``."""
+        out = []
+        for n in pages:
+            text = PageText(self.text(session, n))
+            out.append([n, [
+                [" ".join(text.text(a, b).split()), [_ink(r) for r in text.rects(a, b)]]
+                for a, b in passages.passages(text)
+            ]])  # fmt: skip
+        return out
+
+    def spans_found(self, session: str, found: list) -> list:
+        """Character spans ``[[page, [[a, b], ...]], ...]`` as :meth:`sensitive` gives places."""
+        out = []
+        for n, spans in found:
+            text = PageText(self.text(session, n))
+            out.append([n, [
+                [[_ink(r) for r in text.rects(a, b)], " ".join(text.text(a, b).split())]
+                for a, b in sorted(spans)
+            ]])  # fmt: skip
         return out
 
     def properties(self, session: str) -> dict:

@@ -4,6 +4,13 @@ Was sich für Benutzerinnen und Benutzer ändert. Die neuste Version steht zuobe
 
 ## Unveröffentlicht
 
+- **KI auf dem eigenen Computer**, ohne Internet und ohne Konto. Die Modelle sind nicht im Installer: Das
+  Programm bietet sie beim ersten Gebrauch zum Laden an und sagt, wie gross sie sind und woher sie kommen
+  (Datei › KI-Funktionen zeigt und entfernt sie). Ihre Dokumente verlassen den Computer dabei nie
+  - **Suche nach Bedeutung:** In der Suche (Ctrl+F) findet **Nach Bedeutung** die Stellen, die meinen,
+    wonach Sie fragen, auch mit anderen Worten oder in einer anderen Sprache, die beste zuerst
+  - **Namen, Firmen, Adressen und Geburtsdaten** findet Schützen › Suchen jetzt auch ohne festes Muster,
+    zum Schwärzen. Ist das Modell geladen, zählt sie auch Vor dem Weitergeben prüfen mit
 - **Digital unterschreiben** (Schützen › Signatur): unterschreibt ein PDF mit einem eigenen Zertifikat
   oder einer Zertifikatdatei (.pfx, .p12), auf Wunsch mit sichtbarem Vermerk an der Stelle, die Sie
   wählen. Die unterschriebene Kopie wird vor dem Speichern geprüft; frühere Signaturen bleiben gültig.

@@ -11,3 +11,4 @@ artifacts/
 models/*.onnx
 *.pdf
 *.log
+models/ai/

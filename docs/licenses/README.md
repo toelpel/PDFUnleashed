@@ -14,6 +14,13 @@ Runtime inventory, generated from the lockfile (`uv run pip-licenses`), checked 
 | OFL-1.1 / AGPL-3.0 with font exception | fonts inside MuPDF, embedded by "Neu aufbauen" and new text: Charis SIL, Noto, Nimbus; Droid Sans Fallback is Apache-2.0 |
 | ISC | Lucide icons 1.89.0 (`lucide-LICENSE.txt`) |
 
+**AI models** (ADR-0012) are not shipped; the program downloads them from Hugging Face when asked:
+
+| Licence | Model |
+|---|---|
+| MIT | BAAI/bge-m3, as ONNX int8 by Xenova (`Xenova/bge-m3`), for the search by meaning |
+| Apache-2.0 | urchade/gliner_multi_pii-v1, as ONNX fp16 by onnx-community (`onnx-community/gliner_multi_pii-v1`), for names, companies and addresses; built on microsoft/mdeberta-v3-base (MIT) |
+
 The project itself is AGPL-3.0 (`LICENSE`). The portable build also contains Python (PSF-2.0).
 Licence texts are in `app\*.dist-info` and here. Sources: this project at the tag of the release on
 [GitHub](https://github.com/toelpel/PDFUnleashed); the packages, in the exact versions of `uv.lock`, on

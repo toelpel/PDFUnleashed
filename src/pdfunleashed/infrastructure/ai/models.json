@@ -1,0 +1,26 @@
+{
+  "meaning": {
+    "model": "BAAI/bge-m3",
+    "license": "MIT",
+    "repo": "Xenova/bge-m3",
+    "revision": "4de13258303883538bd53b696b452bf8099f0858",
+    "files": {
+      "model.onnx": {"path": "onnx/model_int8.onnx", "size": 568456694,
+                     "sha256": "a206e10e995aa2a833924bcd725ba5dd6c3425cd34bac3cf2b5677cd2a1c51d6"},
+      "tokenizer.json": {"path": "tokenizer.json", "size": 17082821,
+                         "sha256": "6710678b12670bc442b99edc952c4d996ae309a7020c1fa0096dd245c2faf790"}
+    }
+  },
+  "personal": {
+    "model": "urchade/gliner_multi_pii-v1",
+    "license": "Apache-2.0",
+    "repo": "onnx-community/gliner_multi_pii-v1",
+    "revision": "2e0397a7e8a250d76c37122232b3cbde42c8d629",
+    "files": {
+      "model.onnx": {"path": "onnx/model_fp16.onnx", "size": 579717643,
+                     "sha256": "e756837e13d16ef832f6cd9fca473c2c3dd1eb232cab13e6443d958d608e797b"},
+      "tokenizer.json": {"path": "tokenizer.json", "size": 16331948,
+                         "sha256": "914bd3c8fb7b525af9e23b60d0ec7b1248ddb2b99014efd9c02ebeb022f8cab7"}
+    }
+  }
+}

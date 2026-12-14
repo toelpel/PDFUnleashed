@@ -30,3 +30,12 @@ def _record_texts(request):
     qapp.installTranslator(translator)
     yield
     qapp.removeTranslator(translator)
+
+
+@pytest.fixture(scope="session")
+def ai_models() -> Path:
+    """The local AI models (ADR-0012) as the app keeps them; tests skip where they are not."""
+    folder = Path(__file__).parents[1] / "models" / "ai"
+    if not all((folder / name / "complete").is_file() for name in ("meaning", "personal")):
+        pytest.skip("the AI models are not in models/ai (see docs/adr/0012-local-ai.md)")
+    return folder

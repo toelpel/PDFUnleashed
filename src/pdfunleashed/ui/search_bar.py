@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QHBoxLayout,
@@ -69,6 +71,16 @@ class SearchBar(QWidget):
         self.more = self._toggle(self.tr("Ersetzen"))
         self.more.toggled.connect(self._show_replace)
         row.addWidget(self.more)
+        self.meaning = self._toggle(self.tr("Nach Bedeutung"))
+        self.meaning.setToolTip(self.tr(
+            "Findet Stellen, die dasselbe meinen, auch mit anderen Worten oder in einer anderen "
+            "Sprache. Die KI läuft dafür auf diesem Computer."))  # fmt: skip
+        self.meaning.toggled.connect(self._by_meaning)
+        self.meaning.hide()
+        row.addWidget(self.meaning)
+        self._meanings = None  # a MeaningSearch, once the window gives one
+        self._offer: Callable[[], bool] = lambda: False
+        self._pages: Callable[[], list[dict]] = list
         row.addStretch()
         row.addWidget(close)
         box.addWidget(self._build_replace())
@@ -77,6 +89,49 @@ class SearchBar(QWidget):
         self._typing.timeout.connect(self.restart)
         self.field.textChanged.connect(lambda _t: self._typing.start())
         self.hide()
+
+    # ------------------------------------------------------------ by meaning
+    def use_ai(self, meanings, offer: Callable[[], bool], pages: Callable[[], list[dict]]) -> None:
+        """Offer the search by meaning: ``offer()`` makes sure the model is here."""
+        self._meanings, self._offer, self._pages = meanings, offer, pages
+        self.meaning.show()
+
+    def _by_meaning(self, on: bool) -> None:
+        if on and not self._offer():
+            self.meaning.setChecked(False)
+            return
+        for button in (self.case, self.words, self.more):
+            button.setVisible(not on)
+        if on:
+            self.more.setChecked(False)
+        elif self._meanings:
+            self._meanings.stop()
+        self.field.setPlaceholderText(
+            self.tr("Wonach suchen Sie? Zum Beispiel: Kündigungsfrist") if on
+            else self.tr("Im Dokument suchen")
+        )  # fmt: skip
+        self._typing.setInterval(700 if on else 250)
+        self.field.setFocus()
+        self.restart()
+
+    def _search_meaning(self) -> None:
+        def moved(read: int, of: int) -> None:
+            if of:
+                self.count.setText(self.tr("Liest … {0} %").format(round(100 * read / of)))
+            else:
+                self.count.setText(self.tr("Suche …"))
+
+        def done(found: list) -> None:
+            for page, rects, _text, _score in found:
+                self._areas.setdefault(page, []).append(rects)
+                self._hits.append((page, len(self._areas[page]) - 1))
+            self._next_page = self._canvas.page_count
+            if self._hits:
+                self._show(0)
+            self._update_count(done=True)
+
+        self._meanings.search(self.field.text().strip(), self._pages(), moved, done,
+                              self.count.setText)  # fmt: skip
 
     def _toggle(self, text: str) -> QToolButton:
         button = QToolButton(text=text, checkable=True)
@@ -188,6 +243,8 @@ class SearchBar(QWidget):
         self._typing.stop()
         self._worker.cancel(self._group)
         self._worker.cancel(f"replace:{self._session}")
+        if self._meanings:
+            self._meanings.stop()
         self._clear()
         self._clear_problem()
         self.more.setChecked(False)
@@ -203,8 +260,13 @@ class SearchBar(QWidget):
         """Search again, e.g. because the query or the pages changed."""
         self._typing.stop()
         self._worker.cancel(self._group)
+        if self._meanings:
+            self._meanings.stop()
         self._clear()
         if self.isHidden() or not self.field.text().strip():
+            return
+        if self.meaning.isChecked():
+            self._search_meaning()
             return
         self._next_page = 0
         self._start = self._resume or (self._canvas.current_page, 0)

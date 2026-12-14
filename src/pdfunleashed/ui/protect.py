@@ -33,6 +33,7 @@ if TYPE_CHECKING:
 _PDF_FILTER = "PDF-Dateien (*.pdf)"
 KEYS = "signing"  # beside the settings: the certificate for signing and its protected key
 MAX_WORDS = 40
+SHARE_CHECK_AI_PAGES = 30  # names are looked for by the AI on the first pages only
 ROLE = Qt.ItemDataRole.UserRole
 
 
@@ -68,6 +69,10 @@ class FindDialog(_Form):
             self.kinds[kind] = QCheckBox(text)
             self.form.addRow(tr("Angaben:") if n == 0 else "", self.kinds[kind])
             self.kinds[kind].toggled.connect(self._sync)
+        self.names = QCheckBox(tr("Namen, Firmen und Adressen (KI)"))
+        self.names.setToolTip(tr("Findet sie mit einem KI-Modell, das auf diesem Computer läuft."))
+        self.form.addRow("", self.names)
+        self.names.toggled.connect(self._sync)
         self.form.addRow(
             _note(
                 tr(
@@ -83,7 +88,9 @@ class FindDialog(_Form):
         return [k for k, box in self.kinds.items() if box.isChecked()]
 
     def _sync(self, *_args) -> None:
-        self.ok.setEnabled(bool(self.field.text().strip() or self.chosen()))
+        self.ok.setEnabled(
+            bool(self.field.text().strip() or self.chosen() or self.names.isChecked())
+        )
 
 
 class RedactDialog(_Form):
@@ -248,6 +255,15 @@ class PropertiesDialog(_Form):
         self.ok.setEnabled(self.values() != {k: v.strip() for k, v in self._before.items()})
 
 
+def _merged(first: list, second: list) -> list:
+    """Places of two searches, by page; a place found twice counts once."""
+    pages: dict[int, list] = {}
+    for n, hits in (*first, *second):
+        have = pages.setdefault(n, [])
+        have.extend(h for h in hits if h not in have)
+    return sorted([n, hits] for n, hits in pages.items())
+
+
 class Protection(QObject):
     """Runs the commands of the tab for a window."""
 
@@ -275,13 +291,29 @@ class Protection(QObject):
 
     def find(self, view: DocumentView) -> None:
         dialog = FindDialog(self._w)
-        if self._w._ask(dialog):
-            self._w._pick_tool("redact")
-            args = {
-                "query": dialog.field.text(), "kinds": dialog.chosen(), "case": False,
-                "words": dialog.words.isChecked(),
-            }  # fmt: skip
-            self._request(view, "sensitive", args, lambda found: self._mark_found(view, found))
+        if not self._w._ask(dialog):
+            return
+        args = {
+            "query": dialog.field.text(), "kinds": dialog.chosen(), "case": False,
+            "words": dialog.words.isChecked(),
+        }  # fmt: skip
+        names = dialog.names.isChecked()
+        if names and not self._w.ai.model("personal").installed:
+            names = self._w.ai.offer("personal")
+            if not names and not (args["query"].strip() or args["kinds"]):
+                return
+        self._w._pick_tool("redact")
+
+        def found(places: list) -> None:
+            if names:
+                self._w.ai.names(view, lambda more: self._mark_found(view, _merged(places, more)))
+            else:
+                self._mark_found(view, places)
+
+        if args["query"].strip() or args["kinds"]:
+            self._request(view, "sensitive", args, found)
+        else:
+            found([])
 
     def _mark_found(self, view: DocumentView, found: list, then=None) -> None:
         pages = [[n, [r for rects, _ in hits for r in rects]] for n, hits in found]
@@ -366,6 +398,16 @@ class Protection(QObject):
                 "redact_apply": a["redact_apply"].trigger,
                 "redact_find": a["redact_find"].trigger,
             }
+            if self._w.ai.model("personal").installed and "names" not in found:
+                counts: dict[str, int] = {}
+
+                def named(_places: list) -> None:
+                    personal = {**found["personal"], **counts}
+                    look({**found, "personal": personal, "names": True})
+
+                self._w.ai.names(view, named, pages=SHARE_CHECK_AI_PAGES, counts=counts,
+                                 failed=lambda: look({**found, "names": False}))  # fmt: skip
+                return
             dialog = ShareCheckDialog(self._w, found, actions)
             if not self._w._ask(dialog) or not dialog.chosen:
                 return

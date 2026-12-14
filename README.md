@@ -62,6 +62,7 @@ und nicht bloss verdeckt. Oder die Datei mit einem Passwort verschlüsseln.
 | | |
 |---|---|
 | ✍️ **Unterschreiben und ausfüllen** | Unterschrift zeichnen, schreiben oder fotografieren; Kürzel auf allen Seiten; Formulare ausfüllen, auch gedruckte ohne Felder, aus gedruckten Formularen echte Formularfelder machen oder Felder selbst zeichnen |
+| ✨ **KI auf Ihrem Computer** | Nach Bedeutung suchen, auch in anderen Sprachen; Namen, Firmen und Adressen zum Schwärzen finden. Ohne Internet, das Modell wird beim ersten Gebrauch geladen |
 | 🔎 **Vor dem Weitergeben prüfen** | Zeigt vergessene Kommentare, Autor, Anhänge, Skripte, frühere Fassungen und persönliche Daten, und speichert eine bereinigte Kopie |
 | 🛡️ **Digital unterschreiben und Signaturen prüfen** | Mit eigenem Zertifikat oder einer Zertifikatdatei unterschreiben, frühere Signaturen bleiben gültig; prüfen, wer ein PDF signiert hat und ob es seither unverändert ist, ohne Internet |
 | 🌐 **Vier Sprachen** | Deutsch, Französisch, Italienisch und Englisch; wie Windows oder unter Datei › Sprache |
@@ -95,8 +96,8 @@ Wie alles geht, steht im **[Handbuch](docs/handbuch.md)**.
 
 - Es gibt kein Konto, keine Cloud, keine Werbung und keine Statistik.
 - Dokumente, Dateinamen und Texte verlassen Ihren Computer nie.
-- Die einzige Verbindung ins Internet: die Frage an GitHub, ob es eine neue Version gibt (beim Start und alle vier Stunden; abschaltbar).
-  Das lässt sich unter **Datei** abschalten. Alles Weitere steht in der [Datenschutzerklärung](PRIVACY.md).
+- Verbindungen ins Internet gibt es nur zwei: die Frage an GitHub, ob es eine neue Version gibt (beim Start und alle vier Stunden;
+  unter **Datei** abschaltbar), und das Laden eines KI-Modells, wenn Sie es wollen. Alles Weitere steht in der [Datenschutzerklärung](PRIVACY.md).
 - Ihre Originaldatei wird erst ersetzt, wenn die neue Fassung geprüft ist.
 
 ## Häufige Fragen

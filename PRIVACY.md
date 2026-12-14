@@ -12,10 +12,15 @@ IP-Adresse und den Programmnamen «PDFUnleashed», aber keine Angaben zu Ihnen o
 **Datei › Updates automatisch installieren** (ohne Installation: **Automatisch nach Updates suchen**). Es gilt die
 [Datenschutzerklärung von GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
 
+**KI-Modelle** lädt das Programm nur, wenn Sie bei einer KI-Funktion auf **Laden** klicken, von
+huggingface.co. Dabei sieht Hugging Face Ihre IP-Adresse und welche Modelldatei geladen wird, aber nichts
+über Ihre Dokumente: Die KI läuft danach ohne Internet auf Ihrem Computer. Es gilt die
+[Datenschutzerklärung von Hugging Face](https://huggingface.co/privacy).
+
 Links, die Sie anklicken, öffnen sich in Ihrem Browser.
 
 **Auf Ihrem Computer** liegen unter `%LOCALAPPDATA%\PDFUnleashed` Ihre Einstellungen, die Liste der zuletzt
-verwendeten Dateien, eine gespeicherte Unterschrift, auf Wunsch Konto und Adresse für QR-Rechnungen und Arbeitskopien offener Dokumente. Beim
+verwendeten Dateien, eine gespeicherte Unterschrift, auf Wunsch Konto und Adresse für QR-Rechnungen, das Zertifikat zum digitalen Unterschreiben mit seinem von Windows für Ihr Benutzerkonto verschlüsselten Schlüssel, geladene KI-Modelle und Arbeitskopien offener Dokumente. Beim
 Deinstallieren wird der Ordner gelöscht, ausser es liegen darin noch nicht gespeicherte Änderungen.
 
 ## English
@@ -30,7 +35,12 @@ installed, downloads it. As with any website, GitHub sees your IP address, and t
 installieren** (portable: **Automatisch nach Updates suchen**). The
 [GitHub privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) applies.
 
+**AI models** are downloaded only when you click **Laden** for an AI feature, from huggingface.co.
+Hugging Face sees your IP address and which model file is downloaded, but nothing about your documents:
+the AI then runs on your computer without the internet. The
+[Hugging Face privacy policy](https://huggingface.co/privacy) applies.
+
 Links you click open in your browser.
 
 **On your computer**, `%LOCALAPPDATA%\PDFUnleashed` holds your settings, the list of recent files, a saved signature,
-if you want it your account and address for QR bills, the certificate for signing digitally with its key encrypted by Windows for your user account, and working copies of open documents. Uninstalling deletes the folder unless it still holds unsaved changes.
+if you want it your account and address for QR bills, the certificate for signing digitally with its key encrypted by Windows for your user account, downloaded AI models, and working copies of open documents. Uninstalling deletes the folder unless it still holds unsaved changes.

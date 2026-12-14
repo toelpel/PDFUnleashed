@@ -54,6 +54,7 @@ from .help_dialog import HelpDialog
 from .home import HomePage, Recent
 from .icons import icon
 from .jobs import JobRun
+from .local_ai import LocalAi, MeaningSearch
 from .measure import COLOUR as MEASURE_COLOUR
 from .pages import IMAGE_SUFFIXES, PageList, decode_pages, encode_pages
 from .pages import MIME as PAGE_MIME
@@ -115,6 +116,7 @@ class MainWindow(QMainWindow):
         self._build()
         self._waiting_for: tuple[set[Path], Callable[[], None]] | None = None
         self.protection = Protection(self)
+        self.ai = LocalAi(self)
         self._build_menus()
         self._connect()
         a = self.actions_
@@ -247,7 +249,7 @@ class MainWindow(QMainWindow):
             file.aboutToShow.connect(
                 lambda: self._default_action.setVisible(not setup.is_default())
             )
-        fill(file, None, "shortcuts")
+        fill(file, None, "ai_models", "shortcuts")
         if setup.portable_root():
             file.addAction(self.updates.search)
             file.addAction(self.updates.automatic)
@@ -461,6 +463,7 @@ class MainWindow(QMainWindow):
         on_view("signatures", self._show_signatures)
         on_view("sign_digital", self.protection.sign_digital)
         a["merge"].triggered.connect(lambda: self.merge())
+        a["ai_models"].triggered.connect(self.ai.overview)
         a["batch"].triggered.connect(lambda: self.batch())
         a["shortcuts"].triggered.connect(self._help)
         a["search_command"].triggered.connect(self.ribbon.focus_search)
@@ -589,6 +592,8 @@ class MainWindow(QMainWindow):
     def _new_view(self, path: Path, folder: Path) -> DocumentView:
         view = DocumentView(self._worker, self.actions_, path, folder, self._recogniser, self)
         view.canvas.verticalScrollBar().valueChanged.connect(lambda _=0: self._scroll_along(view))
+        view.search.use_ai(MeaningSearch(self.ai, self._worker, view.session),
+                           lambda: self.ai.offer("meaning"), lambda: view.model.pages)  # fmt: skip
         view.hide()
         return view
 
@@ -771,6 +776,7 @@ class MainWindow(QMainWindow):
         self._worker.shutdown()
         if self._ocr:
             self._ocr.shutdown()
+        self.ai.shutdown()
         self.store.close()
         super().closeEvent(event)
         if event.isAccepted():

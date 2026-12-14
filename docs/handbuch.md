@@ -39,6 +39,18 @@ Ctrl+Shift+N zeigt wieder nur ein Dokument.
 Unter dem Pfeil neben **Nebeneinander** hält **Gemeinsam blättern** beide Dokumente auf derselben Seite,
 praktisch beim Vergleichen zweier Fassungen von Auge.
 
+### Nach Bedeutung suchen
+
+Wissen Sie nicht, mit welchen Worten etwas im Dokument steht? Öffnen Sie die Suche (Ctrl+F), klicken Sie
+auf **Nach Bedeutung** und fragen Sie, wie Sie einen Menschen fragen würden, etwa «Wie lange ist die
+Kündigungsfrist?». Gefunden werden die Absätze, die das meinen, auch wenn dort «Das Mietverhältnis kann
+… aufgelöst werden» steht, und auch auf Französisch, Italienisch oder Englisch. Der beste Treffer kommt
+zuerst; mit Enter oder den Pfeilen gehen Sie zu den nächsten.
+
+Dafür braucht es ein KI-Modell (586 MB). Das Programm bietet es beim ersten Mal zum Laden an. Das erste
+Suchen in einem Dokument liest es ganz durch, danach geht es schnell. Die Suche kann Stellen übersehen;
+für ein bestimmtes Wort ist die gewöhnliche Suche genauer.
+
 ### In vielen Dateien suchen
 
 Ctrl+Shift+F sucht ein Wort in allen PDFs eines Ordners und seiner Unterordner. Ein Doppelklick auf einen
@@ -143,6 +155,12 @@ Die Prozentzahl sagt, welchen Anteil der Wörter das Programm für sicher hält.
 
 Kontrollieren Sie heikle Dokumente vor dem Weitergeben.
 
+**Namen, Firmen und Adressen:** Im Fenster von **Suchen** findet **Namen, Firmen und Adressen (KI)** auch
+Personen, Firmen, Adressen und Geburtsdaten, die kein festes Muster haben, in Deutsch, Französisch,
+Italienisch und Englisch. Dafür braucht es ein KI-Modell (596 MB), das das Programm beim ersten Mal zum
+Laden anbietet. Auch die KI übersieht manches und markiert manchmal zu viel: Alles wird zuerst nur
+markiert, prüfen Sie es vor dem Schwärzen.
+
 **Passwort** verschlüsselt die Datei. Vergessene Passwörter kann niemand wiederherstellen.
 
 ### Vor dem Weitergeben prüfen
@@ -150,7 +168,8 @@ Kontrollieren Sie heikle Dokumente vor dem Weitergeben.
 Schützen › **Weitergeben** zeigt, was mit der Datei ungewollt mitgehen könnte:
 
 - noch nicht geschwärzte Markierungen
-- persönliche Daten wie E-Mail-Adressen, Telefon-, Konto- und AHV-Nummern
+- persönliche Daten wie E-Mail-Adressen, Telefon-, Konto- und AHV-Nummern; ist das KI-Modell für Namen
+  geladen, auch Namen, Firmen, Adressen und Geburtsdaten auf den ersten 30 Seiten
 - Dokumentinformationen wie der Autor
 - Kommentare und angehängte Dateien
 - Skripte
@@ -280,6 +299,15 @@ bietet das Programm Ihre Änderungen beim nächsten Start wieder an.
 Das Programm spricht Deutsch, Französisch, Italienisch oder Englisch, und zwar die Sprache von Windows, wenn es
 eine davon ist. Datei › **Sprache (Language)** wählt eine andere; sie gilt ab dem nächsten Start. Dieses
 Handbuch gibt es nur auf Deutsch, und einige wenige Fehlermeldungen erscheinen immer auf Deutsch.
+
+## KI-Funktionen
+
+Die KI läuft auf Ihrem Computer, ohne Internet; Ihre Dokumente verlassen ihn nie. Damit der Installer
+klein bleibt, braucht jede KI-Funktion ein Modell, das Sie einmal laden, wenn Sie die Funktion zum ersten
+Mal benutzen. **Datei › KI-Funktionen** zeigt, welche Modelle geladen sind, und lädt oder entfernt sie.
+
+Die Modelle kommen von huggingface.co und werden vor dem Gebrauch mit ihrer Prüfsumme verglichen. Sie
+liegen unter `%LOCALAPPDATA%\PDFUnleashed\models` und werden beim Deinstallieren gelöscht.
 
 ## Updates
 

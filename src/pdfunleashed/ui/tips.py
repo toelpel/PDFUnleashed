@@ -92,6 +92,8 @@ TIPS: dict[str, str] = {
     "make_form": "Macht aus leeren Linien und Kästchen echte Formularfelder, die sich in jedem "
     "PDF-Programm ausfüllen lassen.",
     "signatures": "Zeigt, wer das Dokument digital signiert hat und ob es seither unverändert ist.",
+    "ai_models": "Zeigt die KI-Funktionen, die auf diesem Computer laufen, und lädt oder entfernt "
+                 "ihre Modelle.",
     "signing": "Digital unterschreiben, oder die Signaturen des Dokuments prüfen.",
     "sign_digital": "Unterschreibt das gespeicherte PDF mit einem Zertifikat und speichert es als "
                     "neue Datei. Jede spätere Änderung wird sichtbar.",

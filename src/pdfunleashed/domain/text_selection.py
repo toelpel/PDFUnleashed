@@ -28,6 +28,11 @@ class PageText:
                           max(r[2] for r in rects), max(r[3] for r in rects))  # fmt: skip
                 self._lines.append((first, len(self.chars), bounds))
 
+    @property
+    def lines(self) -> list[tuple[int, int, Rect]]:
+        """Each line that has characters: first, last + 1, bounds."""
+        return self._lines
+
     def caret_at(self, x: float, y: float) -> int:
         """Caret position (0..len) nearest to a point in page space."""
         if not self._lines:

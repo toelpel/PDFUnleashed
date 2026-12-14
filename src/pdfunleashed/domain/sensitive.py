@@ -19,8 +19,8 @@ _PATTERNS = {
 }  # fmt: skip
 
 
-def find(page: PageText, kinds) -> list[tuple[int, int]]:
-    """Character spans ``(start, end)``; longer ones win where patterns overlap."""
+def _joined(page: PageText) -> tuple[str, list[int]]:
+    """The page as one text, lines joined by a space, and for each letter its character."""
     text, origin = [], []
     for i, char in enumerate(page.chars):
         if i and char.line != page.chars[i - 1].line:
@@ -29,7 +29,22 @@ def find(page: PageText, kinds) -> list[tuple[int, int]]:
         for c in char.text:
             text.append(c)
             origin.append(i)
-    whole, spans = "".join(text), []
+    return "".join(text), origin
+
+
+WORD = re.compile(r"\w+(?:[-_]\w+)*|\S")  # as the name finder of ADR-0012 splits text
+
+
+def words(page: PageText) -> list[tuple[str, int, int]]:
+    """The words of a page, each with its character span ``(start, end)``."""
+    whole, origin = _joined(page)
+    return [(m[0], origin[m.start()], origin[m.end() - 1] + 1) for m in WORD.finditer(whole)]
+
+
+def find(page: PageText, kinds) -> list[tuple[int, int]]:
+    """Character spans ``(start, end)``; longer ones win where patterns overlap."""
+    whole, origin = _joined(page)
+    spans = []
     for kind in kinds:
         for m in _PATTERNS[kind].finditer(whole):
             if _valid(kind, m[0]):

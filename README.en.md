@@ -29,6 +29,7 @@ If you prefer not to install it, unzip
 - **Sign, fill in forms, comment, compare** two versions, read Swiss QR bills and e-invoices (ZUGFeRD, Factur-X), and add the payment part with QR code to your own invoices. Printed forms without fields can be filled in too, or turned into real fillable forms, and you can draw form fields yourself; signatures can be drawn, typed or taken from a photo.
 - **Sign digitally** with a certificate of your own or from a file, keeping earlier signatures valid, and **check digital signatures** offline: who signed, and whether the document is still as signed.
 - **Measure** lengths, paths, areas and angles in plans with a scale and keep them in the PDF if you like, view **two documents side by side**, **search a whole folder** of PDFs, and put scanned fronts and backs in order.
+- **Local AI:** search by meaning, across languages, and find names, companies and addresses for redacting. It runs offline on your computer; each model is downloaded only when you first use the feature.
 - **Convert** to Word, tables to Excel, pages to images and images to PDF.
 - **Shrink** files, process **many files at once**, print booklets, read aloud, dark mode.
 
@@ -40,9 +41,9 @@ If you prefer not to install it, unzip
 
 ## Privacy
 
-No account, no cloud, no ads, no telemetry. Your documents never leave your computer. The only
-connection is to GitHub, at start and every four hours, to ask for a new version; you can switch that off in the
-**Datei** menu. See the [privacy policy](PRIVACY.md).
+No account, no cloud, no ads, no telemetry. Your documents never leave your computer. There are two
+connections only: to GitHub, at start and every four hours, to ask for a new version (you can switch that off in the
+**Datei** menu), and to huggingface.co when you choose to download an AI model. See the [privacy policy](PRIVACY.md).
 
 ## Code signing policy
 

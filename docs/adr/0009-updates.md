@@ -13,7 +13,8 @@ Status: **accepted** (requested by the owner) · 2026-12-11 · replaces "manual 
 ## What goes over the network
 Two kinds of HTTPS GET to `github.com` and `*.githubusercontent.com`, through WinHTTP: no cookies, no
 identifiers, `User-Agent: PDFUnleashed`. GitHub sees the IP address. Nothing about documents, the
-user or the installed version is sent. This is the only network access of the program.
+user or the installed version is sent. Apart from this, the program goes online only to download an
+AI model the user asked for (ADR-0012).
 
 ## Safety
 - Every redirect is checked against the list of hosts; size and SHA-256 have to match; only the next

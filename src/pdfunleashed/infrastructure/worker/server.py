@@ -60,7 +60,8 @@ def run(conn: Connection) -> None:
                 case (
                     "contents" | "attachments" | "attachment_save" | "inspect" | "rename" | "names" | "save" | "change" | "outline" | "search"
                     | "extract" | "create" | "merge" | "export_image" | "export_text" | "export_word" | "margins"
-                    | "qr_room" | "share_check" | "clean_copy" | "e_invoice" | "sign"
+                    | "qr_room" | "share_check" | "clean_copy" | "e_invoice" | "sign" | "page_words" | "spans_found"
+                    | "passages"
                     | "looks_scanned" | "corners" | "scales" | "search_file" | "signatures"
                     | "paragraph" | "section" | "tilt"
                     | "hits" | "sensitive" | "redaction" | "redact"

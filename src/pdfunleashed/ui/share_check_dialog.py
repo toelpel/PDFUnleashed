@@ -37,6 +37,11 @@ def _personal_names() -> dict[str, tuple[str, str]]:
         "iban": (tr("1 Kontonummer (IBAN)"), tr("{0} Kontonummern (IBAN)")),
         "ahv": (tr("1 AHV-Nummer"), tr("{0} AHV-Nummern")),
         "card": (tr("1 Kartennummer"), tr("{0} Kartennummern")),
+        # found by the local AI (ADR-0012), when its model is loaded
+        "person": (tr("1 Name"), tr("{0} Namen")),
+        "organisation": (tr("1 Firma"), tr("{0} Firmen")),
+        "address": (tr("1 Adresse"), tr("{0} Adressen")),
+        "birth": (tr("1 Geburtsdatum"), tr("{0} Geburtsdaten")),
     }
 
 
