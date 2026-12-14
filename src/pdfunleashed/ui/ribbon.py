@@ -40,10 +40,9 @@ TABS: dict[str, tuple[str, tuple[tuple[str, ...], ...]]] = {
         ("comments",),
     )),
     "pages": ("S&eiten", (
-        ("pages_earlier", "pages_later"),
         ("rotate_left", "rotate_right", "turn"), ("duplicate", "delete_pages"),
         ("insert_pages", "page_text"), ("crop", "page_size"),
-        ("export", "split", "merge"),
+        ("export", "split"),
     )),
     "ocr": ("&OCR", (("ocr_all", "ocr_page", "ocr_area"), ("clean_scan",), ("ocr_remove",))),
     "protect": ("S&chützen", (
@@ -52,7 +51,7 @@ TABS: dict[str, tuple[str, tuple[tuple[str, ...], ...]]] = {
     )),
     "extras": ("E&xtras", (("select", "area"), ("measure",), ("table", "bills", "compare"), ("shrink", "rebuild"), ("batch", "merge"))),
     "view": ("&Ansicht", (
-        ("zoom_in", "zoom_out", "zoom_100"), ("fit_page", "fit_width"),
+        ("zoom_100", "fit_page", "fit_width"),
         ("continuous", "spread", "sidebar"), ("side_by_side", "colours", "read_aloud"),
         ("present", "fullscreen"),
     )),

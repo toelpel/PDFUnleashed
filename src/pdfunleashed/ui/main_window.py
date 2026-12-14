@@ -171,7 +171,7 @@ class MainWindow(QMainWindow):
             ("with:ocr_all", self.tr("Text erkennen"), "scan-search"),
             ("with:fill", self.tr("Formular ausfüllen"), "text-cursor-input"),
             ("with:sign", self.tr("Unterschreiben"), "signature"),
-            ("with:shrink", self.tr("Verkleinern"), "shrink"),
+            ("with:shrink", self.tr("Datei verkleinern"), "shrink"),
             ("with:codes", self.tr("QR-Rechnung"), "qr-code"),
             ("batch", self.tr("Mehrere Dateien"), "layers"),
             ("search_files", self.tr("In Ordner suchen"), "folder-search"),

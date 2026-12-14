@@ -4,7 +4,13 @@ Was sich für Benutzerinnen und Benutzer ändert. Die neuste Version steht zuobe
 
 ## Unveröffentlicht
 
-- **Barrierefreiheit prüfen** (Schützen › Barrierefrei): zeigt, was Screenreadern im Weg steht, also
+- **Aufgeräumte Befehlsleiste:** Alle Tabs passen auch in ein 1280 Pixel breites Fenster, nichts
+  verschwindet mehr hinter einem Pfeil. Gleiche Wörter meinen nicht mehr Verschiedenes: Kommentieren ›
+  **Hervorheben** (statt «Markieren», das nun nur noch zum Schwärzen gehört), Extras › **Datei
+  verkleinern** (statt «Verkleinern», wie die Ansicht) und **Mehrere Dateien** (statt «Stapel», wie auf der
+  Startseite). Seiten verschieben geht mit der Maus, mit Ctrl+Shift+Pfeil oder per Rechtsklick; Zoomen in
+  der Statusleiste, mit Ctrl+Mausrad oder Ctrl+Plus/Minus
+- **Barrierefreiheit prüfen** (Schützen › Barrierefreiheit): zeigt, was Screenreadern im Weg steht, also
   fehlende Tags, Titel und Sprache, Seiten, die nur Bilder sind, unlesbarer Text, Abbildungen ohne
   Alternativtext, Formularfelder ohne Beschreibung und die Tab-Reihenfolge. Titel, Sprache,
   Bildbeschreibungen und Tab-Reihenfolge lassen sich gleich ergänzen, mit Rückgängig

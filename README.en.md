@@ -14,6 +14,9 @@
 Download **[PDF-Unleashed-Setup.exe](https://github.com/toelpel/PDFUnleashed/releases/latest/download/PDF-Unleashed-Setup.exe)** (about 150 MB, Windows 11) and open it. No administrator rights
 needed. New versions install themselves when you close the program.
 
+For companies and scripts the setup also installs silently, for all users, into a chosen folder and with
+or without the AI models; see [installation options](docs/installation.md) (in German).
+
 The program is not signed, so Windows may warn you: choose **More info**, then **Run anyway**.
 If you prefer not to install it, unzip
 **[PDFUnleashed-win-x64.zip](https://github.com/toelpel/PDFUnleashed/releases/latest/download/PDFUnleashed-win-x64.zip)** and start **PDF Unleashed.exe**.
@@ -24,6 +27,9 @@ If you prefer not to install it, unzip
 - **Organise pages:** move, turn, delete, insert, merge, split, number, watermark.
 - **Recognise text** in scans and photos on your own computer; uncertain words are shown for checking.
 - **Redact** so that the content is removed from the file, and protect files with a password.
+- **Check accessibility:** missing tags, title and language, pages without text, pictures without
+  description and unlabelled form fields are shown; title, language and picture descriptions can be
+  added right away.
 - **Check before passing on:** forgotten comments, the author, attachments, scripts, earlier versions
   and personal data are shown, and a cleaned copy can be saved.
 - **Sign, fill in forms, comment, compare** two versions, read Swiss QR bills and e-invoices (ZUGFeRD, Factur-X), and add the payment part with QR code to your own invoices. Printed forms without fields can be filled in too, or turned into real fillable forms, and you can draw form fields yourself; signatures can be drawn, typed or taken from a photo.
@@ -31,7 +37,8 @@ If you prefer not to install it, unzip
 - **Measure** lengths, paths, areas and angles in plans with a scale and keep them in the PDF if you like, view **two documents side by side**, **search a whole folder** of PDFs, and put scanned fronts and backs in order.
 - **Local AI:** ask questions about the document and have it summarised, with links to the passages each answer is based on; search by meaning, across languages, and find names, companies and addresses for redacting. It runs offline on your computer; each model is downloaded only when you first use the feature.
 - **Convert** to Word, tables to Excel, pages to images and images to PDF.
-- **Shrink** files, process **many files at once**, print booklets, read aloud, dark mode.
+- **Shrink** files, rebuild a scan as a clean document with real text, process **many files at once**, edit bookmarks and attachments, print booklets, read aloud, present, dark mode.
+- Can't find something? Press **Ctrl+K** and type what you want to do.
 
 | | |
 |---|---|

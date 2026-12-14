@@ -102,7 +102,7 @@ class AccessibilityDialog(QDialog):
         box.addWidget(buttons)
         self.fix.setVisible(self._fixable() and editable)
         self.fix.setToolTip(tr("Ändert das Dokument; Rückgängig ist möglich."))
-        (self.fix if self.fix.isVisible() else close).setDefault(True)
+        (self.fix if self.fix.isVisibleTo(self) else close).setDefault(True)
         self._sync()
         self.setMinimumWidth(600)
 
@@ -239,12 +239,11 @@ class AccessibilityDialog(QDialog):
         column.addWidget(_wrapped(title))
         if detail:
             column.addWidget(_wrapped(detail, "secondary"))
-        if below is not None:
-            if not isinstance(below, QLabel):
-                column.addSpacing(theme.SPACE_S)
-            column.addWidget(below)
-            below.setEnabled(self._editable)
         r = self._rows
+        if below is not None:  # a row of its own, so that its height always counts
+            self._rows += 1
+            self.grid.addWidget(below, r + 1, 1, 1, 2 if isinstance(below, QLabel) else 1)
+            below.setEnabled(self._editable)
         self.grid.addWidget(picture, r, 0, Qt.AlignmentFlag.AlignTop)
         self.grid.addWidget(text, r, 1)
         if button:

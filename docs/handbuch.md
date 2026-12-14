@@ -14,8 +14,13 @@ Tastenkürzel.
 - [Schwärzen und schützen](#schwärzen-und-schützen)
 - [Umwandeln, verkleinern, vergleichen](#umwandeln-verkleinern-vergleichen)
 - [Speichern und drucken](#speichern-und-drucken)
+- [Sprache](#sprache)
+- [Fragen zum Dokument](#fragen-zum-dokument)
+- [KI-Funktionen](#ki-funktionen)
 - [Updates](#updates)
 - [Tastenkürzel](#tastenkürzel)
+
+Installieren für eine Firma oder per Skript: [Installation](installation.md).
 
 ## Öffnen und lesen
 
@@ -115,7 +120,7 @@ siehe [Digital unterschreiben](#digital-unterschreiben).
 
 ## Kommentieren
 
-Text auswählen und **Markieren**, **Unterstreichen** oder **Durchstreichen**. Dazu Notizen, Stempel und
+Text auswählen und **Hervorheben**, **Unterstreichen** oder **Durchstreichen**. Dazu Notizen, Stempel und
 freies Zeichnen. **Alle zeigen** listet die Kommentare auf.
 
 ## Seiten ordnen
@@ -123,13 +128,14 @@ freies Zeichnen. **Alle zeigen** listet die Kommentare auf.
 <img src="images/seiten-ordnen.png" alt="Seiten ordnen" width="760">
 
 Im Tab **Seiten** ziehen Sie Seiten an ihren neuen Platz, auch auf den Tab eines anderen Dokuments.
-Mehrere wählen Sie mit Ctrl oder Shift aus. Von hier aus fügen Sie Seiten ein, schneiden zu, setzen
-Seitenzahlen oder Wasserzeichen und teilen das Dokument auf.
+Mehrere wählen Sie mit Ctrl oder Shift aus. Mit der Tastatur rücken Ctrl+Shift+Pfeil hoch und runter die
+gewählten Seiten um einen Platz; ein Rechtsklick auf eine Seite zeigt alle Befehle für Seiten. Im Tab fügen
+Sie Seiten ein, schneiden zu, setzen Seitenzahlen oder Wasserzeichen und teilen das Dokument auf.
 
 **Frei drehen** richtet schiefe Seiten um beliebige Winkel gerade.
 
 **Vorder- und Rückseiten mischen:** Haben Sie einen Stapel beidseitig bedruckter Blätter zuerst vorne, dann
-hinten gescannt, bringt Seiten › **Mischen** die Seiten in die richtige Reihenfolge. Meist liegen die
+hinten gescannt, bringt Seiten › **Einfügen** › **Vorder- und Rückseiten mischen** die Seiten in die richtige Reihenfolge. Meist liegen die
 Rückseiten rückwärts im Dokument; das lässt sich im Dialog wählen.
 
 ## Scans und Texterkennung
@@ -182,7 +188,9 @@ Programm vergleicht sie vor dem Speichern mit dem Original. Ihre Datei selbst bl
 
 ### Barrierefreiheit prüfen
 
-Schützen › **Barrierefrei** prüft, ob Menschen mit Screenreader oder Braillezeile das PDF lesen können:
+<img src="images/barrierefreiheit.png" alt="Barrierefreiheit prüfen: fehlender Titel und fehlende Sprache mit Vorschlag, eine Abbildung ohne Alternativtext" width="600">
+
+Schützen › **Barrierefreiheit** prüft, ob Menschen mit Screenreader oder Braillezeile das PDF lesen können:
 
 - **Tags** (die Dokumentstruktur mit Überschriften, Listen und Lesereihenfolge)
 - **Titel** und **Sprache** des Dokuments
@@ -244,12 +252,14 @@ Unter **Ändern …** im selben Fenster lässt er sich ersetzen oder löschen.
 | Als Word oder Bilder speichern | Seiten › **Exportieren** (Ctrl+E) |
 | Tabelle nach Excel | Extras › **Bereich** um die Tabelle ziehen, dann **Tabelle** |
 | Bilder zu einem PDF | Startseite › **Bilder zu PDF** |
-| Datei verkleinern | Extras › **Verkleinern** |
+| Datei verkleinern | Extras › **Datei verkleinern** |
 | Zwei Fassungen vergleichen | Extras › **Vergleichen** |
 | QR-Rechnung lesen | Extras › **Rechnung** › **QR-Rechnung lesen** |
 | QR-Rechnung erstellen | Extras › **Rechnung** › **QR-Rechnung erstellen** |
 | E-Rechnung anzeigen | Extras › **Rechnung** › **E-Rechnung anzeigen** |
-| Viele Dateien auf einmal | Extras › **Stapel** |
+| Aus einem Scan ein sauberes Dokument mit echtem Text machen | Extras › **Neu aufbauen** |
+| Mehrere PDFs zu einem zusammenführen | Extras › **Zusammenführen** |
+| Viele Dateien auf einmal | Extras › **Mehrere Dateien** |
 
 Word-Dateien geben Inhalt und Reihenfolge wieder, das Aussehen nur ungefähr.
 
