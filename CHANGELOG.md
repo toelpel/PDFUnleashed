@@ -2,7 +2,7 @@
 
 Was sich für Benutzerinnen und Benutzer ändert. Die neuste Version steht zuoberst.
 
-## Unveröffentlicht
+## 0.14.0
 
 - **Als PDF/A speichern** (Extras › PDF/A, Datei › Als PDF/A speichern, auch für viele Dateien auf
   einmal): speichert eine Kopie im Archivformat PDF/A-2b, mit angehängten Dateien PDF/A-3b. Fehlende
