@@ -5,7 +5,8 @@
 PDF Unleashed sammelt keine Daten. Es gibt kein Konto, keine Statistik und keine Werbung. Dokumente,
 Dateinamen und Texte verlassen Ihren Computer nicht; auch die Texterkennung läuft lokal.
 
-**Die einzige Ausnahme: Updates.** Das Programm fragt einmal am Tag bei GitHub nach einer neuen Version und
+**Die einzige Ausnahme: Updates.** Das Programm fragt beim Start (höchstens einmal pro Stunde), danach alle vier Stunden und wenn Sie
+«Über PDF Unleashed» öffnen bei GitHub nach einer neuen Version und
 lädt sie, wenn es installiert ist, herunter. GitHub sieht dabei wie bei jedem Webseitenbesuch Ihre
 IP-Adresse und den Programmnamen «PDFUnleashed», aber keine Angaben zu Ihnen oder Ihren Dokumenten. Abschalten:
 **Datei › Updates automatisch installieren** (ohne Installation: **Automatisch nach Updates suchen**). Es gilt die
@@ -22,7 +23,8 @@ Deinstallieren wird der Ordner gelöscht, ausser es liegen darin noch nicht gesp
 PDF Unleashed collects no data. There is no account, no telemetry and no advertising. Documents, file
 names and texts do not leave your computer; text recognition runs locally too.
 
-**The only exception: updates.** Once a day the program asks GitHub for a newer version and, if it is
+**The only exception: updates.** At start (at most once an hour), every four hours after that and when you open
+"Über PDF Unleashed", the program asks GitHub for a newer version and, if it is
 installed, downloads it. As with any website, GitHub sees your IP address, and the program name
 "PDFUnleashed", but nothing about you or your documents. To switch it off: **Datei › Updates automatisch
 installieren** (portable: **Automatisch nach Updates suchen**). The

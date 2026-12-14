@@ -1,6 +1,7 @@
 """What the user gets to see of updates."""
 
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import pytest
 from PySide6.QtGui import QDesktopServices
@@ -13,7 +14,7 @@ from pdfunleashed.infrastructure import setup, update
 def copy(monkeypatch):
     """Pretends to be an installed copy of version 1.0.0; 1.1.0 is out."""
     state = {"installed": True, "latest": "1.1.0", "loaded": [], "begun": []}
-    monkeypatch.setattr(setup, "portable_root", lambda: "C:/x")
+    monkeypatch.setattr(setup, "portable_root", lambda: Path("C:/x"))
     monkeypatch.setattr(setup, "runs_installed", lambda *_: state["installed"])
     monkeypatch.setattr(setup, "is_default", lambda: True)
     monkeypatch.setattr(setup, "version", lambda *_: "1.0.0")
@@ -60,7 +61,7 @@ def test_loads_in_the_background_and_installs_at_the_end(qtbot, start, copy, tmp
     assert win.updates.button.text() == "Update bereit"
     assert "1.1.0" in win.updates.button.toolTip()
     assert not win.message.isVisible()  # it does not interrupt
-    win.updates.look()  # once a day is enough
+    win.updates.look()  # not again so soon
     assert not win.updates._busy and copy["loaded"] == ["1.1.0"]
     win.close()
     win.finish_updates()
@@ -128,9 +129,9 @@ def test_trouble_is_silent_and_tried_again_later(qtbot, start, copy):
     win.updates.look()
     idle(qtbot, win)
     assert not win.message.isVisible() and not win.updates._is_due()
-    win._settings["checked"] = (datetime.now() - timedelta(hours=21)).isoformat()
+    win._settings["checked"] = (datetime.now() - timedelta(hours=3.5)).isoformat()
     assert not win.updates._is_due()
-    win._settings["checked"] = (datetime.now() - timedelta(hours=25)).isoformat()
+    win._settings["checked"] = (datetime.now() - timedelta(hours=4.5)).isoformat()
     assert win.updates._is_due()
     win._settings["checked"] = (datetime.now() + timedelta(days=400)).isoformat()
     assert win.updates._is_due()  # the clock was wrong
@@ -151,3 +152,67 @@ def test_from_source_there_is_no_update(qtbot, qapp, tmp_path, monkeypatch):
     win.start_updates(tmp_path)
     win.updates.look(asked=True)
     assert not win.updates._busy
+
+
+def test_each_start_looks_unless_it_has_just_looked(qtbot, start, copy):
+    from pdfunleashed.ui.updates import AT_START
+
+    win = start()
+    win._settings["checked"] = (datetime.now() - timedelta(minutes=30)).isoformat()
+    win.updates.look(after=AT_START)
+    assert not win.updates._busy and not copy["loaded"]
+    win._settings["checked"] = (datetime.now() - timedelta(hours=2)).isoformat()
+    win.updates.look(after=AT_START)  # a release of this morning is found in the afternoon
+    idle(qtbot, win)
+    assert copy["loaded"] == ["1.1.0"]
+    assert win.updates.button.isVisible()  # also on the start page, without a document
+    assert not win.views()
+
+
+def test_about_looks_by_itself_and_offers_the_restart(qtbot, start, copy):
+    from pdfunleashed.ui.updates import AboutDialog
+
+    win = start()
+    copy["latest"] = "1.0.0"
+    about = AboutDialog(win, win.updates)
+    qtbot.waitUntil(lambda: win.updates.state == "latest", timeout=5000)
+    assert "neuesten Stand" in about.status.text() and about.button.text() == "Erneut suchen"
+    copy["latest"] = "1.1.0"
+    about.button.click()
+    qtbot.waitUntil(lambda: win.updates.state == "ready", timeout=5000)
+    assert "1.1.0 ist bereit" in about.status.text()
+    assert about.button.text() == "Jetzt neu starten"
+    assert not win.message.isVisible()  # the dialog says it; the window does not
+    about.button.click()
+    assert not win.isVisible() and win.updates.restart
+
+
+def test_about_without_automatic_updates_offers_a_button(qtbot, start, copy):
+    from pdfunleashed.ui.updates import AboutDialog
+
+    copy["installed"] = False
+    win = start()
+    win.updates.automatic.setChecked(False)
+    about = AboutDialog(win, win.updates)
+    assert win.updates.state == "idle" and not win.updates._busy
+    assert about.button.text() == "Nach Updates suchen"
+    about.button.click()
+    qtbot.waitUntil(lambda: win.updates.state == "known", timeout=5000)
+    assert "1.1.0 ist verfügbar" in about.status.text()
+    assert about.button.text() == "Herunterladen …"
+    copy["latest"] = ""
+    win.updates.known = ""
+    win.updates.look(asked=True, quiet=True)
+    qtbot.waitUntil(lambda: win.updates.state == "failed", timeout=5000)
+    assert "nicht möglich" in about.status.text()
+
+
+def test_about_from_source(qtbot, qapp, tmp_path, monkeypatch):
+    from pdfunleashed.ui.updates import AboutDialog
+
+    monkeypatch.setattr(setup, "portable_root", lambda: None)
+    w = make_window(qapp, tmp_path / "data")
+    qtbot.addWidget(w)
+    w.start_updates(tmp_path)
+    about = AboutDialog(w, w.updates)
+    assert "Quelltext" in about.status.text() and not about.button.isVisibleTo(about)

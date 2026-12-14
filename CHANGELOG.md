@@ -2,6 +2,13 @@
 
 Was sich für Benutzerinnen und Benutzer ändert. Die neuste Version steht zuoberst.
 
+## Unveröffentlicht
+
+- **Updates schneller bemerkt:** Das Programm sucht bei jedem Start nach einer neuen Version (höchstens
+  einmal pro Stunde) und danach alle vier Stunden, statt nur einmal am Tag
+- **Über PDF Unleashed** sucht beim Öffnen nach einer neuen Version und bietet sie mit **Jetzt neu
+  starten** an. Sind die automatischen Updates aus, sucht ein Knopf von Hand
+
 ## 0.12.0
 
 - **Messen überarbeitet:** Messungen lassen sich anklicken, an ihren Punkten verschieben und mit Entf

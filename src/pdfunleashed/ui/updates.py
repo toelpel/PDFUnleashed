@@ -10,22 +10,39 @@ import threading
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QTimer, QUrl, Signal
+from PySide6.QtCore import QObject, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QDesktopServices
-from PySide6.QtWidgets import QMenu, QToolButton, QWidget
+from PySide6.QtWidgets import (
+    QDialog,
+    QDialogButtonBox,
+    QHBoxLayout,
+    QLabel,
+    QMenu,
+    QPushButton,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
 
 from pdfunleashed.infrastructure import setup, update
 from pdfunleashed.infrastructure.storage.settings import Settings
 
+from . import theme
+from .components import label
+
 FIRST_MS = 10_000  # after the start, which has better things to do
-AGAIN_MS = 3_600_000  # how often to see whether a day has passed
-EVERY, AFTER_TROUBLE = timedelta(days=1), timedelta(hours=4)
+AGAIN_MS = 900_000  # how often to see whether it is time to look again
+EVERY = timedelta(hours=4)  # while the program stays open
+AT_START = timedelta(hours=1)  # a new start looks again unless it has just looked
+AFTER_TROUBLE = timedelta(hours=1)
 
 
 class Updates(QObject):
     said = Signal(str, str)  # severity and text, only ever in answer to the user
     wants_restart = Signal()
+    changed = Signal()  # ``state`` is different
     _result = Signal(object, bool)  # from the background thread
+    _loading = Signal(str)  # from the background thread: this version is being loaded
 
     def __init__(self, parent: QWidget, settings: Settings):
         super().__init__(parent)
@@ -35,7 +52,12 @@ class Updates(QObject):
         self.ready: tuple[str, Path] | None = None  # loaded, with its folder
         self.known = ""  # newer, but not loaded
         self.restart = False
+        # idle, searching, loading, latest, ready, known or failed; see ``status``
+        self.state = "idle"
+        self.loading = ""
+        self._quiet = False
         self._result.connect(self._done)
+        self._loading.connect(self._now_loading)
 
         self.button = QToolButton(parent)
         self.button.setProperty("role", "text")
@@ -67,11 +89,13 @@ class Updates(QObject):
         self._settings["version"] = now
         if setup.runs_installed():
             self.ready = update.waiting(data, now)
+        if self.ready:
+            self.state = "ready"
         self._show()
         timer = QTimer(self, interval=AGAIN_MS)
         timer.timeout.connect(self.look)
         timer.start()
-        QTimer.singleShot(FIRST_MS, self, self.look)
+        QTimer.singleShot(FIRST_MS, self, lambda: self.look(after=AT_START))
         return now if before and update.is_newer(now, before) else ""
 
     def finish(self, files: list[Path]) -> None:
@@ -83,29 +107,37 @@ class Updates(QObject):
             )
 
     # ------------------------------------------------------------ looking
-    def look(self, *, asked: bool = False) -> None:
+    @property
+    def available(self) -> bool:
+        """Whether this copy can be updated at all; from source it cannot."""
+        return self._data is not None
+
+    def look(self, *, asked: bool = False, quiet: bool = False,
+             after: timedelta = EVERY) -> None:  # fmt: skip
+        """``asked``: by the user, so even when switched off; ``quiet``: answered elsewhere."""
         if not self._data:
             return
         if self._busy:
-            if asked:
+            if asked and not quiet:
                 self.said.emit("info", self.tr("Es wird bereits nach Updates gesucht."))
             return
-        if not asked and not self._is_due():
+        if not asked and not self._is_due(after):
             return
         self._settings["checked"] = datetime.now().isoformat(timespec="seconds")
-        self._busy = True
-        if asked:
+        self._busy, self._quiet = True, quiet
+        self._set_state("searching")
+        if asked and not quiet:
             self.said.emit("info", self.tr("Es wird nach Updates gesucht …"))
         threading.Thread(target=self._work, args=(asked,), daemon=True).start()
 
-    def _is_due(self) -> bool:
+    def _is_due(self, after: timedelta = EVERY) -> bool:
         if not self._settings["updates"]:
             return False
         try:
             passed = datetime.now() - datetime.fromisoformat(self._settings["checked"])
         except ValueError:
             return True
-        return not timedelta() <= passed < EVERY
+        return not timedelta() <= passed < after
 
     def _work(self, asked: bool) -> None:
         """On a thread of its own: nothing of the window is touched here."""
@@ -116,7 +148,8 @@ class Updates(QObject):
                 if update.is_newer(release.version, self._newest()):
                     result = release.version
                     if setup.runs_installed():
-                        if asked:
+                        self._loading.emit(release.version)
+                        if asked and not self._quiet:
                             text = self.tr("Version {0} wird im Hintergrund geladen …")
                             self.said.emit("info", text.format(release.version))
                         folder = update.stage(self._data, release, lambda: self._ending)
@@ -130,9 +163,19 @@ class Updates(QObject):
     def _newest(self) -> str:
         return self.ready[0] if self.ready else setup.version()
 
+    def _now_loading(self, version: str) -> None:
+        self.loading = version
+        self._set_state("loading")
+
+    def _set_state(self, state: str) -> None:
+        self.state = state
+        self.changed.emit()
+
     def _done(self, result, asked: bool) -> None:
         self._busy = False
+        asked = asked and not self._quiet
         if isinstance(result, OSError):
+            self._set_state("failed")
             if asked:
                 self.said.emit("warning", self.tr("Die Suche nach Updates war nicht möglich. "
                                "Besteht eine Verbindung zum Internet?"))  # fmt: skip
@@ -144,6 +187,7 @@ class Updates(QObject):
         elif result:
             self.known = result
         self._show()
+        self._set_state("ready" if self.ready else "known" if self.known else "latest")
         if not asked:
             return
         if self.ready:
@@ -184,3 +228,98 @@ class Updates(QObject):
         self._settings["updates"] = on
         if on:
             self.look()
+
+
+SOURCE = "https://github.com/toelpel/PDFUnleashed"
+
+
+class AboutDialog(QDialog):
+    """Version, licence and, like a browser does it, whether there is a newer version.
+
+    With automatic updates on, opening it looks for one; otherwise a button does.
+    """
+
+    def __init__(self, parent: QWidget, updates: Updates):
+        super().__init__(parent)
+        self.updates = updates
+        self.setWindowTitle(self.tr("Über PDF Unleashed"))
+        box = QVBoxLayout(self)
+        box.setContentsMargins(*[theme.SPACE_L] * 4)
+        box.setSpacing(theme.SPACE_M)
+        title = label(setup.NAME, "title")
+        box.addWidget(title)
+        version = setup.build() or self.tr("Entwicklung")
+        root = setup.portable_root() or Path(__file__).resolve().parents[2]
+        facts = QLabel(
+            self.tr("Version {0}\n\nOrdner: {1}\n\nFreie Software unter der Lizenz AGPL-3.0.\n"
+                    "Quelltext: {2}").format(version, root, SOURCE)
+        )  # fmt: skip
+        facts.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        facts.setWordWrap(True)
+        box.addWidget(facts)
+
+        self.status = QLabel()
+        self.status.setWordWrap(True)
+        self.status.setAccessibleName(self.tr("Updates"))
+        box.addWidget(self.status)
+        row = QHBoxLayout()
+        self.button = QPushButton()
+        self.button.clicked.connect(self._button)
+        row.addWidget(self.button)
+        row.addStretch(1)
+        box.addLayout(row)
+
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons.button(QDialogButtonBox.StandardButton.Close).setText(self.tr("Schliessen"))
+        buttons.rejected.connect(self.reject)
+        box.addWidget(buttons)
+        self.setMinimumWidth(460)
+
+        updates.changed.connect(self._show)
+        if updates.available and updates.automatic.isChecked() and updates.state in (
+            "idle", "latest", "failed",
+        ):  # fmt: skip
+            updates.look(asked=True, quiet=True)
+        self._show()
+
+    def _show(self) -> None:
+        u = self.updates
+        button = ""
+        if not u.available:
+            text = self.tr("Diese Fassung läuft aus dem Quelltext; Updates gibt es nur für die "
+                           "heruntergeladene.")  # fmt: skip
+        elif u.state == "searching":
+            text = self.tr("Es wird nach Updates gesucht …")
+        elif u.state == "loading":
+            text = self.tr("Version {0} wird geladen …").format(u.loading)
+        elif u.ready:
+            text = self.tr("Version {0} ist bereit und wird beim Schliessen installiert.").format(
+                u.ready[0]
+            )
+            button = self.tr("Jetzt neu starten")
+        elif u.known:
+            text = self.tr("Version {0} ist verfügbar.").format(u.known)
+            button = self.tr("Herunterladen …")
+        elif u.state == "latest":
+            text = self.tr("PDF Unleashed ist auf dem neuesten Stand.")
+            button = self.tr("Erneut suchen")
+        elif u.state == "failed":
+            text = self.tr("Die Suche nach Updates war nicht möglich. Besteht eine Verbindung "
+                           "zum Internet?")  # fmt: skip
+            button = self.tr("Erneut suchen")
+        else:
+            text = self.tr("Automatische Updates sind ausgeschaltet.")
+            button = self.tr("Nach Updates suchen")
+        self.status.setText(text)
+        self.button.setText(button)
+        self.button.setVisible(bool(button))
+
+    def _button(self) -> None:
+        u = self.updates
+        if u.ready:
+            self.accept()
+            u.act.trigger()
+        elif u.known:
+            u.show_news()
+        else:
+            u.look(asked=True, quiet=True)

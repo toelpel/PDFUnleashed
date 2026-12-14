@@ -216,11 +216,14 @@ Handbuch gibt es nur auf Deutsch, und einige wenige Fehlermeldungen erscheinen i
 
 ## Updates
 
-Das installierte Programm sucht einmal am Tag nach einer neuen Version und lädt sie im Hintergrund. Oben
-rechts steht dann **Update bereit**. Sie wird installiert, sobald Sie das Programm schliessen, oder gleich mit
+Das installierte Programm sucht beim Start nach einer neuen Version, solange das Programm offen ist alle
+vier Stunden, und lädt sie im Hintergrund. Oben rechts steht dann **Update bereit**, auch auf der Startseite. Sie wird installiert, sobald Sie das Programm schliessen, oder gleich mit
 **Jetzt neu starten und aktualisieren**.
 
-Unter **Datei** können Sie von Hand suchen oder die automatischen Updates abschalten. Wer die ZIP-Datei
+**Datei › Über PDF Unleashed** zeigt die Version und sucht gleich nach einer neueren, wie man es von
+Browsern kennt; eine bereitstehende Version lässt sich dort mit **Jetzt neu starten** installieren. Sind die
+automatischen Updates ausgeschaltet, sucht dort ein Knopf von Hand. Unter **Datei** können Sie ebenfalls von
+Hand suchen oder die automatischen Updates abschalten. Wer die ZIP-Datei
 benutzt, wird nur auf neue Versionen hingewiesen.
 
 ## Tastenkürzel

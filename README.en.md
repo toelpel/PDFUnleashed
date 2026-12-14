@@ -39,7 +39,7 @@ If you prefer not to install it, unzip
 ## Privacy
 
 No account, no cloud, no ads, no telemetry. Your documents never leave your computer. The only
-connection is to GitHub, once a day, to ask for a new version; you can switch that off in the
+connection is to GitHub, at start and every four hours, to ask for a new version; you can switch that off in the
 **Datei** menu. See the [privacy policy](PRIVACY.md).
 
 ## Code signing policy

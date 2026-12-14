@@ -1,4 +1,23 @@
 {
+ "AboutDialog": {
+  "Automatische Updates sind ausgeschaltet.": "Automatic updates are switched off.",
+  "Die Suche nach Updates war nicht möglich. Besteht eine Verbindung zum Internet?": "Checking for updates was not possible. Are you connected to the internet?",
+  "Diese Fassung läuft aus dem Quelltext; Updates gibt es nur für die heruntergeladene.": "This copy runs from source; updates exist only for the downloaded one.",
+  "Entwicklung": "Development",
+  "Erneut suchen": "Check again",
+  "Es wird nach Updates gesucht …": "Checking for updates …",
+  "Herunterladen …": "Download …",
+  "Jetzt neu starten": "Restart now",
+  "Nach Updates suchen": "Check for updates",
+  "PDF Unleashed ist auf dem neuesten Stand.": "PDF Unleashed is up to date.",
+  "Schliessen": "Close",
+  "Updates": "Updates",
+  "Version {0}\n\nOrdner: {1}\n\nFreie Software unter der Lizenz AGPL-3.0.\nQuelltext: {2}": "Version {0}\n\nFolder: {1}\n\nFree software under the AGPL-3.0 licence.\nSource code: {2}",
+  "Version {0} ist bereit und wird beim Schliessen installiert.": "Version {0} is ready and will be installed when you close the program.",
+  "Version {0} ist verfügbar.": "Version {0} is available.",
+  "Version {0} wird geladen …": "Loading version {0} …",
+  "Über PDF Unleashed": "About PDF Unleashed"
+ },
  "Actions": {
   "Abschliessen": "Finalise",
   "Alle Seiten untereinander zum Durchscrollen, oder immer nur eine.": "All pages one below the other for scrolling, or only one at a time.",

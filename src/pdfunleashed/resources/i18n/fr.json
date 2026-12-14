@@ -1,4 +1,23 @@
 {
+ "AboutDialog": {
+  "Automatische Updates sind ausgeschaltet.": "Les mises à jour automatiques sont désactivées.",
+  "Die Suche nach Updates war nicht möglich. Besteht eine Verbindung zum Internet?": "La recherche de mises à jour a échoué. Êtes-vous connecté à Internet ?",
+  "Diese Fassung läuft aus dem Quelltext; Updates gibt es nur für die heruntergeladene.": "Cette version tourne à partir du code source ; les mises à jour ne concernent que la version téléchargée.",
+  "Entwicklung": "Développement",
+  "Erneut suchen": "Chercher à nouveau",
+  "Es wird nach Updates gesucht …": "Recherche de mises à jour …",
+  "Herunterladen …": "Télécharger …",
+  "Jetzt neu starten": "Redémarrer maintenant",
+  "Nach Updates suchen": "Rechercher des mises à jour",
+  "PDF Unleashed ist auf dem neuesten Stand.": "PDF Unleashed est à jour.",
+  "Schliessen": "Fermer",
+  "Updates": "Mises à jour",
+  "Version {0}\n\nOrdner: {1}\n\nFreie Software unter der Lizenz AGPL-3.0.\nQuelltext: {2}": "Version {0}\n\nDossier : {1}\n\nLogiciel libre sous licence AGPL-3.0.\nCode source : {2}",
+  "Version {0} ist bereit und wird beim Schliessen installiert.": "La version {0} est prête et sera installée à la fermeture.",
+  "Version {0} ist verfügbar.": "La version {0} est disponible.",
+  "Version {0} wird geladen …": "Chargement de la version {0} …",
+  "Über PDF Unleashed": "À propos de PDF Unleashed"
+ },
  "Actions": {
   "Abschliessen": "Finaliser",
   "Alle Seiten untereinander zum Durchscrollen, oder immer nur eine.": "Toutes les pages à la suite pour défiler, ou une seule à la fois.",

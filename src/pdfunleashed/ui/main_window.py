@@ -60,7 +60,7 @@ from .rebuild_dialog import RebuildDialog
 from .rename_dialog import RenameDialog
 from .replace_dialog import ReplaceDialog
 from .ribbon import Ribbon
-from .setup_dialogs import Installer, about, confirm_install
+from .setup_dialogs import Installer, confirm_install
 from .shrink_dialog import ShrinkDialog
 from .side_panel import ATTACHMENTS
 from .signatures_dialog import SignaturesDialog, summary
@@ -69,7 +69,7 @@ from .status_bar import StatusBar
 from .table_dialog import TableDialog
 from .theme import ThemeManager, ThemeMode
 from .turn_dialog import TurnDialog
-from .updates import Updates
+from .updates import AboutDialog, Updates
 
 APP_NAME = "PDF Unleashed"
 OBJECT_MIME = "application/x-pdfunleashed-objects"
@@ -247,7 +247,9 @@ class MainWindow(QMainWindow):
         if setup.portable_root():
             file.addAction(self.updates.search)
             file.addAction(self.updates.automatic)
-        file.addAction(self.tr("Über PDF Unleashed")).triggered.connect(lambda: about(self))
+        file.addAction(self.tr("Über PDF Unleashed")).triggered.connect(
+            lambda: AboutDialog(self, self.updates).exec()
+        )
         fill(file, None, "close_tab", "quit")
 
         self._pages_menu = QMenu(self)

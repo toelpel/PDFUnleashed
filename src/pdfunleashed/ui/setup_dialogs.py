@@ -58,20 +58,6 @@ def confirm_install(parent: QWidget) -> bool:
     )  # fmt: skip
 
 
-def about(parent: QWidget) -> None:
-    root = setup.portable_root()
-    box = QMessageBox(QMessageBox.Icon.Information, tr("Über PDF Unleashed"), setup.NAME,
-                      parent=parent)  # fmt: skip
-    box.setTextFormat(Qt.TextFormat.PlainText)
-    version = setup.build() or tr("Entwicklung")
-    box.setInformativeText(
-        tr("Version {0}\n\nOrdner: {1}\n\nFreie Software unter der Lizenz AGPL-3.0.\nQuelltext: {2}")
-        .format(version, root or Path(__file__).resolve().parents[2], SOURCE)
-    )  # fmt: skip
-    box.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-    box.exec()
-
-
 def _closing(pids: list[int]) -> bool:
     """Close other copies while the user answers what they ask about unsaved work."""
     return processes.close(pids, idle=QApplication.processEvents)

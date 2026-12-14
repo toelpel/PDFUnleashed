@@ -1,4 +1,23 @@
 {
+ "AboutDialog": {
+  "Automatische Updates sind ausgeschaltet.": "Gli aggiornamenti automatici sono disattivati.",
+  "Die Suche nach Updates war nicht möglich. Besteht eine Verbindung zum Internet?": "Impossibile cercare aggiornamenti. C'è una connessione a Internet?",
+  "Diese Fassung läuft aus dem Quelltext; Updates gibt es nur für die heruntergeladene.": "Questa versione viene eseguita dal codice sorgente; gli aggiornamenti esistono solo per quella scaricata.",
+  "Entwicklung": "Sviluppo",
+  "Erneut suchen": "Cerca di nuovo",
+  "Es wird nach Updates gesucht …": "Ricerca aggiornamenti in corso…",
+  "Herunterladen …": "Scarica…",
+  "Jetzt neu starten": "Riavvia ora",
+  "Nach Updates suchen": "Cerca aggiornamenti",
+  "PDF Unleashed ist auf dem neuesten Stand.": "PDF Unleashed è aggiornato.",
+  "Schliessen": "Chiudi",
+  "Updates": "Aggiornamenti",
+  "Version {0}\n\nOrdner: {1}\n\nFreie Software unter der Lizenz AGPL-3.0.\nQuelltext: {2}": "Versione {0}\n\nCartella: {1}\n\nSoftware libero con licenza AGPL-3.0.\nCodice sorgente: {2}",
+  "Version {0} ist bereit und wird beim Schliessen installiert.": "La versione {0} è pronta e verrà installata alla chiusura.",
+  "Version {0} ist verfügbar.": "È disponibile la versione {0}.",
+  "Version {0} wird geladen …": "Caricamento della versione {0} …",
+  "Über PDF Unleashed": "Informazioni su PDF Unleashed"
+ },
  "Actions": {
   "Abschliessen": "Finalizza",
   "Alle Seiten untereinander zum Durchscrollen, oder immer nur eine.": "Tutte le pagine una sotto l'altra da scorrere, oppure sempre una sola.",

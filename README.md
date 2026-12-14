@@ -94,7 +94,7 @@ Wie alles geht, steht im **[Handbuch](docs/handbuch.md)**.
 
 - Es gibt kein Konto, keine Cloud, keine Werbung und keine Statistik.
 - Dokumente, Dateinamen und Texte verlassen Ihren Computer nie.
-- Die einzige Verbindung ins Internet: einmal am Tag die Frage an GitHub, ob es eine neue Version gibt.
+- Die einzige Verbindung ins Internet: die Frage an GitHub, ob es eine neue Version gibt (beim Start und alle vier Stunden; abschaltbar).
   Das lässt sich unter **Datei** abschalten. Alles Weitere steht in der [Datenschutzerklärung](PRIVACY.md).
 - Ihre Originaldatei wird erst ersetzt, wenn die neue Fassung geprüft ist.
 
