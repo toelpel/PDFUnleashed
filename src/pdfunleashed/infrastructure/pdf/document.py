@@ -9,11 +9,12 @@ import time
 import uuid
 from collections.abc import Callable, Sequence
 from contextlib import contextmanager, suppress
+from dataclasses import asdict
 from pathlib import Path
 
 import pymupdf
 
-from pdfunleashed.domain import naming, page_range
+from pdfunleashed.domain import e_invoice, naming, page_range
 from pdfunleashed.domain import payment_slip as slips
 from pdfunleashed.infrastructure.storage.working_copy import WorkingCopy, unchanged
 
@@ -139,12 +140,45 @@ class PdfDocument:
             "blocked": self.blocked(),
             "unfillable": self.blocked(filling=True),
             "form": bool(self.doc.is_form_pdf),
+            "invoice": self._invoice_name(),
             "signed": self.doc.get_sigflags() > 0,
             "repaired": bool(self.doc.is_repaired),
             "encrypted": is_encrypted(self.doc),
             "printable": not self._restricted
             or bool(self.doc.permissions & (pymupdf.PDF_PERM_PRINT | pymupdf.PDF_PERM_PRINT_HQ)),
         }
+
+    def _invoice_name(self) -> str:
+        """The attached e-invoice (ZUGFeRD, Factur-X, XRechnung), by its file name."""
+        try:
+            names = self.doc.embfile_names()
+        except RuntimeError, ValueError:
+            return ""
+        for name in names:
+            info = self.doc.embfile_info(name)
+            shown = info.get("ufilename") or info.get("filename") or name
+            if e_invoice.is_invoice_name(shown) or e_invoice.is_invoice_name(name):
+                return shown
+        return ""
+
+    def e_invoice(self) -> dict:
+        """The attached e-invoice, read; and what on the pages does not match it."""
+        shown = self._invoice_name()
+        key = next((n for n in self.doc.embfile_names()
+                    if shown in (n, self.doc.embfile_info(n).get("ufilename"),
+                                 self.doc.embfile_info(n).get("filename"))), None)  # fmt: skip
+        if not shown or key is None:
+            raise PdfError("no_invoice", "Dieses PDF enthält keine E-Rechnung.")
+        if self.doc.embfile_info(key).get("size", 0) > e_invoice.LARGEST:
+            raise PdfError("bad_invoice", "Die E-Rechnung in diesem PDF ist nicht lesbar.")
+        inv = e_invoice.parse(self.doc.embfile_get(key))
+        if inv is None:
+            raise PdfError("bad_invoice", "Die E-Rechnung in diesem PDF ist nicht lesbar.")
+        text = "\n".join(self.doc[n].get_text() for n in range(min(self.doc.page_count, 20)))
+        out = asdict(inv)
+        out["issued"] = inv.issued.isoformat() if inv.issued else ""
+        out["due"] = inv.due.isoformat() if inv.due else ""
+        return {"name": shown, "invoice": out, **e_invoice.compare(inv, text)}
 
     def outline(self) -> list[dict]:
         out = []

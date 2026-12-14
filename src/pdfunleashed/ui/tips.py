@@ -106,6 +106,9 @@ TIPS: dict[str, str] = {
                "per Rechtsklick kommen sie als Kommentar ins PDF.",
     "table": "Übernimmt eine Tabelle der Seite nach Excel oder in die Zwischenablage.",
     "codes": "Liest QR-Codes der Seite, auch Schweizer QR-Rechnungen mit IBAN und Betrag.",
+    "bills": "QR-Rechnungen lesen und erstellen, E-Rechnungen anzeigen.",
+    "e_invoice": "Zeigt die E-Rechnung (ZUGFeRD, Factur-X) in diesem PDF und vergleicht sie mit "
+                 "den Seiten.",
     "qr_create": "Setzt einen Schweizer Zahlteil mit QR-Code unten auf die Seite oder auf eine "
                  "neue Seite.",
     "compare": "Zeigt, was sich zwischen zwei Fassungen eines Dokuments geändert hat.",

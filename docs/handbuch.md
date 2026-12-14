@@ -182,11 +182,22 @@ Unterschrift gleichgestellt ist, prüft zum Beispiel der Validator des Bundes.
 | Bilder zu einem PDF | Startseite › **Bilder zu PDF** |
 | Datei verkleinern | Extras › **Verkleinern** |
 | Zwei Fassungen vergleichen | Extras › **Vergleichen** |
-| QR-Rechnung lesen | Extras › **QR-Rechnung** |
-| QR-Rechnung erstellen | Extras › Pfeil neben **QR-Rechnung** › **QR-Rechnung erstellen** |
+| QR-Rechnung lesen | Extras › **Rechnung** › **QR-Rechnung lesen** |
+| QR-Rechnung erstellen | Extras › **Rechnung** › **QR-Rechnung erstellen** |
+| E-Rechnung anzeigen | Extras › **Rechnung** › **E-Rechnung anzeigen** |
 | Viele Dateien auf einmal | Extras › **Stapel** |
 
 Word-Dateien geben Inhalt und Reihenfolge wieder, das Aussehen nur ungefähr.
+
+### E-Rechnungen (ZUGFeRD, Factur-X)
+
+Manche Rechnungen tragen zusätzlich zum sichtbaren Bild eine E-Rechnung in sich, eine Datei für die
+Buchhaltung. Öffnen Sie eine solche Rechnung, sagt das Programm es oben; **Anzeigen** zeigt Absender,
+Positionen, MWST, Betrag, IBAN und Referenz übersichtlich, zum Kopieren.
+
+Rechtlich gilt die E-Rechnung, nicht das Bild auf den Seiten. Steht auf den Seiten eine andere IBAN als in
+der E-Rechnung, warnt das Programm; fragen Sie dann vor dem Bezahlen beim Absender nach. Es warnt auch,
+wenn die Summen der E-Rechnung nicht aufgehen.
 
 ### QR-Rechnung erstellen
 

@@ -69,7 +69,7 @@ und nicht bloss verdeckt. Oder die Datei mit einem Passwort verschlüsseln.
 | 🗂️ **Nebeneinander und in Ordnern suchen** | Zwei Dokumente nebeneinander; ein Wort in allen PDFs eines Ordners finden |
 | 🔀 **Scans mischen** | Vorne und hinten getrennt gescannte Blätter in die richtige Reihenfolge bringen |
 | 💬 **Kommentieren** | Markieren, unterstreichen, Notizen, Stempel, Zeichnungen |
-| 🇨🇭 **QR-Rechnungen** | Den Zahlteil mit QR-Code unter die eigene Rechnung setzen; beim Lesen Betrag, Konto und Referenz kopieren und gewarnt werden, wenn eine andere IBAN aufgedruckt ist |
+| 🇨🇭 **QR-Rechnungen und E-Rechnungen** | Den Zahlteil mit QR-Code unter die eigene Rechnung setzen; QR- und E-Rechnungen (ZUGFeRD, Factur-X) lesen, Betrag, Konto und Referenz kopieren und gewarnt werden, wenn eine andere IBAN aufgedruckt ist |
 | 🔍 **Vergleichen** | Zwei Fassungen nebeneinander, jede Änderung markiert |
 | 📄 **Umwandeln** | Nach Word, Tabellen nach Excel, Seiten als Bilder, Bilder zu PDF |
 | 🗜️ **Verkleinern** | Grosse Dateien für den E-Mail-Versand schrumpfen |

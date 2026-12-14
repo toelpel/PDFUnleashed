@@ -334,6 +334,9 @@ class PdfEngine:
     def properties(self, session: str) -> dict:
         return self._doc(session).properties()
 
+    def e_invoice(self, session: str) -> dict:
+        return self._doc(session).e_invoice()
+
     def share_check(self, session: str) -> dict:
         """What could go along by mistake, with how much personal data the pages show."""
         doc = self._doc(session)

@@ -4,9 +4,12 @@ Was sich für Benutzerinnen und Benutzer ändert. Die neuste Version steht zuobe
 
 ## Unveröffentlicht
 
-- **QR-Rechnung erstellen** (Extras › QR-Rechnung): setzt den Schweizer Zahlteil mit Empfangsschein unter
+- **QR-Rechnung erstellen** (Extras › Rechnung): setzt den Schweizer Zahlteil mit Empfangsschein unter
   eine Rechnung oder auf eine neue Seite, nach den SIX-Vorgaben 2.3. Die Prüfziffer der Referenz rechnet das
   Programm aus, falsche Angaben meldet es, und der fertige QR-Code wird vor dem Speichern nachgelesen
+- **E-Rechnungen** (ZUGFeRD, Factur-X): Steckt in einem PDF eine E-Rechnung, sagt das Programm es beim
+  Öffnen und zeigt sie übersichtlich an. Es warnt, wenn auf den Seiten eine andere IBAN steht als in der
+  E-Rechnung oder wenn deren Summen nicht aufgehen
 - **Vor dem Weitergeben prüfen** (Schützen › Weitergeben): zeigt, was ungewollt mitgehen könnte, etwa
   Kommentare, der Autor, Anhänge, Skripte, frühere Fassungen, persönliche Daten oder noch nicht geschwärzte
   Stellen, und speichert auf Wunsch eine bereinigte Kopie, die vor dem Speichern mit dem Original verglichen wird

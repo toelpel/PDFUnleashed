@@ -48,6 +48,7 @@ from .codes_dialog import CodesDialog, CodeSearch
 from .compare_dialog import ChooseDialog, CompareDialog
 from .components import IconButton, MessageBar
 from .document_view import DocumentView
+from .e_invoice_dialog import EInvoiceDialog
 from .edit_layer import SHAPES, STAMPS
 from .help_dialog import HelpDialog
 from .home import HomePage, Recent
@@ -288,8 +289,8 @@ class MainWindow(QMainWindow):
         fill(finding, "find", "replace", None, "search_files")
         self.ribbon.add_menu("find", finding)
         bills = QMenu(self)
-        fill(bills, "codes", "qr_create")
-        self.ribbon.add_menu("codes", bills)
+        fill(bills, "codes", "qr_create", None, "e_invoice")
+        self.ribbon.add_menu("bills", bills, only=True)
         measuring = QMenu(self)
         kinds = QActionGroup(measuring)
         self._measure_kinds = {}
@@ -442,6 +443,7 @@ class MainWindow(QMainWindow):
         QApplication.instance().focusChanged.connect(self._focus_moved)
         on_document("codes", self._codes)
         on_view("qr_create", self._qr_create)
+        on_document("e_invoice", self._e_invoice)
         on_document("table", self._table)
         on_view("fill", self._fill)
         on_document("flatten", self._flatten)
@@ -1321,6 +1323,13 @@ class MainWindow(QMainWindow):
         state = view.state
         if state["signed"]:
             self._check_signatures(view)
+        elif state.get("invoice"):
+            self.message.show_message(
+                "info",
+                self.tr("Diese Rechnung enthält eine E-Rechnung zum Einlesen in die Buchhaltung."),
+                (self.tr("Anzeigen"), lambda: self._e_invoice(view)),
+            )
+            self._hint = (view, self.message.text())
         elif state["form"] and not state["unfillable"]:
             self.message.show_message(
                 "info",
@@ -1513,6 +1522,15 @@ class MainWindow(QMainWindow):
                 self.message.show_message("info", self.tr("Hier ist kein lesbarer QR-Code."))
 
         self._search = CodeSearch(self, view, done)
+
+    def _e_invoice(self, view: DocumentView) -> None:
+        if not view.state.get("invoice"):
+            self.message.show_message("info", self.tr("Dieses PDF enthält keine E-Rechnung."))
+            return
+        self._worker.request(
+            "e_invoice", {"session": view.session},
+            lambda found, _p: self._ask(EInvoiceDialog(self, found)), self._job_failed, priority=1,
+        )  # fmt: skip
 
     def _qr_create(self, view: DocumentView) -> None:
         """Ask first whether the bill fits on the page in view, so the dialog can say so."""
@@ -2386,6 +2404,8 @@ class MainWindow(QMainWindow):
             "compare",
             "table",
             "codes",
+            "bills",
+            "e_invoice",
         ):
             a[name].setEnabled(ready)
         a["unprotect"].setEnabled(ready and state["encrypted"])
