@@ -13,7 +13,7 @@ from .errors import PdfError
 from .objects import LINE_HEIGHT, PageContent, _frame, _new_stream, pdf_to_page
 
 MIN_PAGE, MAX_PAGE = 20.0, 14400.0
-ROLES = {"number", "header", "watermark"}
+ROLES = {"number", "header", "watermark", "bates"}
 MAX_ITEMS = 12
 # Coordinates in annotations that have to move together with the page content.
 _POINTS = ("Rect", "QuadPoints", "Vertices", "L", "CL")
@@ -125,7 +125,7 @@ def _moved(numbers: str, m: Matrix) -> str:
 
 # ------------------------------------------------------------------ repeating text
 def repeated(role: str, items: list[dict], values: dict[str, str], page: pymupdf.Page):
-    """The objects of one page. ``values`` replaces {seite}, {seiten}, {datum}, {datei}."""
+    """The objects of one page. ``values`` replaces {seite}, {seiten}, {datum}, {datei}, {bates}."""
     out = []
     for item in items:
         text = item["text"]

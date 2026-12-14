@@ -2,6 +2,26 @@
 
 Was sich für Benutzerinnen und Benutzer ändert. Die neuste Version steht zuoberst.
 
+## Unveröffentlicht
+
+- **Als PDF/A speichern** (Extras › PDF/A, Datei › Als PDF/A speichern, auch für viele Dateien auf
+  einmal): speichert eine Kopie im Archivformat PDF/A-2b, mit angehängten Dateien PDF/A-3b. Fehlende
+  Standardschriften werden eingebettet, ein Farbprofil (sRGB) legt die Farben fest, Skripte und Aktionen,
+  die Programme starten, werden entfernt. Das Fenster zeigt vorher, was sich ändert oder was im Weg steht,
+  etwa fehlende Schriften oder Druckfarben. Die Kopie wird wieder geöffnet und geprüft: gleiche Seiten,
+  gleicher Text, nichts Verbotenes. Eine amtliche Validierung ersetzt das nicht
+- **Bates-Nummern** (Seiten › Beschriften › Bates-Nummern): fortlaufende Nummer mit Vorsatz auf jeder
+  Seite, etwa MUSTER-000001, wie bei Gerichtsakten. Über mehrere Dateien durchgehend unter Extras ›
+  Mehrere Dateien; jede Datei heisst danach wie ihre erste Nummer
+- **Aufgeräumte Menüs:** Jeder Befehl hat einen festen Platz, wo man ihn sucht
+  - Start zeigt die häufigsten Aufgaben: Bearbeiten, Text, Hervorheben, Kommentar, Ausfüllen,
+    Unterschrift, Suchen und Text erkennen. Zoom und Seitenleiste stehen unter Ansicht
+  - Der Tab OCR heisst jetzt **Scan**; dort steht auch **Neu aufbauen**
+  - **Zusammenführen** steht unter Seiten neben Aufteilen
+  - Schützen ist gegliedert in Schwärzen, Passwort, Signatur und Prüfen; die Eigenschaften stehen im
+    Datei-Menü
+  - Das Datei-Menü ist nach Speichern, Datei, Drucken, Inhalt und mehreren Dateien geordnet
+
 ## 0.13.0
 
 - **KI auf dem eigenen Computer**, ohne Internet und ohne Konto. Die Modelle sind nicht im Installer: Das

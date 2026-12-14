@@ -137,6 +137,30 @@ def test_page_numbers_header_and_watermark(qtbot, win, open_copy, answer):  # no
         assert "outline_50_pages" in doc[0].get_text()
 
 
+def test_bates_numbers(qtbot, win, open_copy, answer):  # noqa: F811
+    view = open_copy("outline_50_pages")
+
+    def bates(dialog):
+        dialog.show()
+        dialog.prefix.setText("FALL {7}-")  # braces of one's own are no placeholders
+        dialog.digits.setValue(5)
+        dialog.start.setValue(120)
+        dialog.picture.set_page(1)
+        dialog._refresh()
+        assert dialog.picture._change[1]["values"]["bates"] == "00121"
+        assert dialog.place.currentData() == "br"
+
+    answer(page_dialogs.RepeatDialog, bates)
+    win.actions_["bates"].trigger()
+    settle(qtbot, win)
+    assert view.state["undo"] == "Bates-Nummern einfügen"
+    win.actions_["save"].trigger()
+    settle(qtbot, win)
+    with pymupdf.open(view.path) as doc:
+        assert "FALL (7)-00120" in doc[0].get_text()
+        assert "FALL (7)-00169" in doc[49].get_text()
+
+
 def test_wrong_range_is_explained(win, open_copy):  # noqa: F811
     view = open_copy("base14_text")
     dialog = page_dialogs.ExportDialog(view)

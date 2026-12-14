@@ -167,6 +167,36 @@ def test_watermark_lies_slanted_and_text_stays_editable(make, tmp_path):
     assert "d0" in pdf.doc[0].get_text()
 
 
+def test_bates_numbers_saved_and_replaced(make, tmp_path):
+    pdf = make(3, 90)
+    bates = {**LINE, "place": "br", "text": "MUSTER-{bates}", "digits": 6}
+    pdf.repeat([0, 1, 2], "bates", [bates], start=41)
+    pdf.repeat([0], "number", [LINE])  # another kind beside it stays
+    target = tmp_path / "bates.pdf"
+    pdf.save(target, overwrite=True)
+    with pymupdf.open(target) as saved:
+        texts = [p.get_text() for p in saved]
+    assert ["MUSTER-000041" in texts[0], "MUSTER-000042" in texts[1]] == [True, True]
+    assert "MUSTER-000043" in texts[2] and "Seite 1 von 1" in texts[0]
+    box = pymupdf.Rect(pdf.doc[2].search_for("MUSTER")[0]) * pdf.doc[2].rotation_matrix
+    box.normalize()
+    assert box.x0 > pdf.doc[2].rect.width / 2 and box.y0 > pdf.doc[2].rect.height * 0.9
+    pdf.repeat([0, 1, 2], "bates", [{**bates, "text": "A{bates}", "digits": 3}], start=1)
+    assert "A001" in pdf.doc[0].get_text() and "MUSTER" not in pdf.doc[0].get_text()
+    pdf.undo()
+    assert "MUSTER-000041" in pdf.doc[0].get_text()
+
+
+def test_bates_numbers_too_long_are_refused(make):
+    pdf = make(2)
+    with pytest.raises(PdfError):
+        pdf.repeat([0, 1], "bates", [{**LINE, "text": "{bates}", "digits": 13}])
+    with pytest.raises(PdfError):
+        pdf.repeat([0, 1], "bates", [{**LINE, "text": "{bates}", "digits": 12}],
+                   start=999_999_999_999)  # fmt: skip
+    assert pdf.copy.undo_label is None
+
+
 # ------------------------------------------------------------------ new files
 def test_extract_leaves_nothing_of_other_pages(make, tmp_path):
     pdf = make(4)

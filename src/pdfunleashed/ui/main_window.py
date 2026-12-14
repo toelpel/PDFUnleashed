@@ -92,7 +92,7 @@ _PAGE_ACTIONS = (
     "pages_earlier", "pages_later",
     "rotate_left", "rotate_right", "turn", "duplicate", "delete_pages", "paste_pages",
     "insert_blank", "insert_pdf", "insert_images", "insert_pages", "crop", "page_size",
-    "interleave", "page_text", "page_numbers", "header_footer", "watermark", "ocr_remove",
+    "interleave", "page_text", "page_numbers", "header_footer", "watermark", "bates", "ocr_remove",
     "qr_create",
 )  # fmt: skip
 
@@ -218,8 +218,10 @@ class MainWindow(QMainWindow):
         file = self._file_menu
         fill(file, "new", "open")
         self._recent_menu = file.addMenu(self.tr("Zuletzt verwendet"))
-        fill(file, None, "save", "save_as", "rename", "reveal", "export", "shrink", "rebuild", "compare", None, "print", "properties", "attachments", None, "search_files", "merge", "split", "batch",
-             "images_to_pdf", None)  # fmt: skip
+        # Ways to save, the file itself, printing, what is inside, several files at once.
+        fill(file, None, "save", "save_as", "pdfa", "shrink", "export", None, "rename", "reveal",
+             None, "print", None, "properties", "attachments", "compare", None, "merge", "split",
+             "images_to_pdf", "batch", "search_files", None)  # fmt: skip
         modes = file.addMenu(icon("palette"), self.tr("Design"))
         group = QActionGroup(self)
         self._mode_actions: dict[ThemeMode, QAction] = {}
@@ -271,7 +273,7 @@ class MainWindow(QMainWindow):
              "interleave")  # fmt: skip
         self.ribbon.add_menu("insert_pages", inserting, only=True)
         lettering = QMenu(self)
-        fill(lettering, "page_numbers", "header_footer", "watermark")
+        fill(lettering, "page_numbers", "header_footer", "watermark", None, "bates")
         self.ribbon.add_menu("page_text", lettering, only=True)
 
         stamps = QMenu(self)
@@ -429,6 +431,7 @@ class MainWindow(QMainWindow):
         on_view("turn", self._turn)
         on_view("page_size", self._page_size)
         on_view("page_numbers", lambda v: self._repeat(v, "number"))
+        on_view("bates", lambda v: self._repeat(v, "bates"))
         on_view("header_footer", lambda v: self._repeat(v, "header"))
         on_view("watermark", lambda v: self._repeat(v, "watermark"))
         on_document("export", self._export)
@@ -437,6 +440,7 @@ class MainWindow(QMainWindow):
         on_view("ocr_page", lambda v: self._recognise(v, [v.model.pages[v.page]]))
         on_view("ocr_remove", self._remove_ocr)
         on_document("shrink", self._shrink)
+        on_document("pdfa", self.protection.archive)
         on_document("rebuild", self._rebuild)
         on_document("compare", self._compare)
         on_view("read_aloud", self._read_aloud)
@@ -2427,6 +2431,7 @@ class MainWindow(QMainWindow):
             "accessibility",
             "properties",
             "shrink",
+            "pdfa",
             "rebuild",
             "compare",
             "table",

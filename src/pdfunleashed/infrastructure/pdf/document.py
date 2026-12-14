@@ -27,6 +27,7 @@ from . import (
     page_edit,
     page_layout,
     payment_slip,
+    pdfa,
     rebuild,
     redaction,
     scan_clean,
@@ -37,6 +38,7 @@ from . import (
 )
 from .errors import PdfError
 
+MAX_BATES_DIGITS = 12
 _DAMAGED = "Die Datei ist kein gültiges PDF oder stark beschädigt."
 _EDIT = pymupdf.PDF_PERM_MODIFY | pymupdf.PDF_PERM_ASSEMBLE
 _INHERITED = ("MediaBox", "CropBox", "Rotate", "Resources")
@@ -568,12 +570,17 @@ class PdfDocument:
             if not chosen:
                 raise PdfError("nothing", "Davon ist in diesem Dokument nichts vorhanden.")
 
+        digits = max((int(i.get("digits", 0)) for i in items), default=0)
+        if not 0 <= digits <= MAX_BATES_DIGITS or start + len(chosen) > 10**MAX_BATES_DIGITS:
+            raise PdfError("bad_number", "Diese Nummer ist zu lang.")
+
         def apply(doc):
             for k, n in enumerate(chosen):
-                values = self.placeholders(start + k, start + len(chosen) - 1)
+                values = self.placeholders(start + k, start + len(chosen) - 1, digits)
                 page_layout.put_repeated(doc, n, role, items, values)
 
-        name = {"number": "Seitenzahlen", "header": "Kopf-/Fusszeile"}.get(role, "Wasserzeichen")
+        name = {"number": "Seitenzahlen", "header": "Kopf-/Fusszeile",
+                "bates": "Bates-Nummern"}.get(role, "Wasserzeichen")  # fmt: skip
         self._change(f"{name} {'einfügen' if items else 'entfernen'}", apply, chosen)
 
     def clean(self, pages: list[list], drop: Sequence[int] = ()) -> None:
@@ -608,9 +615,10 @@ class PdfDocument:
 
         self._change("Seiten drehen", apply, chosen)
 
-    def placeholders(self, number: int, count: int) -> dict[str, str]:
+    def placeholders(self, number: int, count: int, digits: int = 0) -> dict[str, str]:
+        """``digits``: the Bates number has at least so many, with leading zeros."""
         return {
-            "seite": str(number), "seiten": str(count),
+            "seite": str(number), "seiten": str(count), "bates": str(number).zfill(digits),
             "datum": time.strftime("%d.%m.%Y"), "datei": Path(self.copy.state.source).stem,
         }  # fmt: skip
 
@@ -983,6 +991,22 @@ class PdfDocument:
                 share_check.clean(doc, tmp, chosen)
             with open_pdf(tmp, self.password)[0] as written:
                 report.update(share_check.check(self.doc, written, chosen))
+
+        self._new_file(target, write)
+        return report
+
+    # ------------------------------------------------------------ archiving
+    def archive(self) -> dict:
+        return pdfa.look(self.doc)
+
+    def archive_copy(self, target: Path) -> dict:
+        """Write a PDF/A copy, read it back and check it. This document stays as it is."""
+        report: dict = {}
+
+        def write(tmp: Path) -> None:
+            report.update(pdfa.convert(self.doc, tmp))
+            with pymupdf.open(tmp) as written:
+                pdfa.check(self.doc, written, report["part"])
 
         self._new_file(target, write)
         return report

@@ -59,8 +59,8 @@ TIPS: dict[str, str] = {
     "pages_later": "Rückt die ausgewählten Seiten um einen Platz nach hinten. "
                    "Einfacher geht es durch Ziehen mit der Maus.",
     "insert_pages": "Fügt leere Seiten, Seiten eines anderen PDFs oder Bilder ein.",
-    "page_text": "Druckt Seitenzahlen, Kopf- und Fusszeilen oder ein Wasserzeichen auf "
-                 "die Seiten.",
+    "page_text": "Druckt Seitenzahlen, Kopf- und Fusszeilen, ein Wasserzeichen oder "
+                 "Bates-Nummern auf die Seiten.",
     "crop": "Blendet die Ränder der Seiten aus. Der abgeschnittene Inhalt bleibt in der "
             "Datei erhalten.",
     "page_size": "Bringt die Seiten auf ein anderes Format, zum Beispiel A4.",
@@ -86,6 +86,8 @@ TIPS: dict[str, str] = {
     "accessibility": "Prüft, ob Screenreader das PDF vorlesen können: Tags, Titel, Sprache, "
                      "Bildbeschreibungen, Text statt Bilder. Titel, Sprache und "
                      "Bildbeschreibungen lassen sich gleich ergänzen.",
+    "bates": "Fortlaufende Nummer mit Vorsatz auf jeder Seite, etwa MUSTER-000001, wie bei "
+             "Akten für Gericht oder Revision. Über mehrere Dateien: Extras › Mehrere Dateien.",
     "properties": "Zeigt und ändert Titel, Verfasser und Stichwörter der Datei.",
     "fill": "Springt zum ersten Formularfeld. Mit der Tabulatortaste geht es weiter.",
     "flatten": "Macht aus den Formularfeldern festen Inhalt, der sich nicht mehr ausfüllen lässt.",
@@ -100,6 +102,8 @@ TIPS: dict[str, str] = {
     "signing": "Digital unterschreiben, oder die Signaturen des Dokuments prüfen.",
     "sign_digital": "Unterschreibt das gespeicherte PDF mit einem Zertifikat und speichert es als "
                     "neue Datei. Jede spätere Änderung wird sichtbar.",
+    "pdfa": "Speichert eine Kopie im Archivformat PDF/A: Schriften und Farben sind "
+    "festgehalten, Skripte entfernt. Für Ämter, Gerichte und die Langzeitablage.",
     "shrink": "Verkleinert die Bilder im Dokument, zum Beispiel zum Verschicken per E-Mail. "
               "Mit Vorschau der Qualität.",
     "rebuild": "Erstellt aus einem Scan ein sauberes neues Dokument mit echtem Text.",

@@ -6,6 +6,7 @@ from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication, QFileDialog
 from test_editing import data, win  # noqa: F401
 
+from pdfunleashed.infrastructure.pdf import pdfa
 from pdfunleashed.ui.batch import DONE, FAILED, READY, REFUSED, Batch
 from pdfunleashed.ui.batch_dialog import BatchDialog
 from pdfunleashed.ui.compare_dialog import ChooseDialog, CompareDialog
@@ -150,6 +151,7 @@ def test_split_and_report(qtbot, batch, tmp_path):
 
 @pytest.mark.parametrize(("kind", "options", "names"), [
     ("rotate", {"degrees": 90}, ["eins gedreht.pdf"]),
+    ("pdfa", {}, ["eins PDF-A.pdf"]),
     ("text", {}, ["eins.txt"]),
     ("word", {}, ["eins.docx"]),
     ("images", {"format": "png", "dpi": 96}, ["eins 1.png", "eins 2.png", "eins 3.png"]),
@@ -167,6 +169,32 @@ def test_kinds(qtbot, batch, tmp_path, kind, options, names):
     assert source.read_bytes() == before
     if kind == "rotate":
         assert [p.rotation for p in pymupdf.open(out / names[0])] == [90, 90, 90]
+    if kind == "pdfa":
+        assert pdfa.claim(pymupdf.open(out / names[0])) == "2B"
+        assert batch.items[0].text.endswith("PDF/A-2b")
+
+
+def test_bates_numbers_go_on_from_file_to_file(qtbot, batch, tmp_path):
+    first = pdf(tmp_path / "a.pdf", "Eins", "Zwei", "Drei")
+    second = pdf(tmp_path / "b.pdf", "Vier", "Fünf")
+    (tmp_path / "bad.pdf").write_bytes(b"kein PDF")
+    batch.add([first, tmp_path / "bad.pdf", second])
+    batch.set_kind("bates", {"prefix": "AKTE-", "start": 7, "digits": 4})
+    checked(qtbot, batch)
+    # A file that cannot be opened takes no numbers.
+    assert "AKTE-0007 – AKTE-0009" in batch.items[0].text
+    assert "AKTE-0010 – AKTE-0011" in batch.items[2].text
+    batch.remove([batch.items[0]])
+    assert "AKTE-0007 – AKTE-0008" in batch.items[1].text
+    batch.add([first])  # now at the end
+    checked(qtbot, batch)
+    out = tmp_path / "neu"
+    out.mkdir()
+    run(qtbot, batch, out)
+    assert sorted(p.name for p in out.iterdir()) == ["a AKTE-0009.pdf", "b AKTE-0007.pdf"]
+    texts = [p.get_text() for p in pymupdf.open(out / "a AKTE-0009.pdf")]
+    assert "AKTE-0009" in texts[0] and "AKTE-0011" in texts[2] and "Eins" in texts[0]
+    assert "AKTE-0008" in pymupdf.open(out / "b AKTE-0007.pdf")[1].get_text()
 
 
 def test_naming_after_the_content(qtbot, batch, tmp_path):

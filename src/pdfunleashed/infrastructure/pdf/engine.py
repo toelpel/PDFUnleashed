@@ -388,6 +388,12 @@ class PdfEngine:
         self._display_list = None
         return self._doc(session).clean_copy(Path(path), chosen)
 
+    def archive(self, session: str) -> dict:
+        return self._doc(session).archive()
+
+    def archive_copy(self, session: str, path: str) -> dict:
+        return self._doc(session).archive_copy(Path(path))
+
     def sign(self, session: str, path: str, keys: str, options: dict) -> dict:
         return self._doc(session).sign(Path(path), Path(keys), options)
 

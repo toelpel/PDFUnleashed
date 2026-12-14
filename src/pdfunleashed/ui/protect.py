@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 from pdfunleashed.domain.sensitive import KINDS
 
 from .accessibility_dialog import AccessibilityDialog, picture_of
+from .archive_dialog import ArchiveDialog
 from .components import label
 from .dialogs import _Form
 from .digital_sign_dialog import DigitalSignDialog
@@ -453,6 +454,27 @@ class Protection(QObject):
                                           "zum Behalten speichern.")))  # fmt: skip
 
         self._request(view, "accessibility", {}, look)
+
+    # ------------------------------------------------------------ archiving
+    def archive(self, view: DocumentView) -> None:
+        """Show what a PDF/A copy changes or what stands in its way; save and open it."""
+
+        def look(found: dict) -> None:
+            actions = {"unprotect": self._w.actions_["unprotect"].trigger}
+            if not self._w._ask(ArchiveDialog(self._w, found, actions)):
+                return
+            if path := self._copy_of(view, "PDF-A"):
+                args = {"session": view.session, "path": str(path)}
+                self._w._run_jobs(tr("Wird als PDF/A gespeichert …"), [("archive_copy", args)],
+                                  lambda _r: self._archived(path))  # fmt: skip
+
+        self._request(view, "archive", {}, look)
+
+    def _archived(self, path: Path) -> None:
+        self._w.open_path(path)
+        self._w.message.show_message(
+            "success", tr("PDF/A-Kopie gespeichert und geprüft: {0}").format(path.name)
+        )
 
     def _cleaned(self, path: Path) -> None:
         self._w.open_path(path)

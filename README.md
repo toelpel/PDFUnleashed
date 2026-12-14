@@ -42,7 +42,7 @@ ersetzen, und mit «Suchen und ersetzen» ändern Sie ein Wort im ganzen Dokumen
 ### Seiten ordnen
 
 Seiten mit der Maus verschieben, drehen, löschen, duplizieren oder aus anderen PDFs einfügen. Dazu
-Seitenzahlen, Kopf- und Fusszeilen, Wasserzeichen, Zusammenführen und Aufteilen.
+Seitenzahlen, Kopf- und Fusszeilen, Wasserzeichen, Bates-Nummern für Akten, Zusammenführen und Aufteilen.
 
 <img src="docs/images/seiten-ordnen.png" alt="Alle Seiten eines Dokuments im Überblick" width="900">
 
@@ -77,8 +77,9 @@ und nicht bloss verdeckt. Oder die Datei mit einem Passwort verschlüsseln.
 | 🇨🇭 **QR-Rechnungen und E-Rechnungen** | Den Zahlteil mit QR-Code unter die eigene Rechnung setzen; QR- und E-Rechnungen (ZUGFeRD, Factur-X) lesen, Betrag, Konto und Referenz kopieren und gewarnt werden, wenn eine andere IBAN aufgedruckt ist |
 | 🔍 **Vergleichen** | Zwei Fassungen nebeneinander, jede Änderung markiert |
 | 📄 **Umwandeln** | Nach Word, Tabellen nach Excel, Seiten als Bilder, Bilder zu PDF |
+| 🗄️ **PDF/A fürs Archiv** | Eine Kopie als PDF/A-2b oder -3b speichern: Schriften eingebettet, Farben festgelegt, Skripte entfernt; was im Weg steht, sagt das Programm vorher. Die Kopie wird nach dem Speichern geprüft |
 | 🗜️ **Verkleinern und neu aufbauen** | Grosse Dateien für den E-Mail-Versand schrumpfen; aus einem Scan ein sauberes Dokument mit echtem Text machen |
-| 📚 **Viele Dateien auf einmal** | Text erkennen, verkleinern, umbenennen und mehr in einem Durchgang |
+| 📚 **Viele Dateien auf einmal** | Text erkennen, verkleinern, als PDF/A speichern, umbenennen, Bates-Nummern über alle Dateien und mehr in einem Durchgang |
 | 🔖 **Lesezeichen und Anhänge** | Inhaltsverzeichnis des PDFs anzeigen und bearbeiten, angehängte Dateien öffnen, speichern und hinzufügen |
 | 🖨️ **Drucken** | Mehrere Seiten pro Blatt oder als Broschüre |
 | 🔊 **Vorlesen und präsentieren** | Mit den Stimmen von Windows vorlesen; Seiten bildschirmfüllend zeigen (F5) |

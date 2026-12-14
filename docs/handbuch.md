@@ -134,6 +134,12 @@ Sie Seiten ein, schneiden zu, setzen Seitenzahlen oder Wasserzeichen und teilen 
 
 **Frei drehen** richtet schiefe Seiten um beliebige Winkel gerade.
 
+**Bates-Nummern:** Seiten › **Beschriften** › **Bates-Nummern** setzt eine fortlaufende Nummer mit Vorsatz
+auf jede Seite, etwa MUSTER-000001, wie man sie für Gerichtsakten oder eine Revision braucht. Vorsatz,
+Startnummer, Stellen und Position wählen Sie selbst. Sollen mehrere Dateien eine durchgehende Nummer
+tragen, nehmen Sie Extras › **Mehrere Dateien** › **Bates-Nummern (durchgehend)**: Jede Datei beginnt
+dort, wo die vorherige aufgehört hat, und heisst danach wie ihre erste Nummer.
+
 **Vorder- und Rückseiten mischen:** Haben Sie einen Stapel beidseitig bedruckter Blätter zuerst vorne, dann
 hinten gescannt, bringt Seiten › **Einfügen** › **Vorder- und Rückseiten mischen** die Seiten in die richtige Reihenfolge. Meist liegen die
 Rückseiten rückwärts im Dokument; das lässt sich im Dialog wählen.
@@ -142,7 +148,7 @@ Rückseiten rückwärts im Dokument; das lässt sich im Dialog wählen.
 
 <img src="images/texterkennung.png" alt="Texterkennung prüfen" width="760">
 
-1. Tab **OCR**, dann **Text erkennen**.
+1. Tab **Scan**, dann **Text erkennen**.
 2. Rechts sehen Sie die Wörter, bei denen das Programm unsicher ist. Bestätigen oder korrigieren Sie sie.
 3. **Durchsuchbar machen**.
 
@@ -250,6 +256,7 @@ Unter **Ändern …** im selben Fenster lässt er sich ersetzen oder löschen.
 | Aufgabe | Wo |
 |---|---|
 | Als Word oder Bilder speichern | Seiten › **Exportieren** (Ctrl+E) |
+| Für das Archiv speichern (PDF/A) | Extras › **PDF/A** oder Datei › **Als PDF/A speichern** |
 | Tabelle nach Excel | Extras › **Bereich** um die Tabelle ziehen, dann **Tabelle** |
 | Bilder zu einem PDF | Startseite › **Bilder zu PDF** |
 | Datei verkleinern | Extras › **Datei verkleinern** |
@@ -257,11 +264,25 @@ Unter **Ändern …** im selben Fenster lässt er sich ersetzen oder löschen.
 | QR-Rechnung lesen | Extras › **Rechnung** › **QR-Rechnung lesen** |
 | QR-Rechnung erstellen | Extras › **Rechnung** › **QR-Rechnung erstellen** |
 | E-Rechnung anzeigen | Extras › **Rechnung** › **E-Rechnung anzeigen** |
-| Aus einem Scan ein sauberes Dokument mit echtem Text machen | Extras › **Neu aufbauen** |
-| Mehrere PDFs zu einem zusammenführen | Extras › **Zusammenführen** |
+| Aus einem Scan ein sauberes Dokument mit echtem Text machen | Scan › **Neu aufbauen** |
+| Mehrere PDFs zu einem zusammenführen | Seiten › **Zusammenführen** |
 | Viele Dateien auf einmal | Extras › **Mehrere Dateien** |
 
 Word-Dateien geben Inhalt und Reihenfolge wieder, das Aussehen nur ungefähr.
+
+### Als PDF/A speichern
+
+Gerichte, Ämter und viele Firmen verlangen für die Ablage PDF/A, das Format für die Langzeitarchivierung.
+**Als PDF/A speichern** zeigt zuerst, was sich ändert: Fehlende Standardschriften werden eingebettet, ein
+Farbprofil legt die Farben fest, Skripte und Aktionen, die Programme starten, werden entfernt. Gespeichert
+wird eine Kopie (PDF/A-2b, mit angehängten Dateien PDF/A-3b); jede Seite sieht aus wie bisher. Die Kopie
+wird danach wieder geöffnet und geprüft.
+
+Manches lässt sich nicht umwandeln, ohne das Aussehen zu ändern; dann sagt das Fenster, was im Weg steht:
+Schriften, die weder in der Datei noch als Standardschrift vorhanden sind, Druckfarben (CMYK), ein
+Passwort oder eine digitale Unterschrift. Erstellen Sie das PDF in diesem Fall im Programm, mit dem es
+gemacht wurde, direkt als PDF/A. Die Prüfung folgt den Regeln von PDF/A, ersetzt aber keinen amtlichen
+Validator; für eine Bestätigung prüfen Sie die Kopie zum Beispiel mit veraPDF.
 
 ### E-Rechnungen (ZUGFeRD, Factur-X)
 

@@ -258,6 +258,16 @@ NUMBERS = ("{seite}", "Seite {seite}", "Seite {seite} von {seiten}", "{seite} / 
            "– {seite} –")  # fmt: skip
 
 
+def bates_item(prefix: str, suffix: str, digits: int, place: str, look: dict) -> dict:
+    """A Bates number: the braces of the person's own text are kept as they are."""
+
+    def plain(text: str) -> str:
+        return " ".join(text.split()).replace("{", "(").replace("}", ")")
+
+    return {"place": place, "text": plain(prefix) + "{bates}" + plain(suffix), "digits": digits,
+            **look}  # fmt: skip
+
+
 class RepeatDialog(_PagesForm):
     """Page numbers, header and footer, or a watermark, with a live preview.
 
@@ -265,13 +275,14 @@ class RepeatDialog(_PagesForm):
     """
 
     TITLES: ClassVar = {"number": "Seitenzahlen", "header": "Kopf- und Fusszeile",
-              "watermark": "Wasserzeichen"}  # fmt: skip
+              "watermark": "Wasserzeichen", "bates": "Bates-Nummern"}  # fmt: skip
 
     def __init__(self, view: DocumentView, role: str):
         super().__init__(view, tr(self.TITLES[role]), tr("Einfügen"))
         self.role, self.items = role, []
         self.start = QSpinBox(minimum=1, maximum=99_999)
-        {"number": self._number, "header": self._header, "watermark": self._watermark}[role]()
+        {"number": self._number, "header": self._header, "watermark": self._watermark,
+         "bates": self._bates}[role]()  # fmt: skip
         self.add_scope()
         self.scope.changed.connect(self._refresh)
         self.pane.page_changed.connect(lambda _p: self._refresh())
@@ -312,6 +323,25 @@ class RepeatDialog(_PagesForm):
         self._watch(self.format.currentIndexChanged, self.place.currentIndexChanged,
                     self.start.valueChanged)  # fmt: skip
 
+    def _bates(self) -> None:
+        self.prefix = self.row(tr("Vorsatz:"), QLineEdit())
+        self.prefix.setPlaceholderText(tr("z. B. MUSTER-"))
+        self.prefix.setMaxLength(40)
+        self.row(tr("Beginnen mit:"), self.start)
+        self.digits = self.row(tr("Stellen:"), QSpinBox(minimum=1, maximum=12))
+        self.digits.setValue(6)
+        self.suffix = self.row(tr("Nachsatz:"), QLineEdit())
+        self.suffix.setMaxLength(40)
+        self.place = self.row(tr("Position:"), QComboBox())
+        for key, text in PLACES:
+            self.place.addItem(tr(text), key)
+        self.place.setCurrentIndex(1)  # bottom right, where Bates numbers usually are
+        self.form.addRow("", label(tr("Für mehrere Dateien mit durchgehender Nummer: Extras › "
+                                      "Mehrere Dateien."), "secondary"))  # fmt: skip
+        self._margin_row()
+        self._watch(self.prefix.textChanged, self.suffix.textChanged, self.digits.valueChanged,
+                    self.place.currentIndexChanged, self.start.valueChanged)  # fmt: skip
+
     def _header(self) -> None:
         self.texts: dict[str, QLineEdit] = {}
         for title, prefix in ((tr("Kopfzeile:"), "t"), (tr("Fusszeile:"), "b")):
@@ -351,6 +381,9 @@ class RepeatDialog(_PagesForm):
                 "family": "sans"}  # fmt: skip
         if self.role == "number":
             return [{"place": self.place.currentData(), "text": self.format.currentData(), **look}]
+        if self.role == "bates":
+            return [bates_item(self.prefix.text(), self.suffix.text(), self.digits.value(),
+                               self.place.currentData(), look)]  # fmt: skip
         return [
             {"place": place, "text": field.text(), **look}
             for place, field in self.texts.items()
@@ -367,8 +400,10 @@ class RepeatDialog(_PagesForm):
             self.picture.set_change(None)
             return
         number, start = pages.index(page), self.start.value()
+        digits = max((int(i.get("digits", 0)) for i in items), default=0)
         values = {
             "seite": str(start + number), "seiten": str(start + len(pages) - 1),
+            "bates": str(start + number).zfill(digits),
             "datum": time.strftime("%d.%m.%Y"), "datei": self.view.path.stem,
         }  # fmt: skip
         self.picture.set_change("repeated", {"role": self.role, "items": items, "values": values})

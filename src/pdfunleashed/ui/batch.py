@@ -16,11 +16,13 @@ from PySide6.QtCore import QObject, QTimer, Signal
 from pdfunleashed.domain.ocr import level
 from pdfunleashed.infrastructure.worker.client import WorkerClient
 
-from .page_dialogs import safe_name, split_parts
+from .archive_dialog import blocker_text
+from .page_dialogs import bates_item, safe_name, split_parts
 from .recognition import Recognition
 
 TIMEOUT_MS = 600_000
-KINDS = ("shrink", "ocr", "rotate", "split", "images", "text", "word", "names")
+KINDS = ("shrink", "pdfa", "ocr", "rotate", "bates", "split", "images", "text", "word", "names")
+MM = 72 / 25.4
 NEW, CHECKING, READY, REFUSED, RUNNING, DONE, FAILED = range(7)
 
 
@@ -82,6 +84,10 @@ class Batch(QObject):
 
     def remove(self, items: list[Item]) -> None:
         self.items = [i for i in self.items if i not in items]
+        if self.kind == "bates" and not self.running:  # the numbers of the files below move up
+            for item in self.items:
+                if item.state in (READY, REFUSED) and item.pages:
+                    self._judge(item)
         self.changed.emit()
 
     def set_kind(self, kind: str, options: dict) -> None:
@@ -125,15 +131,18 @@ class Batch(QObject):
         """What would happen to this file."""
         pages = self.tr("1 Seite") if item.count == 1 else self.tr("{0} Seiten").format(item.count)
         problem = ""
-        if self.kind in ("ocr", "rotate") and item.blocked:
+        if self.kind in ("ocr", "rotate", "bates") and item.blocked:
             problem = item.blocked
-        elif self.kind in ("shrink", "ocr", "rotate") and item.signed:
+        elif self.kind in ("shrink", "pdfa", "ocr", "rotate", "bates") and item.signed:
             problem = self.tr("Digital signiert. Die Signatur würde ungültig.")
         elif self.kind == "names":
             if item.name:
                 pages = f"→ {item.name}.pdf"
             else:
                 problem = self.tr("Kein Name gefunden. Bei Scans zuerst den Text erkennen.")
+        elif self.kind == "bates" and item.count:
+            first, last = self._bates_range(item)
+            pages = f"{self._bates_text(first)} – {self._bates_text(last)}"
         elif self.kind == "split":
             try:
                 count = len(self._parts(item))
@@ -144,6 +153,20 @@ class Batch(QObject):
         item.state = REFUSED if problem else READY
         ready = pages if self.kind == "names" else self.tr("Bereit, {0}").format(pages)
         item.text = problem or ready
+
+    def _bates_range(self, item: Item) -> tuple[int, int]:
+        """The numbers of this file: they go on from the files above it in the list."""
+        first = self.options.get("start", 1)
+        for other in self.items:
+            if other is item:
+                break
+            if other.state != REFUSED:
+                first += other.count
+        return first, first + item.count - 1
+
+    def _bates_text(self, number: int) -> str:
+        o = self.options
+        return f"{o.get('prefix', '')}{str(number).zfill(o.get('digits', 6))}"
 
     def ready(self) -> list[Item]:
         return [i for i in self.items if i.state == READY]
@@ -230,6 +253,28 @@ class Batch(QObject):
         self._ask(
             item, "change", args, lambda _r: self._save(item, "save", {"overwrite": True}, path)
         )
+
+    def _run_bates(self, item: Item) -> None:
+        first, _last = self._bates_range(item)
+        look = {"size": 10, "margin": 12 * MM, "color": "#000000", "family": "sans"}
+        bates = bates_item(self.options.get("prefix", ""), "", self.options.get("digits", 6),
+                           "br", look)  # fmt: skip
+        args = {"kind": "repeat", "pages": list(range(item.count)), "role": "bates",
+                "items": [bates], "start": first}  # fmt: skip
+        path = self._target(item, self._bates_text(first))
+        self._ask(
+            item, "change", args, lambda _r: self._save(item, "save", {"overwrite": True}, path)
+        )
+
+    def _run_pdfa(self, item: Item) -> None:
+        def looked(found: dict) -> None:
+            if found["blockers"]:
+                self._end(item, blocker_text(found["blockers"]))
+                return
+            path = self._target(item, "PDF-A")
+            self._save(item, "archive_copy", {}, path, f"PDF/A-{found['part']}b")
+
+        self._ask(item, "archive", {}, looked)
 
     def _run_text(self, item: Item) -> None:
         path = self._target(item, "", ".txt")

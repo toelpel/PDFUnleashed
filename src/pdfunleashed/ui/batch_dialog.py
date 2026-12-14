@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QHBoxLayout,
     QHeaderView,
+    QLineEdit,
     QMessageBox,
     QPushButton,
     QSpinBox,
@@ -47,7 +48,8 @@ class BatchDialog(QDialog):
         self._folder: Path | None = None
 
         self.what = QComboBox()
-        names = (tr("Verkleinern"), tr("Text erkennen (OCR)"), tr("Drehen"), tr("Aufteilen"),
+        names = (tr("Verkleinern"), tr("Als PDF/A speichern"), tr("Text erkennen (OCR)"), tr("Drehen"),
+                 tr("Bates-Nummern (durchgehend)"), tr("Aufteilen"),
                  tr("Als Bilder speichern"), tr("Als Text speichern"),
                  tr("Als Word speichern"), tr("Nach dem Inhalt benennen"))  # fmt: skip
         for kind, name in zip(KINDS, names, strict=True):
@@ -58,6 +60,12 @@ class BatchDialog(QDialog):
         self.turn = self._box(
             (tr("Nach rechts"), 90), (tr("Nach links"), 270), (tr("Auf den Kopf"), 180)
         )
+        self.prefix = QLineEdit()
+        self.prefix.setPlaceholderText(tr("z. B. MUSTER-"))
+        self.prefix.setMaxLength(40)
+        self.first = QSpinBox(minimum=1, maximum=999_999_999)
+        self.digits = QSpinBox(minimum=1, maximum=12)
+        self.digits.setValue(6)
         self.every = QSpinBox(minimum=1, maximum=9999)
         self.every.setButtonSymbols(QSpinBox.ButtonSymbols.NoButtons)
         self.format = self._box(("PNG", "png"), ("JPEG", "jpg"))
@@ -72,6 +80,8 @@ class BatchDialog(QDialog):
         self.form.setHorizontalSpacing(theme.SPACE_L)
         for text, field in (
             (tr("Aufgabe:"), self.what), (tr("Qualität:"), self.level), (tr("Richtung:"), self.turn),
+            (tr("Vorsatz:"), self.prefix), (tr("Beginnen mit:"), self.first),
+            (tr("Stellen:"), self.digits),
             (tr("Seiten je Datei:"), self.every), (tr("Als:"), self.format),
             (tr("Auflösung:"), self.dpi), (tr("Neue Dateien:"), self.where),
         ):  # fmt: skip
@@ -81,6 +91,9 @@ class BatchDialog(QDialog):
         for box in (self.what, self.level, self.turn, self.format, self.dpi):
             box.currentIndexChanged.connect(self._options)
         self.every.valueChanged.connect(self._options)
+        self.prefix.textChanged.connect(self._options)
+        self.first.valueChanged.connect(self._options)
+        self.digits.valueChanged.connect(self._options)
 
         self.list = QTreeWidget()
         self.list.setHeaderLabels([tr("Datei"), tr("Ergebnis")])
@@ -146,13 +159,15 @@ class BatchDialog(QDialog):
         kind = self.what.currentData()
         for field, kinds in (
             (self.level, ("shrink",)), (self.turn, ("rotate",)), (self.every, ("split",)),
-            (self.format, ("images",)), (self.dpi, ("images",)),
+            (self.format, ("images",)), (self.dpi, ("images",)), (self.prefix, ("bates",)),
+            (self.first, ("bates",)), (self.digits, ("bates",)),
         ):  # fmt: skip
             self.form.setRowVisible(field, kind in kinds)
         self.batch.set_kind(kind, {
             "level": self.level.currentData(), "degrees": self.turn.currentData(),
             "every": self.every.value(), "format": self.format.currentData(),
-            "dpi": self.dpi.currentData(),
+            "dpi": self.dpi.currentData(), "prefix": " ".join(self.prefix.text().split()),
+            "start": self.first.value(), "digits": self.digits.value(),
         })  # fmt: skip
 
     def _where(self, index: int) -> None:

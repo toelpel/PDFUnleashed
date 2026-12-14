@@ -26,30 +26,36 @@ from .actions import ActionRegistry
 from .components import CommandBar, IconButton
 from .icons import icon
 
+# Each tab is one kind of work, its groups run from choosing a tool to the result. Start repeats
+# the most frequent commands of the other tabs; apart from that, every command has one home.
 TABS: dict[str, tuple[str, tuple[tuple[str, ...], ...]]] = {
     "start": ("&Start", (
-        ("open", "save", "print"), ("select", "hand", "area"), ("fit_page", "fit_width"),
-        ("find", "ocr_all"), ("sidebar",),
+        ("open", "save", "print"), ("select", "hand"),
+        ("edit_tool", "add_text", "highlight", "note"), ("fill", "sign"), ("find", "ocr_all"),
     )),
     "edit": ("&Bearbeiten", (
-        ("edit_tool", "replace"), ("add_text", "tick", "sign", "add_image"),
-        ("rect", "ellipse", "line", "arrow", "ink"), ("fill", "form_fields"),
+        ("edit_tool", "replace"), ("add_text", "add_image"),
+        ("rect", "ellipse", "line", "arrow", "ink"), ("fill", "tick", "sign"), ("form_fields",),
     )),
     "comment": ("&Kommentieren", (
         ("select",), ("highlight", "underline", "strikeout"), ("note", "stamp", "ink"),
         ("comments",),
     )),
     "pages": ("S&eiten", (
-        ("rotate_left", "rotate_right", "turn"), ("duplicate", "delete_pages"),
-        ("insert_pages", "page_text"), ("crop", "page_size"),
-        ("export", "split"),
+        ("rotate_left", "rotate_right", "turn"), ("insert_pages", "delete_pages"),
+        ("page_text",), ("crop", "page_size"), ("split", "merge", "export"),
     )),
-    "ocr": ("&OCR", (("ocr_all", "ocr_page", "ocr_area"), ("clean_scan",), ("ocr_remove",))),
+    "ocr": ("Sca&n", (
+        ("ocr_all", "ocr_page", "ocr_area"), ("clean_scan", "rebuild"), ("ocr_remove",),
+    )),
     "protect": ("S&chützen", (
         ("select",), ("redact", "redact_find", "redact_apply"), ("protect", "unprotect"),
-        ("share_check", "accessibility", "properties", "signing"),
+        ("signing",), ("share_check", "accessibility"),
     )),
-    "extras": ("E&xtras", (("select", "area"), ("measure",), ("table", "bills", "compare"), ("shrink", "rebuild"), ("batch", "merge"))),
+    "extras": ("E&xtras", (
+        ("select", "area"), ("measure",), ("table", "bills", "compare"), ("shrink", "pdfa"),
+        ("batch",),
+    )),
     "view": ("&Ansicht", (
         ("zoom_100", "fit_page", "fit_width"),
         ("continuous", "spread", "sidebar"), ("side_by_side", "colours", "read_aloud"),
