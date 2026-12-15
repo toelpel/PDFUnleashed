@@ -22,6 +22,7 @@ from .actions import ActionRegistry
 from .canvas import PageCanvas
 from .components import label
 from .edit_layer import Ref
+from .object_panel import ObjectPanel
 from .ocr_review import OcrReview
 from .pages import PageList, PageModel
 from .recognition import Recognition
@@ -97,8 +98,14 @@ class DocumentView(QWidget):
         box.setContentsMargins(0, 0, 0, 0)
         box.setSpacing(0)
         box.addWidget(self.search)
-        box.addWidget(self.canvas, 1)
+        row = QHBoxLayout()
+        row.setSpacing(0)
+        row.addWidget(self.canvas, 1)
+        box.addLayout(row, 1)
         self.layer = self.canvas.layer
+        self.panel = ObjectPanel(self.layer)
+        self.panel.hide()
+        row.addWidget(self.panel)
         self.style_bar = StyleBar(self.layer, actions)
         box.insertWidget(0, self.style_bar)
         self.bubble = SelectionBubble(self.canvas, actions)

@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from PySide6.QtCore import QPoint, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
+from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QColorDialog,
     QComboBox,
@@ -27,13 +27,16 @@ from .actions import ActionRegistry
 from .canvas import PageCanvas
 from .components import IconButton, on_top
 from .edit_layer import SHAPES, EditLayer
+from .page_editors import screen_font
 
 PALETTE = (
     "#000000", "#526174", "#b0bdcd", "#ffffff", "#b42318", "#e8590c", "#f2b705", "#167a42",
     "#0d9488", "#0866d9", "#10306e", "#7c3aed",
 )  # fmt: skip
 MARKERS = ("#ffe066", "#b2f2bb", "#a5d8ff", "#fcc2d7", "#ffd8a8")
-FAMILIES = {"sans": "Sans", "serif": "Serif", "mono": "Mono"}
+# The names of the fonts themselves; each is shown in its own letters.
+FAMILIES = {"sans": "Sans", "serif": "Serif", "mono": "Mono", "p052": "P052", "c059": "C059",
+            "bookman": "URW Bookman", "gothic": "URW Gothic"}  # fmt: skip
 
 
 class ColourButton(QToolButton):
@@ -139,6 +142,9 @@ class StyleBar(QWidget):
         self.family.setToolTip(self.tr("Schrift"))
         for key, name in FAMILIES.items():
             self.family.addItem(name, key)
+            self.family.setItemData(
+                self.family.count() - 1, QFont(screen_font(key)), Qt.ItemDataRole.FontRole
+            )
         self.family.currentIndexChanged.connect(
             lambda _: self._set(family=self.family.currentData())
         )
@@ -186,7 +192,14 @@ class StyleBar(QWidget):
         self._row.addStretch()
         self.buttons = {
             n: IconButton(actions[n])
-            for n in ("crop_image", "image_replace", "to_front", "to_back", "delete_object")
+            for n in (
+                "crop_image",
+                "image_replace",
+                "object_panel",
+                "to_front",
+                "to_back",
+                "delete_object",
+            )
             if n in actions.names()
         }
         for b in self.buttons.values():
@@ -265,6 +278,7 @@ class StyleBar(QWidget):
             own = not kinds & {"annot", "picture"}
             self.buttons["to_front"].setVisible(own)
             self.buttons["to_back"].setVisible(own)
+            self.buttons["object_panel"].setVisible(not kinds <= {"annot"})
             image = len(chosen) == 1 and bool(kinds & {"image", "picture"})
             self.buttons["image_replace"].setVisible(image)
             self.buttons["crop_image"].setVisible(image)

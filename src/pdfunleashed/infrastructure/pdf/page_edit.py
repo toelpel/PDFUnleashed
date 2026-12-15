@@ -40,6 +40,7 @@ LABELS = {
     "crop_picture": "Bild zuschneiden",
     "remove": "Objekte löschen",
     "move": "Objekte verschieben",
+    "place": "Position und Grösse ändern",
     "order": "Objekt anordnen",
     "image_replace": "Bild ersetzen",
     "markup": "Text markieren",
@@ -425,6 +426,51 @@ def _move(doc, pno, dx=0.0, dy=0.0, ids=(), annots=(), pictures=(), boxes=None):
     return {"made": made}
 
 
+def _place(doc, pno, ids=(), pictures=(), rects=()):
+    """Give objects and pictures of the page new page-space rectangles, in one step.
+
+    ``rects`` belong to ``ids`` first, then to ``pictures``.
+    """
+    if len(rects) != len(ids) + len(pictures):
+        raise EditRefused("Die Angaben passen nicht zur Auswahl.")
+    wanted = list(zip(ids, rects[: len(ids)], strict=True))
+    by_picture = dict(zip(pictures, rects[len(ids) :], strict=True))
+    # Adopting removes a picture from the list, so later ones move up: go from the back.
+    for index in sorted(pictures, reverse=True):
+        wanted.append((_adopt(doc, pno, index), by_picture[index]))
+    content = PageContent.load(doc, pno)
+
+    def change():
+        areas = []
+        for oid, rect in wanted:
+            old = content.find(oid)
+            areas.append(content.bounds(old))
+            m = content.to_page(old)
+            x0, y0, x1, y1 = old["box"]
+            was = m.apply_rect((x0, y0, x1, y1))
+            if all(abs((rect[i + 2] - rect[i]) - (was[i + 2] - was[i])) < 0.01 for i in (0, 1)):
+                # Only moved: a turned object keeps its size instead of filling its outline.
+                inv = m.inverted()
+                ax, ay = inv.apply(was[0], was[1])
+                bx, by = inv.apply(rect[0], rect[1])
+                box = [x0 + bx - ax, y0 + by - ay, x1 + bx - ax, y1 + by - ay]
+            else:
+                box = list(m.inverted().apply_rect(tuple(rect)))
+            values = {"box": box}
+            resized = (
+                abs((box[2] - box[0]) - (x1 - x0)) > 0.01
+                or abs((box[3] - box[1]) - (y1 - y0)) > 0.01
+            )
+            if old["type"] == "text" and resized:
+                values["fit"] = False
+            areas.append(content.bounds(content.put({**old, **values})))
+        return areas
+
+    if wanted:
+        _guarded(doc, pno, content, change)
+    return {"made": [oid for oid, _ in wanted]}
+
+
 def _resize_picture(doc, pno, index: int, rect: list[float]):
     """Adopt a picture and give it a new page-space rectangle."""
     oid = _adopt(doc, pno, index)
@@ -594,6 +640,7 @@ _ACTIONS = {
     "update": _update,
     "style": _style,
     "move": _move,
+    "place": _place,
     "resize_picture": _resize_picture,
     "crop_picture": _crop_picture,
     "remove": _remove,

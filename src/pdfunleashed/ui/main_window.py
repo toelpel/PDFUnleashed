@@ -421,6 +421,9 @@ class MainWindow(QMainWindow):
         on_view("delete_object", lambda v: v.layer.delete())
         on_view("to_front", lambda v: v.layer.order(True))
         on_view("to_back", lambda v: v.layer.order(False))
+        a["object_panel"].triggered.connect(
+            lambda on: self._with_view(lambda v: v.panel.setVisible(on))
+        )
         on_view("image_replace", self._replace_image)
         a["crop_image"].triggered.connect(
             lambda on: self._with_view(lambda v: v.layer.set_cropping(on))
@@ -608,6 +611,7 @@ class MainWindow(QMainWindow):
             view.side.shown.connect(lambda n: n == ASSISTANT and view.assistant.refresh())
         else:
             view.side.assistant_tab.hide()
+        view.panel.closed.connect(lambda: (view.panel.hide(), self._sync()))
         view.hide()
         return view
 
@@ -2444,6 +2448,9 @@ class MainWindow(QMainWindow):
             a[name].setEnabled(ready)
         a["unprotect"].setEnabled(ready and state["encrypted"])
         a["delete_object"].setEnabled(bool(kinds) and editable)
+        a["object_panel"].setEnabled(not organizing)
+        a["object_panel"].setChecked(not view.panel.isHidden())
+        view.panel.setEnabled(editable)
         for name in ("to_front", "to_back"):
             a[name].setEnabled(objects and "picture" not in kinds and editable)
         a["crop_image"].setEnabled(a["delete_object"].isEnabled())

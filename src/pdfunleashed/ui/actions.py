@@ -71,6 +71,8 @@ SPECS: dict[str, Spec] = {
     "delete_object": Spec("Auswahl löschen", "trash-2"),
     "to_front": Spec("Nach vorne", "bring-to-front"),
     "to_back": Spec("Nach hinten", "send-to-back"),
+    "object_panel": Spec("Position und Ausrichtung", "sliders-horizontal", ("Alt+Return",),
+                         checkable=True, short="Position"),
     "crop_image": Spec("Bild zuschneiden", "crop", checkable=True),
     "image_replace": Spec("Bild ersetzen …", "replace", short="Bild ersetzen"),
     "search_command": Spec("Funktion suchen", "", ("Ctrl+K", "Ctrl+Q"), needs_document=False),

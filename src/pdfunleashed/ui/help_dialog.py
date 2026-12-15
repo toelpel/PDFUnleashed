@@ -31,7 +31,7 @@ GROUPS = (
               "sidebar zoom_in zoom_out zoom_100 fit_page fit_width first prev next last theme"),
     ("Werkzeuge", "select hand area edit_tool add_text add_image tick highlight underline strikeout "
                   "note stamp ink rect ellipse line arrow redact fill"),
-    ("Ändern", "undo redo copy paste replace delete_object to_front to_back"),
+    ("Ändern", "undo redo copy paste replace delete_object object_panel to_front to_back"),
     ("Seiten", "organize rotate_left rotate_right duplicate paste_pages ocr_all"),
 )  # fmt: skip
 MOUSE = (

@@ -87,6 +87,7 @@ QLabel[role="secondary"] { color: $text_secondary; }
 QLabel[role="error"] { color: $error; }
 QFrame[role="rule"] { border: none; border-top: 1px solid $border; max-height: 1px; }
 QLabel[role="heading"] { font-size: ${heading_px}px; font-weight: 600; }
+QLabel[role="subheading"] { font-weight: 600; }
 
 QToolBar#commandBar {
     background: $panel; border: none; border-bottom: 1px solid $border;
@@ -263,6 +264,7 @@ QProgressBar::chunk { background: $accent; border-radius: 3px; }
 QFrame#fieldEditor { background: transparent; border: none; }
 QFrame#boxEditor { background: #FFFFFF; border: 1px dashed $accent; }
 QWidget#sidePanel { background: $panel; }
+QFrame#objectPanel { background: $panel; border: none; border-left: 1px solid $border; }
 QWidget#toolRow { background: $panel; border-bottom: 1px solid $border; }
 QSplitter::handle { background: $border; }
 QListView, QTreeView { background: $app_bg; color: $text; border: none; outline: none; }

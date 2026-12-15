@@ -4,6 +4,7 @@ import pymupdf
 import pytest
 from PIL import Image
 
+from pdfunleashed.infrastructure.pdf import fonts, pdfa
 from pdfunleashed.infrastructure.pdf.document import PdfDocument
 from pdfunleashed.infrastructure.pdf.errors import PdfError
 from pdfunleashed.infrastructure.pdf.page_edit import describe
@@ -73,6 +74,29 @@ def test_text_reads_upright_and_is_searchable(open_doc, tmp_path, name):
     assert shown.width > shown.height  # upright for the reader
     assert shown.x0 == pytest.approx(w * 0.4, abs=2)
     assert shown.y0 == pytest.approx(h * 0.85, abs=4)
+
+
+@pytest.mark.parametrize("family", ["p052", "c059", "bookman", "gothic"])
+@pytest.mark.parametrize(("bold", "italic"), [(False, False), (True, True)])
+def test_text_in_more_fonts(open_doc, tmp_path, family, bold, italic):
+    """The URW fonts beyond the standard 14 are embedded and read back like the others."""
+    doc = open_doc("base14_text")
+    text = "Grüezi «Müller» – 1'250.00 €"
+    doc.edit(0, "add", {"objects": [{"type": "text", "text": text, "family": family,
+                                     "bold": bold, "italic": italic, "size": 14,
+                                     "box": [100, 600, 400, 640]}]})  # fmt: skip
+    page = saved(doc, tmp_path)[0]
+    assert text in page.get_text()
+    span = next(s for b in page.get_text("dict")["blocks"] for line in b.get("lines", ())
+                for s in line["spans"] if "Grüezi" in s["text"])  # fmt: skip
+    name = {"p052": "P052", "c059": "C059", "bookman": "URWBookman", "gothic": "URWGothic"}
+    assert span["font"].split("+")[-1].startswith(name[family])
+    assert bool(span["flags"] & pymupdf.TEXT_FONT_ITALIC) == italic
+    code = fonts.font_code(family, bold, italic)
+    assert [f[1] for f in page.get_fonts() if f[4] == f"PS{code}"] == ["otf"]  # embedded
+    again = describe(page.parent, 0)["objects"][0]
+    assert (again["family"], again["bold"], again["italic"]) == (family, bold, italic)
+    assert "fonts" not in pdfa.look(page.parent)["blockers"]  # fit for an archive copy
 
 
 def test_objects_survive_rotation_crop_and_reopening(open_doc, tmp_path):
@@ -446,3 +470,44 @@ def test_a_measurement_must_make_sense(open_doc):
         with pytest.raises(PdfError):
             doc.edit(0, "measure", {"items": [item], "colour": "#d1366f"})
     assert not list(doc.doc[0].annots())
+
+
+@pytest.mark.parametrize("name", ["base14_text", "rotated_page_90", "cropbox_offset"])
+def test_objects_and_pictures_get_exact_places(open_doc, tmp_path, name):
+    """One step for all: aligning, or typing a position and size."""
+    doc = open_doc(name)
+    made = doc.edit(0, "add", {"objects": [RECT, {**RECT, "box": [300, 500, 340, 520]}]})["made"]
+    before = [o["rect"] for o in describe(doc.doc, 0)["objects"]]
+    rects = [[50, 60, 150, 110], [50, 200, 130, 260]]
+    doc.edit(0, "place", {"ids": made, "rects": rects})
+    assert doc.copy.undo_label == "Position und Grösse ändern"
+    page = saved(doc, tmp_path)
+    again = describe(page, 0)["objects"]
+    assert [o["rect"] for o in again] == [pytest.approx(r, abs=0.1) for r in rects]
+    doc.undo()
+    back = [o["rect"] for o in describe(doc.doc, 0)["objects"]]
+    assert back == [pytest.approx(r, abs=0.1) for r in before]
+
+
+def test_a_turned_object_keeps_its_size_when_lined_up(open_doc):
+    doc = open_doc("base14_text")
+    turn = pymupdf.Matrix(30) * pymupdf.Matrix(1, 0, 0, -1, 200, 600)
+    made = doc.edit(0, "add", {"objects": [{**RECT, "m": list(turn)}]})["made"]
+    before = describe(doc.doc, 0)["objects"][0]
+    x0, y0, x1, y1 = before["rect"]
+    assert x1 - x0 > 110  # turned: the outline is wider than the 100 pt box
+    doc.edit(0, "place", {"ids": made, "rects": [[x0 + 40, y0 - 25, x1 + 40, y1 - 25]]})
+    after = describe(doc.doc, 0)["objects"][0]
+    assert after["rect"] == pytest.approx([x0 + 40, y0 - 25, x1 + 40, y1 - 25], abs=0.1)
+    width, height = before["box"][2] - before["box"][0], before["box"][3] - before["box"][1]
+    assert after["box"][2] - after["box"][0] == pytest.approx(width, abs=0.01)
+    assert after["box"][3] - after["box"][1] == pytest.approx(height, abs=0.01)
+
+
+def test_a_picture_of_the_page_gets_an_exact_place(open_doc):
+    doc = open_doc("reused_image")
+    doc.edit(0, "place", {"pictures": [0], "rects": [[40, 40, 140, 90]]})
+    info = describe(doc.doc, 0)
+    assert info["objects"][0]["rect"] == pytest.approx([40, 40, 140, 90], abs=0.1)
+    with pytest.raises(PdfError, match="passen nicht"):
+        doc.edit(0, "place", {"ids": [info["objects"][0]["id"]], "rects": []})

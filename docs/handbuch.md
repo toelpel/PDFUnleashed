@@ -79,6 +79,7 @@ werden aufgelistet, aber nicht durchsucht.
 | ein Wort überall ersetzen | **Ersetzen** (Ctrl+H) |
 | neuen Text oder ein Bild einfügen | **Text** oder **Bild** |
 | ein Bild ersetzen oder zuschneiden | Bild anklicken, dann oben in der Leiste **Bild ersetzen** oder **Zuschneiden** |
+| genaue Position und Grösse, ausrichten, verteilen | Objekt anklicken, dann oben **Position und Ausrichtung** (Alt+Enter) |
 
 Die Grösse gilt für den ganzen Absatz, die Farbe für die Auswahl (ohne Auswahl für den ganzen Absatz).
 Fett und kursiv gehen, wenn das PDF diese Schrift schon fett oder kursiv enthält, sonst ist der Knopf grau.
@@ -87,6 +88,16 @@ Für eine ganz andere Schrift wählen Sie **Frei umschreiben**.
 Fehlt der Schrift in der Datei ein Zeichen, das Sie tippen, fragt das Programm, ob es eine ähnliche Schrift
 nehmen darf. **Frei umschreiben** setzt den Text immer in einer ähnlichen Schrift und einheitlich: Fett
 gedruckte Wörter und Links in diesem Abschnitt gehen dabei verloren.
+
+Neuer Text (**Text**) lässt sich in sieben Schriften setzen: Sans, Serif und Mono sowie P052, C059, URW
+Bookman und URW Gothic. Die Liste zeigt jede in ihrer eigenen Schrift. Alle sind frei und werden ins PDF
+eingebettet, das Dokument sieht also auf jedem Gerät gleich aus.
+
+**Position und Ausrichtung** öffnet rechts neben der Seite eine schmale Leiste; das Kreuz schliesst sie
+wieder. Für ein einzelnes Bild, eine Form oder einen Textkasten tippen Sie X, Y, Breite und Höhe in
+Millimetern, gemessen von der oberen linken Ecke der Seite. Ein Objekt allein richten Sie an der Seite
+aus, mehrere aneinander; ab drei Objekten verteilt **Verteilen** sie mit gleichen Abständen. Kommentare
+verschieben Sie mit der Maus. Wie etwas aussieht (Farbe, Linie, Schrift), bleibt oben in der Leiste.
 
 In einem Scan muss der Text zuerst [erkannt](#scans-und-texterkennung) werden.
 
@@ -420,4 +431,5 @@ zurücksetzen** stellt die ursprünglichen wieder her.
 | Ganze Seite, Seitenbreite | Ctrl+1, Ctrl+2 |
 | Zurück zur vorigen Stelle | Alt+Pfeil links |
 | Seite nach vorne, hinten schieben | Ctrl+Shift+Pfeil hoch, runter |
+| Position und Ausrichtung | Alt+Enter |
 | Vollbild, präsentieren | F11, F5 |

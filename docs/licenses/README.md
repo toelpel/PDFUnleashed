@@ -12,6 +12,7 @@ Runtime inventory, generated from the lockfile (`uv run pip-licenses`), checked 
 | BSD-3-Clause | segno, for the QR code of new QR bills |
 | MIT / BSD / PSF / MIT-CMU | onnxruntime, numpy, shapely (bundles GEOS, LGPL-2.1), pyclipper, pillow, protobuf, PyYAML, omegaconf, colorlog, colorama, six, typing_extensions, idna, urllib3, charset-normalizer |
 | OFL-1.1 / AGPL-3.0 with font exception | fonts inside MuPDF, embedded by "Neu aufbauen" and new text: Charis SIL, Noto, Nimbus; Droid Sans Fallback is Apache-2.0 |
+| AGPL-3.0 with font exception | URW base 35 fonts P052, C059, URW Bookman, URW Gothic for new text, bundled as OpenType from [ArtifexSoftware/urw-base35-fonts](https://github.com/ArtifexSoftware/urw-base35-fonts) at commit 3c0ba3b (exception in `urw-base35-LICENSE.txt`; the AGPL-3.0 text is `LICENSE`) |
 | ISC | Lucide icons 1.89.0 (`lucide-LICENSE.txt`) |
 
 **AI models** (ADR-0012) are not shipped; the program downloads them from Hugging Face when asked:

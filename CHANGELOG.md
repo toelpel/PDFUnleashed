@@ -7,6 +7,11 @@ Was sich für Benutzerinnen und Benutzer ändert. Die neuste Version steht zuobe
 - **Text formatieren beim Bearbeiten:** Oben im Bearbeiten-Fenster lassen sich Schriftgrösse (ganzer
   Absatz), Farbe sowie fett und kursiv (Ctrl+B, Ctrl+I) ändern, soweit das PDF die Schrift so enthält.
   Für eine ganz andere Schrift gibt es weiterhin «Frei umschreiben»
+- **Position und Ausrichtung:** Eine Leiste rechts neben der Seite (Alt+Enter) setzt Bilder, Formen
+  und Textkästen millimetergenau, richtet sie an der Seite oder aneinander aus und verteilt mehrere
+  gleichmässig. Ein Schritt, ein Rückgängig
+- **Mehr Schriften für neuen Text:** P052, C059, URW Bookman und URW Gothic (freie URW-Schriften, je
+  normal, fett, kursiv). Die Auswahl zeigt jede Schrift in ihren eigenen Buchstaben
 - **Bearbeiten-Fenster:** Bei kurzen Absätzen waren die Knöpfe abgeschnitten
 
 ## 0.14.1

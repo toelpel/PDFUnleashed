@@ -1006,6 +1006,29 @@ class EditLayer(QObject):
         if ids := self._refs("object"):
             self.ask(self.selection[0].page, "order", {"ids": ids, "front": front})
 
+    def shown_size(self, n: int) -> tuple[float, float]:
+        """Width and height in points of page ``n`` as it is seen."""
+        return self.canvas.page_size(n)
+
+    def shown_rect(self, ref: Ref, data: dict) -> tuple[float, float, float, float]:
+        """Where something lies, in points from the top left of the page as it is seen."""
+        return self.canvas.to_display(ref.page).apply_rect(tuple(data["rect"]))
+
+    def place(self, wanted: list[tuple[Ref, tuple[float, float, float, float]]]) -> None:
+        """Puts objects and pictures of one page into the given rectangles (see :meth:`shown_rect`)."""
+        wanted = [(r, box) for r, box in wanted if r.kind in ("object", "image")]
+        if not wanted:
+            return
+        n = wanted[0][0].page
+        to_page = self.canvas.to_display(n).inverted()
+
+        objects = [(ref, box) for ref, box in wanted if ref.kind == "object"]
+        pictures = [(ref, box) for ref, box in wanted if ref.kind == "image"]
+        args = {"ids": [ref.key for ref, _ in objects],
+                "pictures": [ref.key for ref, _ in pictures],
+                "rects": [list(to_page.apply_rect(box)) for _, box in objects + pictures]}  # fmt: skip
+        self.ask(n, "place", args, self.select_made(n))
+
     def replace_image(self, path: str) -> None:
         if len(self.selection) == 1:
             ref = self.selection[0]

@@ -39,8 +39,23 @@ from .icons import icon
 if TYPE_CHECKING:
     from .edit_layer import EditLayer
 
-# Windows fonts with the same letter widths as the fonts that end up in the PDF.
+# Windows fonts with the same letter widths as the fonts that end up in the PDF; the others are
+# the bundled files themselves (see :func:`screen_font`).
 _SCREEN_FONT = {"sans": "Arial", "serif": "Times New Roman", "mono": "Courier New"}
+
+
+def screen_font(family: str) -> str:
+    """The name under which Qt shows a family of new text."""
+    if family not in _SCREEN_FONT:
+        from PySide6.QtGui import QFontDatabase
+
+        from pdfunleashed.infrastructure.pdf import fonts
+
+        for code in fonts.codes(family):
+            if path := fonts.font_file(code):
+                n = QFontDatabase.addApplicationFontFromData(path.read_bytes())
+                _SCREEN_FONT[family] = (QFontDatabase.applicationFontFamilies(n) or ["Arial"])[0]
+    return _SCREEN_FONT.get(family, "Arial")
 
 
 class _Editor(QFrame):
@@ -128,7 +143,7 @@ class BoxEditor(_Editor):
         # The application's style sheet wins over setFont, so the font goes in here too.
         sheet = (
             f"QPlainTextEdit {{ background: transparent; color: {self.style['color']};"
-            f" font-family: '{_SCREEN_FONT[self.style['family']]}'; font-size: {px}px;"
+            f" font-family: '{screen_font(self.style['family'])}'; font-size: {px}px;"
             f" font-weight: {'700' if self.style['bold'] else '400'};"
             f" font-style: {'italic' if self.style['italic'] else 'normal'}; }}"
         )
@@ -566,7 +581,7 @@ class ParagraphEditor(_LiveEditor):
         usual = self.block["styles"][self.block["runs"][0][0]]["size"] or 11
         look.setProperty(self.STYLE, n)
         name = style["name"].split("-")[0].split(",")[0].removesuffix("PSMT")
-        look.setFontFamilies([name.removesuffix("MT"), _SCREEN_FONT[style["family"]]])
+        look.setFontFamilies([name.removesuffix("MT"), screen_font(style["family"])])
         size = usual if style.get("page") else style["size"]  # page fonts come in the block's size
         look.setFontPointSize(max(7.0, min(20.0, 10.5 * size / usual)))
         look.setFontItalic(style["italic"])
@@ -707,7 +722,7 @@ class SectionEditor(ParagraphEditor):
     action = "section"
 
     def __init__(self, layer: EditLayer, page: int, found: dict, run: dict | None = None):
-        style = {**found["style"], "name": _SCREEN_FONT[found["style"]["family"]]}
+        style = {**found["style"], "name": screen_font(found["style"]["family"])}
         super().__init__(
             layer, page, {**found, "runs": [[0, found["text"]]], "styles": [style]}, run
         )

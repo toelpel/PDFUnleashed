@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from functools import cache
+from importlib import resources
 
 import pymupdf
 
@@ -15,9 +16,33 @@ _CODES = {
     "sans": ("helv", "hebo", "heit", "hebi"),
     "serif": ("tiro", "tibo", "tiit", "tibi"),
     "mono": ("cour", "cobo", "coit", "cobi"),
+    # More of the URW base 35, bundled as files (docs/licenses/urw-base35-LICENSE.txt)
+    "p052": ("pare", "pabo", "pait", "pabi"),
+    "c059": ("cere", "cebo", "ceit", "cebi"),
+    "bookman": ("bore", "bobo", "boit", "bobi"),
+    "gothic": ("gore", "gobo", "goit", "gobi"),
 }
-PREFIX = "Nimbus"  # what the names inside these font files start with
+_FILES = {
+    "pare": "P052-Roman", "pabo": "P052-Bold", "pait": "P052-Italic", "pabi": "P052-BoldItalic",
+    "cere": "C059-Roman", "cebo": "C059-Bold", "ceit": "C059-Italic", "cebi": "C059-BdIta",
+    "bore": "URWBookman-Light", "bobo": "URWBookman-Demi", "boit": "URWBookman-LightItalic",
+    "bobi": "URWBookman-DemiItalic",
+    "gore": "URWGothic-Book", "gobo": "URWGothic-Demi", "goit": "URWGothic-BookOblique",
+    "gobi": "URWGothic-DemiOblique",
+}  # fmt: skip
+PREFIX = "Nimbus"  # what the names inside the fonts of similar() start with
 _KEY = "PDFStudioFonts"
+
+
+def codes(family: str) -> tuple[str, ...]:
+    """Regular, bold, italic and bold italic of a family."""
+    return _CODES[family]
+
+
+def font_file(code: str):
+    """The file of a bundled font that MuPDF does not carry itself, None for the others."""
+    name = _FILES.get(code)
+    return resources.files("pdfunleashed") / "resources" / "fonts" / f"{name}.otf" if name else None
 
 
 def font_code(family: str, bold: bool = False, italic: bool = False) -> str:
@@ -35,6 +60,8 @@ def describe(code: str) -> tuple[str, bool, bool]:
 
 @cache
 def font(code: str) -> pymupdf.Font:
+    if path := font_file(code):
+        return pymupdf.Font(fontbuffer=path.read_bytes())
     return pymupdf.Font(code)
 
 

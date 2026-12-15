@@ -158,6 +158,26 @@ def test_draw_select_move_delete(qtbot, win, page, kind):  # noqa: F811
     assert not page.state["dirty"]
 
 
+def test_text_in_a_bundled_font(qtbot, win, page):  # noqa: F811
+    win.actions_["add_text"].trigger()
+    click(page, 100, 600)
+    editor = page.layer.editor
+    editor.field.insertPlainText("Grüezi mitenand")  # keyClicks types ASCII only
+    bar = page.style_bar.family
+    bar.setCurrentIndex(bar.findData("p052"))
+    assert "P052" in editor.field.styleSheet()  # shown in the font it gets
+    assert bar.itemData(bar.currentIndex(), Qt.ItemDataRole.FontRole).family() == "P052"
+    click(page, 300, 780)
+    ready(qtbot, win)
+    assert page.layer.contents(0)["objects"][0]["family"] == "p052"
+    win.actions_["save"].trigger()
+    qtbot.waitUntil(lambda: not page.state["dirty"], timeout=15000)
+    with pymupdf.open(page.path) as doc:
+        spans = [s for b in doc[0].get_text("dict")["blocks"] for line in b.get("lines", ())
+                 for s in line["spans"] if "Grüezi" in s["text"]]  # fmt: skip
+    assert spans and spans[0]["font"].split("+")[-1].startswith("P052")
+
+
 def test_quick_edits_are_not_lost(qtbot, win, page):  # noqa: F811
     win.actions_["ink"].trigger()
     for k in range(4):
