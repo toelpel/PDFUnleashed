@@ -32,7 +32,7 @@ _PAGE_KEYS = {
 }  # fmt: skip
 _CATALOG_KEYS = {
     "Type", "Pages", "Outlines", "PageLabels", "PageMode", "PageLayout", "ViewerPreferences",
-    "Lang", "Dests", "Names", "OCProperties", "Version", "Extensions", "OutputIntents",
+    "Lang", "OCProperties", "Version", "Extensions", "OutputIntents",
 }  # fmt: skip
 _OBJECT_KEYS = ("Metadata", "PieceInfo", "Alternates", "OPI", "Thumb", "LastModified", "AA")
 
@@ -402,17 +402,11 @@ def _clean(doc: pymupdf.Document, areas: Areas, secret: set[str]) -> None:
     """Everything that does not show on a page but may tell about it."""
     for item in doc.embfile_names():
         doc.embfile_del(item)
+    _explicit_destinations(doc)
     catalog = doc.pdf_catalog()
     for key in doc.xref_get_keys(catalog):
         if key not in _CATALOG_KEYS:
-            doc.xref_set_key(catalog, key, "null")
-    if doc.xref_get_key(catalog, "Names")[0] != "null":
-        kind, value = doc.xref_get_key(catalog, "Names")
-        owner, path = (int(value.split()[0]), "") if kind == "xref" else (catalog, "Names/")
-        keys = doc.xref_get_keys(owner) if not path else _keys(doc, value)
-        for key in keys:
-            if key != "Dests":
-                doc.xref_set_key(owner, path + key, "null")
+            doc.xref_set_key(catalog, key, "null")  # with Names and Dests, now unused
     for n in range(doc.page_count):
         page = doc.page_xref(n)
         for key in doc.xref_get_keys(page):
@@ -435,6 +429,39 @@ def _clean(doc: pymupdf.Document, areas: Areas, secret: set[str]) -> None:
     for k, item in enumerate(doc.get_toc(simple=False)):
         if {_fold(w) for w in item[1].split()} & secret:
             doc.set_toc_item(k, title="Geschwärzt")
+
+
+def _explicit_destinations(doc: pymupdf.Document) -> None:
+    """Links and bookmarks to named places point at the page itself; the names go.
+
+    Programs name places after their headings ("Austritt-von-Anna-Muster"), so a name can
+    repeat a removed word. Where a name leads nowhere, the link leads nowhere either.
+    """
+    m = pymupdf.mupdf
+    pdf = m.pdf_document_from_fz_document(doc.this)
+    goto = m.pdf_new_name("GoTo")
+    for xref in range(1, doc.xref_length()):
+        if not doc.xref_object(xref, compressed=True).startswith("<<"):
+            continue
+        holder = m.pdf_load_object(pdf, xref)
+        key = "Dest"
+        action = m.pdf_dict_gets(holder, "A")
+        if not m.pdf_dict_gets(holder, key).m_internal and m.pdf_is_dict(action):
+            if not m.pdf_name_eq(m.pdf_dict_gets(action, "S"), goto):
+                continue
+            holder, key = action, "D"
+        name = m.pdf_dict_gets(holder, key)
+        if not (m.pdf_is_name(name) or m.pdf_is_string(name)):
+            continue
+        place = m.pdf_lookup_dest(pdf, name)
+        if not place.m_internal and m.pdf_is_string(name):  # with /Dests, MuPDF skips the tree
+            place = m.pdf_lookup_name(pdf, m.pdf_new_name("Dests"), name)
+        if m.pdf_is_dict(place):
+            place = m.pdf_dict_gets(place, "D")
+        if m.pdf_is_array(place):
+            m.pdf_dict_puts(holder, key, m.pdf_copy_array(place))
+        else:
+            m.pdf_dict_dels(holder, key)
 
 
 # ------------------------------------------------------------------ the gate
@@ -462,9 +489,11 @@ def check(doc: pymupdf.Document, made: dict) -> dict:
     elsewhere = _elsewhere(doc, set(made["words"]))
     hidden = [w for w in made["words"] if w not in elsewhere]
     if found := _hidden(doc, hidden):
+        word, where = found
         raise PdfError(
             "invalid",
-            f"Nicht gespeichert: «{found}» steht noch versteckt in der Datei.",
+            f"Nicht gespeichert: «{word}» steht noch unsichtbar {where}. Diese Stelle kann "
+            "PDF Unleashed nicht sicher entfernen; das Original ist unverändert.",
         )
     return {
         "places": sum(map(len, areas.values())), "pages": sorted(areas),
@@ -544,10 +573,10 @@ _OPAQUE = re.compile(
 )
 
 
-def _hidden(doc: pymupdf.Document, words: list[str]) -> str:
-    """A removed word that is still in the file without being shown."""
+def _hidden(doc: pymupdf.Document, words: list[str]) -> tuple[str, str] | None:
+    """A removed word that is still in the file without being shown, and where."""
     if not words:
-        return ""
+        return None
     options = "|".join(re.escape(w) for w in sorted(words, key=len, reverse=True))
     plain = re.compile(rf"(?<![/\w])(?:{options})(?!\w)", re.IGNORECASE)
     cmaps = set()
@@ -568,8 +597,29 @@ def _hidden(doc: pymupdf.Document, words: list[str]) -> str:
             texts += _utf16_strings(texts[-2])
         for text in texts:
             if m := plain.search(text):
-                return m[0]
-    return ""
+                return m[0], _where(doc, xref, source)
+    return None
+
+
+def _where(doc: pymupdf.Document, xref: int, source: str) -> str:
+    """Where a hidden word is, in words a user knows."""
+    if "/URI" in source:
+        return "in der Internetadresse eines Links"
+    if "/Dest" in source or "/GoTo" in source or "/Subtype/Link" in source:
+        return "im Ziel eines Links"
+    if "/Title" in source and ("/Parent" in source or "/First" in source):
+        return "in einem Lesezeichen"
+    if "/FT" in source or "/Widget" in source:
+        return "in einem Formularfeld"
+    if "/Annot" in source:
+        return "in einem Kommentar"
+    if "/Subtype/Form" in source or "/PatternType" in source:
+        return "in einem eingebetteten Teil einer Seite"
+    if any(xref in page.get_contents() for page in doc):
+        return "im Inhalt einer Seite"
+    if re.search(r"/Type/Font|/FontDescriptor|/CMapName", source):
+        return "in einer Schrift"
+    return "in den Daten der Datei"
 
 
 def _utf16_strings(source: str) -> list[str]:

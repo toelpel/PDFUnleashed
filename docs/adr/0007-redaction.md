@@ -9,10 +9,13 @@ Removing always writes **a new file**; the original is never a possible target.
 1. **Remove.** MuPDF removes letters, picture pixels and drawings under the marks. The app removes what
    MuPDF leaves: the outline in transparency masks, the text meant for screen readers, hidden layers of
    history, metadata, comments, form data, attachments, scripts, and bookmark titles that name a removed word.
+   Named destinations go too: links and bookmarks point at their page directly, because programs
+   (web browsers above all) name places after headings, and a heading may name a removed person.
 2. **Fill.** A black box is drawn over the now empty place.
 3. **Examine the written file.** It is opened again. No letter may lie under a mark, every pixel there
    must be black, and every stream and string is searched for the removed words. Words that are
-   still readable elsewhere are reported instead. If anything fails, no file is created.
+   still readable elsewhere are reported instead. If anything fails, no file is created; a word found
+   hidden is reported with the kind of place (link target, bookmark, form field, font, …).
 
 A page is never turned into a picture.
 

@@ -181,7 +181,9 @@ def test_text_in_a_transparency_mask(redact):
     doc.xref_set_key(page.xref, "Resources",
                      f"<</ExtGState<</G1<</SMask<</S/Luminosity/G {mask} 0 R>>>>>>>>")  # fmt: skip
     _raw(doc, page, b"q /G1 gs 0 0 1 rg 90 640 200 200 re f Q\n")
-    with pytest.raises(PdfError, match="versteckt"):  # it cannot be removed, so nothing is written
+    with pytest.raises(
+        PdfError, match="unsichtbar in einem eingebetteten Teil"
+    ):  # it cannot be removed, so nothing is written
         redact(doc)
 
 
@@ -287,6 +289,35 @@ def test_hidden_things_go(redact):
     assert "Sichtbar" in out[0].get_text()  # what could be seen can still be seen
 
 
+def test_named_places_become_pages(redact):
+    """Web browsers name places after headings; links keep working without the names."""
+    doc = pymupdf.open()
+    toc = doc.new_page(width=595, height=842)
+    toc.insert_text((100, 120), "Inhalt")
+    target = doc.new_page(width=595, height=842)
+    target.insert_text((100, 120), SECRET)
+    target.insert_text((100, 400), "Anhang")
+    toc_xref, target_xref = doc.page_xref(0), doc.page_xref(1)
+    where = f"[{target_xref} 0 R /XYZ 0 700 0]"
+    catalog = doc.pdf_catalog()
+    doc.xref_set_key(catalog, "Dests", f"<</Kapitel-{SECRET} {where}>>")
+    doc.xref_set_key(catalog, "Names", f"<</Dests<</Names[(Anhang-{SECRET}) <</D {where}>>]>>>>")
+    annots = []
+    for y, link in [(110, f"/Dest/Kapitel-{SECRET}"), (140, f"/A<</S/GoTo/D(Anhang-{SECRET})>>"),
+                    (170, "/Dest/Fehlt")]:  # fmt: skip
+        annots.append(doc.get_new_xref())
+        doc.update_object(
+            annots[-1], f"<</Type/Annot/Subtype/Link/Rect[100 {y} 200 {y + 10}]{link}>>"
+        )
+    doc.xref_set_key(toc_xref, "Annots", "[" + " ".join(f"{a} 0 R" for a in annots) + "]")
+    out, _, data = redact(doc, {1: [AREA]})
+    assert SECRET.encode() not in data and SECRET.lower().encode() not in data.lower()
+    links = out[0].get_links()
+    assert [(link["kind"], link["page"], round(link["to"].y)) for link in links[:2]] == [
+        (pymupdf.LINK_GOTO, 1, 142), (pymupdf.LINK_GOTO, 1, 142)]  # fmt: skip
+    assert len(links) == 2 or links[2]["kind"] == pymupdf.LINK_NONE  # a name that leads nowhere
+
+
 def test_form_fields_become_plain(redact, fixtures):
     doc = pymupdf.open(fixtures / "links_and_widgets.pdf")
     page = doc[0]
@@ -357,7 +388,7 @@ def test_a_failed_removal_is_noticed(engine, tmp_path, monkeypatch):
             doc.xref_set_key(doc.pdf_catalog(), "Leck", f"({SECRET})")
 
         m.setattr(redaction, "_clean", leak)
-        with pytest.raises(PdfError, match="versteckt"):
+        with pytest.raises(PdfError, match="unsichtbar"):
             e.redact("s", str(target))
     assert not target.exists() and not list(tmp_path.glob(".out*"))
 
