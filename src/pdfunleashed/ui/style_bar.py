@@ -105,7 +105,7 @@ def swatch(colour: str | None) -> QIcon:
     return QIcon(pixmap)
 
 
-class _Points(QDoubleSpinBox):
+class Points(QDoubleSpinBox):
     """Shows 12 pt rather than 12.0 pt."""
 
     def __init__(self, **options):
@@ -142,7 +142,7 @@ class StyleBar(QWidget):
         self.family.currentIndexChanged.connect(
             lambda _: self._set(family=self.family.currentData())
         )
-        self.size = _Points(minimum=4, maximum=400, decimals=1, suffix=" pt")
+        self.size = Points(minimum=4, maximum=400, decimals=1, suffix=" pt")
         self.size.setAccessibleName(self.tr("Schriftgrösse"))
         self.size.setToolTip(self.tr("Schriftgrösse"))
         self.size.setKeyboardTracking(False)
@@ -161,7 +161,7 @@ class StyleBar(QWidget):
         self.stroke = self._colour(self.tr("Linie"), "stroke")
         self.fill = self._colour(self.tr("Füllung"), "fill", none=True)
         self.mark = self._colour(self.tr("Markierfarbe"), "mark", MARKERS)
-        self.width_ = _Points(minimum=0.5, maximum=40, decimals=1, singleStep=0.5)
+        self.width_ = Points(minimum=0.5, maximum=40, decimals=1, singleStep=0.5)
         self.width_.setSuffix(" pt")
         self.width_.setAccessibleName(self.tr("Linienstärke"))
         self.width_.setToolTip(self.tr("Linienstärke"))

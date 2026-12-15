@@ -136,6 +136,60 @@ def test_a_line_that_stands_alone_is_edited_as_a_line(qtbot, letter):
     assert isinstance(letter.layer.editor, RunEditor)
 
 
+# ------------------------------------------------------------------ formatting
+def select(editor, word):
+    cursor = editor.field.document().find(word)
+    assert not cursor.isNull()
+    editor.field.setTextCursor(cursor)
+
+
+def spans(path):
+    with pymupdf.open(path) as doc:
+        return [s for b in doc[0].get_text("dict")["blocks"] for ln in b.get("lines", [])
+                for s in ln["spans"]]  # fmt: skip
+
+
+def test_bold_needs_the_bold_font_in_the_pdf(qtbot, win, letter):  # noqa: F811
+    editor = edit_paragraph(qtbot, letter, "bezahlt")
+    select(editor, "bezahlt")
+    assert editor.format.isVisible() and not editor.bold.isEnabled()
+    assert "Frei umschreiben" in editor.bold.toolTip()
+
+
+def test_format_a_paragraph(qtbot, win, tmp_path):  # noqa: F811
+    """Bold from a font of the page, a colour and a size; checked in the saved file."""
+    doc = pymupdf.open()
+    p = doc.new_page(width=595, height=842)
+    for n, text in enumerate((SENTENCE[:38], SENTENCE[38:] + ".")):
+        p.insert_text((72, 100 + n * 14), text.strip(), fontsize=11)
+    p.insert_text((72, 400), "Wichtig", fontsize=9, fontname="hebo")
+    doc.save(tmp_path / "Brief.pdf")
+    win.open_path(tmp_path / "Brief.pdf")
+    qtbot.waitUntil(lambda: len(win.views()) == 1, timeout=15000)
+    view = win.current_view()
+    qtbot.waitUntil(lambda: view.canvas._rendered_once, timeout=15000)
+    win.ribbon.set_tab("edit")
+    ready(qtbot, win)
+    editor = edit_paragraph(qtbot, view, "bezahlt")
+    select(editor, "bezahlt")
+    assert editor.bold.isEnabled() and not editor.bold.isChecked()
+    editor.bold.click()
+    select(editor, "Rechnung")
+    editor._colour("#cc1100")
+    editor.size.setValue(13)
+    qtbot.waitUntil(lambda: editor.state == "ok", timeout=15000)
+    QTest.keyClick(editor.field, Qt.Key.Key_Return, Qt.KeyboardModifier.ControlModifier)
+    ready(qtbot, win)
+    assert view.state["undo"] == "Absatz ändern"
+    win.actions_["save"].trigger()
+    settle(qtbot, win)
+    found = {s["text"].strip(): s for s in spans(view.path) if s["text"].strip()}
+    bold = [t for t, s in found.items() if "Bold" in s["font"]]
+    assert bold == ["bezahlt", "Wichtig"]
+    assert found["Rechnung"]["color"] == 0xCC1100
+    assert {round(s["size"]) for t, s in found.items() if t != "Wichtig"} == {13}
+
+
 def test_a_paragraph_is_rewritten_freely(qtbot, win, letter):  # noqa: F811
     editor = edit_paragraph(qtbot, letter, "bezahlt")
     put(editor, "dreissig", "sechzig")

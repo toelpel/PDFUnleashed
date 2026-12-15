@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QTextEdit,
     QVBoxLayout,
+    QWidget,
 )
 
 from pdfunleashed.domain.geometry import zoom_to_scale
@@ -403,6 +404,7 @@ class ParagraphEditor(_LiveEditor):
 
     action = "paragraph"
     STYLE = QTextFormat.Property.UserProperty
+    COLOUR = QTextFormat.Property.UserProperty + 1
 
     def __init__(self, layer: EditLayer, page: int, block: dict, run: dict | None = None):
         super().__init__(layer, page, block["rect"])
@@ -414,6 +416,8 @@ class ParagraphEditor(_LiveEditor):
         self.field.setTabChangesFocus(True)
         self.field.installEventFilter(self)
         self._fill()
+        self._start = self.runs()
+        self.format = self._format_row()
         self.push = QCheckBox(self.tr("Text darunter nach unten schieben"))
         self.push.toggled.connect(self._pushed)
         self.push.hide()
@@ -447,13 +451,126 @@ class ParagraphEditor(_LiveEditor):
         box = QVBoxLayout(self)
         box.setContentsMargins(*[theme.SPACE_S] * 4)
         box.setSpacing(theme.SPACE_XS)
+        box.addWidget(self.format)
         box.addWidget(self.field)
         box.addWidget(self.status)
         box.addWidget(self.push)
         box.addWidget(self.swap, 0, Qt.AlignmentFlag.AlignLeft)
         box.addLayout(row)
         self.field.textChanged.connect(self._typed)
+        self.field.cursorPositionChanged.connect(self._sync_format)
+        self.field.selectionChanged.connect(self._sync_format)
         self._show("same", self._hint())
+        self._sync_format()
+
+    # ------------------------------------------------------------ formatting
+    def _format_row(self) -> QWidget:
+        """Size, bold, italic and colour: only what the fonts of the page allow."""
+        from .style_bar import ColourButton, Points  # the style bar needs this module first
+
+        bar = QWidget()
+        row = QHBoxLayout(bar)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(theme.SPACE_XS)
+        self.size = Points(minimum=4, maximum=200, decimals=1, suffix=" pt")
+        self.size.setValue(self.block.get("size") or 11)
+        self.size.setAccessibleName(self.tr("Schriftgrösse des Absatzes"))
+        self.size.setToolTip(self.tr("Schriftgrösse des ganzen Absatzes"))
+        self.size.setKeyboardTracking(False)
+        self.size.valueChanged.connect(lambda _v: self._typed())
+        self.bold = self._format_button("bold", self.tr("Fett (Ctrl+B)"), True)
+        self.italic = self._format_button("italic", self.tr("Kursiv (Ctrl+I)"), False)
+        self.colour = ColourButton(self.tr("Farbe"))
+        self.colour.setText("")
+        self.colour.set_colour(self.block["styles"][self.block["runs"][0][0]]["color"])
+        self.colour.setToolTip(self.tr("Farbe der Auswahl, ohne Auswahl des ganzen Absatzes"))
+        self.colour.picked.connect(self._colour)
+        for widget in (self.size, self.bold, self.italic, self.colour):
+            row.addWidget(widget)
+        row.addStretch(1)
+        return bar
+
+    def _format_button(self, name: str, text: str, bold: bool) -> IconButton:
+        button = IconButton(icon_=icon(name), label=text)
+        button.setCheckable(True)
+        button.setFocusPolicy(Qt.FocusPolicy.NoFocus)  # the caret stays in the text
+        button.clicked.connect(lambda: self._toggle(bold))
+        return button
+
+    def _style_at(self) -> int:
+        cursor = self.field.textCursor()
+        if cursor.hasSelection() and cursor.position() < cursor.anchor():
+            cursor.setPosition(cursor.position() + 1)  # the format of the first selected letter
+        return int(cursor.charFormat().property(self.STYLE) or 0)
+
+    def _twin(self, n: int, bold: bool) -> int | None:
+        """The style that differs from ``n`` only in being bold (or italic), if the page has it."""
+        styles, here = self.block["styles"], self.block["styles"][n]
+        want = {"bold": not here["bold"], "italic": here["italic"]}
+        if not bold:
+            want = {"bold": here["bold"], "italic": not here["italic"]}
+        found = [
+            m for m, s in enumerate(styles)
+            if s["family"] == here["family"] and s.get("raised") == here.get("raised")
+            and all(s[k] == v for k, v in want.items())
+        ]  # fmt: skip
+        return min(found, key=lambda m: styles[m].get("page", False), default=None)
+
+    def _sync_format(self) -> None:
+        n = self._style_at()
+        style = self.block["styles"][min(n, len(self.block["styles"]) - 1)]
+        for button, key, bold in ((self.bold, "bold", True), (self.italic, "italic", False)):
+            button.setChecked(style[key])
+            there = self._twin(n, bold) is not None
+            button.setEnabled(there)
+            what = self.tr("Fett") if bold else self.tr("Kursiv")
+            button.setToolTip(
+                f"{what} ({'Ctrl+B' if bold else 'Ctrl+I'})" if there
+                else self.tr("{0}: Diese Schrift gibt es im PDF nicht so. Mit «Frei umschreiben» "
+                             "lässt sich der Text frei gestalten.").format(what)
+            )  # fmt: skip
+
+    def _selected(self) -> QTextCursor:
+        """The selection, or the word at the caret, as in a word processor."""
+        cursor = self.field.textCursor()
+        if not cursor.hasSelection():
+            cursor.select(QTextCursor.SelectionType.WordUnderCursor)
+        return cursor
+
+    def _toggle(self, bold: bool) -> None:
+        n = self._style_at()
+        twin = self._twin(n, bold)
+        cursor = self._selected()
+        if twin is None or not cursor.hasSelection():
+            self._sync_format()
+            return
+        look = QTextCharFormat()
+        self._look(look, twin)
+        cursor.mergeCharFormat(look)
+        self.field.setFocus()
+        self._sync_format()
+
+    def _colour(self, colour: str | None) -> None:
+        cursor = self.field.textCursor()
+        if not cursor.hasSelection():
+            cursor.select(QTextCursor.SelectionType.Document)
+        look = QTextCharFormat()
+        look.setProperty(self.COLOUR, colour or "")
+        look.setForeground(_readable(QColor(colour or "#000000")))
+        cursor.mergeCharFormat(look)
+        self.field.setFocus()
+
+    def _look(self, look: QTextCharFormat, n: int) -> None:
+        """How style ``n`` is shown in the field."""
+        style = self.block["styles"][n]
+        usual = self.block["styles"][self.block["runs"][0][0]]["size"] or 11
+        look.setProperty(self.STYLE, n)
+        name = style["name"].split("-")[0].split(",")[0].removesuffix("PSMT")
+        look.setFontFamilies([name.removesuffix("MT"), _SCREEN_FONT[style["family"]]])
+        size = usual if style.get("page") else style["size"]  # page fonts come in the block's size
+        look.setFontPointSize(max(7.0, min(20.0, 10.5 * size / usual)))
+        look.setFontItalic(style["italic"])
+        look.setFontWeight(QFont.Weight.Bold if style["bold"] else QFont.Weight.Normal)
 
     def _hint(self) -> str:
         return self.tr("Die Seite zeigt das Ergebnis beim Tippen. Enter: neue Zeile. "
@@ -476,46 +593,38 @@ class ParagraphEditor(_LiveEditor):
         return self.tr("Übernehmen (Ctrl+Enter)")
 
     def _fill(self) -> None:
-        cursor, styles = self.field.textCursor(), self.block["styles"]
-        usual = styles[self.block["runs"][0][0]]["size"] or 11
+        cursor = self.field.textCursor()
         for n, text in self.block["runs"]:
-            style = styles[n]
             look = QTextCharFormat()
-            look.setProperty(self.STYLE, n)
-            name = style["name"].split("-")[0].split(",")[0].removesuffix("PSMT")
-            look.setFontFamilies([name.removesuffix("MT"), _SCREEN_FONT[style["family"]]])
-            look.setFontPointSize(max(7.0, min(20.0, 10.5 * style["size"] / usual)))
-            look.setFontItalic(style["italic"])
-            look.setFontWeight(QFont.Weight.Bold if style["bold"] else QFont.Weight.Normal)
-            colour = QColor(style["color"])
-            # White text cannot be read on the white field.
-            look.setForeground(colour if colour.lightness() < 190 else QColor("#101828"))
+            self._look(look, n)
+            look.setForeground(_readable(QColor(self.block["styles"][n]["color"])))
             cursor.insertText(text, look)
         self.field.document().clearUndoRedoStacks()
         self.field.moveCursor(QTextCursor.MoveOperation.Start)
 
     def runs(self) -> list[list]:
-        """What is typed, as ``[style number, text]``."""
-        out: list[list] = []
+        """What is typed, as ``[style number, text]``, with a third item for a new colour."""
+        parts: list[tuple[tuple[int, str], str]] = []  # (style, colour), text
 
-        def add(n: int, text: str) -> None:
-            if out and out[-1][0] == n:
-                out[-1][1] += text
+        def add(look: tuple[int, str], text: str) -> None:
+            if parts and parts[-1][0] == look:
+                parts[-1] = (look, parts[-1][1] + text)
             else:
-                out.append([n, text])
+                parts.append((look, text))
 
         block = self.field.document().begin()
         while block.isValid():
-            if out or block.blockNumber():
-                add(out[-1][0] if out else 0, "\n")
+            if parts or block.blockNumber():
+                add(parts[-1][0] if parts else (0, ""), "\n")
             it = block.begin()
             while not it.atEnd():
                 part = it.fragment()
-                add(int(part.charFormat().property(self.STYLE) or 0),
+                look = part.charFormat()
+                add((int(look.property(self.STYLE) or 0), str(look.property(self.COLOUR) or "")),
                     part.text().replace("\u2028", "\n"))  # fmt: skip
                 it += 1
             block = block.next()
-        return out
+        return [[n, text, colour] if colour else [n, text] for (n, colour), text in parts]
 
     def replace_first(self, old: str, new: str) -> None:
         cursor = self.field.document().find(old, 0, QTextDocument.FindFlag.FindCaseSensitively)
@@ -525,11 +634,17 @@ class ParagraphEditor(_LiveEditor):
 
     def _args(self) -> dict:
         x, y = self.block["at"]
-        return {"x": x, "y": y, "text": self.block["text"], "runs": self.runs(),
+        args = {"x": x, "y": y, "text": self.block["text"], "runs": self.runs(),
                 "push": self.push.isChecked(), "substitute": self._substitute}  # fmt: skip
+        if self._resized():
+            args["size"] = self.size.value()
+        return args
+
+    def _resized(self) -> bool:
+        return abs(self.size.value() - (self.block.get("size") or 11)) > 0.05
 
     def _unchanged(self) -> bool:
-        return self.text() == self.block["text"]
+        return self.runs() == self._start and not self._resized()
 
     def _typed(self) -> None:
         super()._typed()
@@ -577,6 +692,9 @@ class ParagraphEditor(_LiveEditor):
         if ctrl and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             self._accept()
             return True
+        if ctrl and event.key() in (Qt.Key.Key_B, Qt.Key.Key_I) and self.format.isVisible():
+            self._toggle(event.key() == Qt.Key.Key_B)
+            return True
         return False
 
     def focus(self) -> None:
@@ -594,6 +712,7 @@ class SectionEditor(ParagraphEditor):
             layer, page, {**found, "runs": [[0, found["text"]]], "styles": [style]}, run
         )
         self.free.hide()
+        self.format.hide()  # it becomes a text box: the style bar shapes that
         self.field.setAccessibleName(self.tr("Abschnitt umschreiben"))
 
     def _hint(self) -> str:
@@ -687,3 +806,8 @@ class NoteEditor(_Editor):
 
     def focus(self) -> None:
         self.field.setFocus()
+
+
+def _readable(colour: QColor) -> QColor:
+    """White text cannot be read on the white field."""
+    return colour if colour.lightness() < 190 else QColor("#101828")

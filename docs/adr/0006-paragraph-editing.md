@@ -28,6 +28,17 @@ Emoji, arrows and currency signs the font lacks are drawn as glyphs of a Type 3 
 because they belong to no typeface. They stay searchable, editable text. Flags and families are not supported:
 the Windows font has no single glyph for them.
 
+## Formatting (2026-12-15)
+The editor offers only what the fonts of the file allow, right above the text:
+- **Size** for the whole block: every style is scaled, and the line distance with it.
+- **Colour** for a part or the whole: the new fill is written as an RGB colour.
+- **Bold and italic**: only if the page already has that font in the needed style. It is used
+  in the size of the block. Otherwise the button is off and points to «Frei umschreiben».
+  A lookalike font would be a different typeface; that is what «Frei umschreiben» is for.
+
+The proof after the change still compares every new glyph with the old ones. It accepts
+exactly the sizes and colours that were asked for, nothing else.
+
 ## Alternatives
 | Alternative | Why not |
 |---|---|

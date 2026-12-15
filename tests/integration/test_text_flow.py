@@ -1,5 +1,6 @@
 """Paragraphs that break anew, and text that is replaced in many places."""
 
+from itertools import pairwise
 from pathlib import Path
 
 import pymupdf
@@ -662,3 +663,65 @@ def test_text_that_cannot_be_moved_becomes_a_box(fixtures):
     assert len(made["made"]) == 1
     hits = doc[0].search_for(text.split()[0])
     assert any(abs(h.y0 - area[1] - 200) < 8 for h in hits)
+
+
+# ------------------------------------------------------------------ formatting
+def split_at(found, word, n=None, colour=None):
+    """The runs with one word in another style or colour."""
+    text = found["text"]
+    i = text.index(word)
+    style = found["runs"][0][0] if n is None else n
+    middle = [style, word, colour] if colour else [style, word]
+    return [[0, text[:i]], middle, [0, text[i + len(word) :]]]
+
+
+def spans_of(doc):
+    return [s for b in doc[0].get_text("dict")["blocks"] for ln in b["lines"] for s in ln["spans"]]
+
+
+def test_a_word_gets_the_bold_font_of_the_page():
+    doc = paragraph()
+    doc[0].insert_text((LEFT, 400), "Wichtig", fontname="figbo", fontsize=9)
+    doc = reopen(doc)
+    found = text_flow.describe(doc, 0, LEFT + 2, TOP - 3)
+    extra = [n for n, s in enumerate(found["styles"]) if s["page"]]
+    assert len(extra) == 1 and found["styles"][extra[0]]["bold"]
+    assert found["styles"][extra[0]]["size"] == SIZE  # in the size of the paragraph
+    text_flow.edit_block(doc, 0, LEFT + 2, TOP - 3, found["text"],
+                         split_at(found, "bezahlt", extra[0]))  # fmt: skip
+    doc = reopen(doc)
+    strong = [s["text"].strip() for s in spans_of(doc) if "Bold" in s["font"]]
+    assert strong == ["bezahlt", "Wichtig"]
+    assert " ".join(rows(doc)).startswith(TEXT[:60])
+    assert {round(s["size"]) for s in spans_of(doc)} == {SIZE, 9}
+
+
+def test_a_word_gets_another_colour():
+    doc = reopen(paragraph())
+    found = text_flow.describe(doc, 0, LEFT + 2, TOP - 3)
+    text_flow.edit_block(doc, 0, LEFT + 2, TOP - 3, found["text"],
+                         split_at(found, "Rechnung", colour="#CC1100"))  # fmt: skip
+    doc = reopen(doc)
+    colours = {s["text"].strip(): s["color"] for s in spans_of(doc) if s["text"].strip()}
+    assert colours.pop("Rechnung") == 0xCC1100
+    assert set(colours.values()) == {0}
+    assert rows(doc) == lines_of(pymupdf.Font("figo"))
+
+
+def test_the_whole_paragraph_gets_another_size():
+    doc = reopen(paragraph())
+    found = text_flow.describe(doc, 0, LEFT + 2, TOP - 3)
+    assert found["size"] == SIZE
+    made = text_flow.edit_block(doc, 0, LEFT + 2, TOP - 3, found["text"], found["runs"], size=14)
+    doc = reopen(doc)
+    assert {round(s["size"], 1) for s in spans_of(doc)} == {14}
+    assert " ".join(rows(doc)) == TEXT and made["grown"] > 0
+    tops = sorted({round(s["origin"][1], 1) for s in spans_of(doc)})
+    assert all(abs(b - a - LEAD * 14 / SIZE) < 0.2 for a, b in pairwise(tops))
+
+
+def test_sizes_out_of_reach_are_refused():
+    doc = reopen(paragraph())
+    found = text_flow.describe(doc, 0, LEFT + 2, TOP - 3)
+    with pytest.raises(EditRefused, match="Schriftgrösse"):
+        text_flow.edit_block(doc, 0, LEFT + 2, TOP - 3, found["text"], found["runs"], size=500)

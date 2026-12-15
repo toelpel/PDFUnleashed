@@ -2,6 +2,13 @@
 
 Was sich für Benutzerinnen und Benutzer ändert. Die neuste Version steht zuoberst.
 
+## Unveröffentlicht
+
+- **Text formatieren beim Bearbeiten:** Oben im Bearbeiten-Fenster lassen sich Schriftgrösse (ganzer
+  Absatz), Farbe sowie fett und kursiv (Ctrl+B, Ctrl+I) ändern, soweit das PDF die Schrift so enthält.
+  Für eine ganz andere Schrift gibt es weiterhin «Frei umschreiben»
+- **Bearbeiten-Fenster:** Bei kurzen Absätzen waren die Knöpfe abgeschnitten
+
 ## 0.14.1
 
 - **Als PDF/A speichern** mit dem unabhängigen Prüfprogramm veraPDF nachgeprüft. Zwei Korrekturen:

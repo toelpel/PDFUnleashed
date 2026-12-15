@@ -72,12 +72,17 @@ werden aufgelistet, aber nicht durchsucht.
 
 | Sie möchten … | So geht es |
 |---|---|
+| Grösse, Farbe, fett oder kursiv | Oben im Bearbeiten-Fenster; Ctrl+B und Ctrl+I für das Wort oder die Auswahl |
 | einen Absatz verschieben | An seinem Rand ziehen |
 | nur eine einzelne Zeile ändern | **Nur Zeile** |
 | einen Abschnitt ganz neu schreiben | **Frei umschreiben**, oder einen Rahmen um mehrere Absätze ziehen |
 | ein Wort überall ersetzen | **Ersetzen** (Ctrl+H) |
 | neuen Text oder ein Bild einfügen | **Text** oder **Bild** |
 | ein Bild ersetzen oder zuschneiden | Bild anklicken, dann oben in der Leiste **Bild ersetzen** oder **Zuschneiden** |
+
+Die Grösse gilt für den ganzen Absatz, die Farbe für die Auswahl (ohne Auswahl für den ganzen Absatz).
+Fett und kursiv gehen, wenn das PDF diese Schrift schon fett oder kursiv enthält, sonst ist der Knopf grau.
+Für eine ganz andere Schrift wählen Sie **Frei umschreiben**.
 
 Fehlt der Schrift in der Datei ein Zeichen, das Sie tippen, fragt das Programm, ob es eine ähnliche Schrift
 nehmen darf. **Frei umschreiben** setzt den Text immer in einer ähnlichen Schrift und einheitlich: Fett

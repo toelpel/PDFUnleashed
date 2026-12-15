@@ -772,7 +772,8 @@ def describe(doc: pymupdf.Document, pno: int, x: float, y: float) -> dict:
     """The block at a point, for an editor."""
     layout, block = open_block(doc, pno, x, y)
     runs = block.runs()
-    keys = list(dict.fromkeys(k for _, k in runs))
+    keys = _keys(layout, block)
+    own = len(dict.fromkeys(k for _, k in runs))
     out: list[list] = []
     for c, k in runs:
         n = keys.index(k)
@@ -789,7 +790,7 @@ def describe(doc: pymupdf.Document, pno: int, x: float, y: float) -> dict:
             if c.slot and c.key not in colours and (hit := real.has(c.slot.x, c.slot.y, 0)):
                 colours[c.key] = hit[4]
     styles = []
-    for k in keys:
+    for n, k in enumerate(keys):
         codec = layout.model.codec(k.style.font)
         name = codec.base_font if codec else ""
         code = fonts.similar(name, 0)
@@ -797,12 +798,48 @@ def describe(doc: pymupdf.Document, pno: int, x: float, y: float) -> dict:
         styles.append({
             "name": name.split("+")[-1], "family": family, "bold": bold, "italic": italic,
             "size": round(k.style.points, 1), "color": colours.get(k, "#000000"),
-            "raised": k.raised != 0,
+            "raised": k.raised != 0, "page": n >= own,
         })  # fmt: skip
     return {
         "runs": out, "styles": styles, "rect": _extent(layout, block.lines), "align": block.align,
         "lines": len(block.lines), "text": "".join(c for c, _ in runs), "at": [x, y],
+        "size": round(block.size, 1),
     }  # fmt: skip
+
+
+def _keys(layout: Layout, block: Block) -> list[Key]:
+    """The looks of the block, then other fonts of the page that it could use.
+
+    Those come in the size of the block; a word can then be set bold in the bold font the
+    page already has, without bringing in a font that only looks similar.
+    """
+    own = list(dict.fromkeys(k for _, k in block.runs()))
+    if not own:
+        return own
+    first = own[0].style
+    turn = _direction(first)
+    fonts_ = {k.style.font for k in own}
+    out = list(own)
+    for slot in layout.model.slots:
+        style = slot.style
+        if style.font in fonts_ or style.mode != first.mode or style.points < 0.5:
+            continue
+        if _direction(style) != turn or style.gs != first.gs:
+            continue
+        fonts_.add(style.font)
+        out.append(Key(_sized(replace(style, fill=first.fill, stroke=first.stroke), block.size)))
+    return out
+
+
+def _sized(style: Style, points: float) -> Style:
+    """The same look in another size."""
+    return replace(style, size=style.size * points / style.points)
+
+
+def _fill(colour: str) -> bytes:
+    """The operator for a colour like #cc1100, exact enough to be read back the same."""
+    r, g, b = (int(colour[i : i + 2], 16) / 255 for i in (1, 3, 5))
+    return f"{r:.4f} {g:.4f} {b:.4f} rg".encode()
 
 
 def _extent(layout: Layout, lines: list[Line]) -> list[float]:
@@ -821,20 +858,47 @@ def _area(layout, u0, u1, v, size) -> pymupdf.Rect:
 
 def edit_block(
     doc: pymupdf.Document, pno: int, x: float, y: float, text: str, runs: list[list],
-    *, push: bool = False, substitute: bool = False,
+    *, push: bool = False, substitute: bool = False, size: float | None = None,
 ) -> dict:  # fmt: skip
-    """Give a block new text. ``runs`` are ``[style number, text]`` as from :func:`describe`."""
+    """Give a block new text. ``runs`` are ``[style number, text]`` as from :func:`describe`,
+    or ``[style number, text, "#rrggbb"]`` for another colour; ``size`` sets the whole block
+    in another size, its lines as far apart as before in proportion.
+    """
     layout, block = open_block(doc, pno, x, y)
     old = block.runs()
     if "".join(c for c, _ in old) != text:
         raise PdfError("stale", "Der Absatz hat sich inzwischen geändert. Bitte neu öffnen.")
-    keys = list(dict.fromkeys(k for _, k in old))
-    new = [
-        (c, keys[min(max(0, n), len(keys) - 1)])
-        for n, part in runs
-        for c in symbols.split(part.replace("\r", "").replace("\t", " ").replace(" ", "\n"))
-    ]
-    return change_block(doc, pno, layout, block, new, push=push, substitute=substitute)
+    keys = _keys(layout, block)
+    own = len(dict.fromkeys(k for _, k in old))
+    ratio = 1.0
+    if size and abs(size - block.size) > 0.05:
+        if not 2 <= size <= 200:
+            raise EditRefused("Diese Schriftgrösse ist nicht möglich.")
+        ratio = size / block.size
+        block.lead *= ratio
+        block.size = size
+    wanted: set[tuple[float, str | None]] = set()
+    new = []
+    for item in runs:
+        n, part = item[0], item[1]
+        key = keys[min(max(0, n), len(keys) - 1)]
+        style = key.style
+        if ratio != 1.0:
+            style = replace(style, size=style.size * ratio)
+        if len(item) > 2 and item[2]:
+            style = replace(style, fill=_fill(item[2]))
+            wanted.add((round(style.points, 1), item[2].lower()))
+        elif style is not key.style or n >= own:
+            wanted.add((round(style.points, 1), None))
+        key = Key(style, key.raised * ratio)
+        new += [(c, key) for c in symbols.split(_plain(part))]
+    return change_block(
+        doc, pno, layout, block, new, push=push, substitute=substitute, wanted=wanted
+    )
+
+
+def _plain(part: str) -> str:
+    return part.replace("\r", "").replace("\t", " ").replace(" ", "\n")
 
 
 def replace_in_block(
@@ -891,8 +955,10 @@ def _find(layout: Layout, block: Block, runs, x: float, y: float, needle: str):
 
 
 def change_block(
-    doc, pno, layout: Layout, block: Block, new, *, push: bool, substitute: bool
-) -> dict:
+    doc, pno, layout: Layout, block: Block, new, *, push: bool, substitute: bool,
+    wanted: set[tuple[float, str | None]] = frozenset(),
+) -> dict:  # fmt: skip
+    """``wanted``: sizes and colours the new text is meant to have besides the old ones."""
     if any(unicodedata.bidirectional(c) in _BLOCKED_BIDI for part, _ in new for c in part):
         raise EditRefused("Rechts-nach-links-Text wird nicht unterstützt.")
     if len(new) > MAX_CHARS:
@@ -908,7 +974,7 @@ def change_block(
     reason: Exception | None = None
     for left, right in margins:
         try:
-            return _apply(doc, pno, layout, block, setter, new, left, right, push)
+            return _apply(doc, pno, layout, block, setter, new, left, right, push, wanted)
         except NoRoom as exc:
             reason = exc
             saved.restore()
@@ -946,7 +1012,7 @@ def _free_width(layout: Layout, block: Block) -> tuple[float, float]:
     return block.left, right
 
 
-def _apply(doc, pno, layout, block, setter, new, left, right, push) -> dict:
+def _apply(doc, pno, layout, block, setter, new, left, right, push, wanted) -> dict:
     model = layout.model
     rows = _set(block, setter, new, left, right)
     stays = {r.old for r in rows if r.old is not None and abs(r.v - block.lines[r.old].v) < 0.01}
@@ -997,7 +1063,7 @@ def _apply(doc, pno, layout, block, setter, new, left, right, push) -> dict:
     if _render_warnings(doc, pno) - known:
         raise EditRefused("Der geänderte Seiteninhalt wäre fehlerhaft.")
     every = [g for glyphs in groups.values() for g in glyphs]
-    before.check(doc, pno, every, empty)
+    before.check(doc, pno, every, empty, wanted=wanted)
     return {
         "how": "font" if any(k.substitute for r in rows for _, k in r.chars) else "flow",
         "grown": round(grown, 1), "pushed": len(pushed),
@@ -1114,7 +1180,11 @@ class _View:
                         "Dieser Text ist unterstrichen; die Linie würde nicht mitwandern."
                     )
 
-    def check(self, doc, pno, drawn: list[Glyph], empty, *, plain: bool = True) -> None:
+    def check(
+        self, doc, pno, drawn: list[Glyph], empty, *, plain: bool = True,
+        wanted: set[tuple[float, str | None]] = frozenset(),
+    ) -> None:  # fmt: skip
+        """``wanted``: sizes and colours asked for; a colour of None keeps the old ones."""
         from .page_edit import strays
 
         page = doc[pno]
@@ -1156,8 +1226,14 @@ class _View:
         if plain and any(g[1] == 0 and not chr(g[0]).isspace() for g in new):
             raise FontUnsupported("Ein Zeichen fehlt in der Schrift.")
         looks = {self.trace.glyphs[n][5][1:] for n in removed}
-        if any(g[5][1:] not in looks for g in new if g[0] != 32):
-            raise EditRefused("Grösse oder Farbe würde sich ändern.")
+        kinds = {look[2:] for look in looks}
+        colours = {look[1] for look in looks}
+        allowed = {look[:2] for look in looks}
+        for points, colour in wanted:
+            allowed |= {(points, c) for c in ([colour] if colour else colours)}
+        for g in new:
+            if g[0] != 32 and (g[5][1:3] not in allowed or g[5][3:] not in kinds):
+                raise EditRefused("Grösse oder Farbe würde sich ändern.")
         bounds = pymupdf.Rect(0, 0, page.cropbox.width, page.cropbox.height)
         # Without the further codes of a character that has several, such as an emoji.
         boxes = [pymupdf.Rect(g[6]) for g in new if g[1] >= 0 and not chr(g[0]).isspace()]
