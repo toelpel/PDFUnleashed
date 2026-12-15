@@ -2,7 +2,7 @@
 
 Was sich für Benutzerinnen und Benutzer ändert. Die neuste Version steht zuoberst.
 
-## Unveröffentlicht
+## 0.15.0
 
 - **Text formatieren beim Bearbeiten:** Oben im Bearbeiten-Fenster lassen sich Schriftgrösse (ganzer
   Absatz), Farbe sowie fett und kursiv (Ctrl+B, Ctrl+I) ändern, soweit das PDF die Schrift so enthält.
