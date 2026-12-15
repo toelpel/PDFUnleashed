@@ -952,19 +952,28 @@ class PdfDocument:
 
         self._change("Zum Schwärzen markieren", apply, [n for n, _ in pages])
 
-    def redact(self, target: Path, progress: Callable[[int], None] | None = None) -> dict:
-        """Write a new file without what is marked. This document stays as it is."""
+    def redact(
+        self, target: Path, progress: Callable[[int], None] | None = None, keep: list[str] = ()
+    ) -> dict:
+        """Write a new file without what is marked. This document stays as it is.
+
+        A marked word still hidden in the file writes nothing; the answer names it, so that
+        the user may choose to keep it.
+        """
         if reason := self.blocked():
             raise PdfError("protected", reason)
         report: dict = {}
 
         def write(tmp: Path) -> None:
             with open_pdf(self.copy.path, self.password)[0] as doc:
-                made = redaction.apply(doc, tmp, progress)
+                made = redaction.apply(doc, tmp, progress, keep)
             with open_pdf(tmp, self.password)[0] as written:
                 report.update(redaction.check(written, made))
 
-        self._new_file(target, write)
+        try:
+            self._new_file(target, write)
+        except redaction.Hidden as exc:
+            return {"hidden": exc.word, "where": exc.where}
         return report
 
     # ------------------------------------------------------------ accessibility

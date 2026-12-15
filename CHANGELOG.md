@@ -12,7 +12,9 @@ Was sich für Benutzerinnen und Benutzer ändert. Die neuste Version steht zuobe
 - **Schwärzen** von PDFs aus dem Webbrowser: Ein geschwärzter Name konnte im unsichtbaren Namen eines
   Sprungziels stecken (etwa «Austritt-von-Anna-Muster» für einen Link im Inhaltsverzeichnis). Die
   Sicherheitsprüfung verweigerte dann das Speichern. Links springen jetzt direkt auf die Seite, die
-  Namen fallen weg. Hält die Prüfung trotzdem an, sagt die Meldung, wo das Wort noch steht
+  Namen fallen weg. Hält die Prüfung trotzdem an, sagt die Meldung, wo das Wort noch steht, und bietet
+  an, ein harmloses Wort dort zu lassen und trotzdem zu speichern
+- **Schwärzen** entfernt Links, deren Adresse ein geschwärztes Wort enthält, etwa eine E-Mail-Adresse
 
 ## 0.14.0
 

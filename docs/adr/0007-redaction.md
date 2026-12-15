@@ -16,6 +16,13 @@ Removing always writes **a new file**; the original is never a possible target.
    must be black, and every stream and string is searched for the removed words. Words that are
    still readable elsewhere are reported instead. If anything fails, no file is created; a word found
    hidden is reported with the kind of place (link target, bookmark, form field, font, …).
+4. **Keep, word by word.** The message offers to keep that one word. The user decides with the word
+   and the place in front of them, at the moment it matters; the word is still removed under the
+   marks, and the gate stays strict for every other word. The success message names what was kept.
+   There is no switch that turns the gate off, and no list of all marked words up front: which
+   word hides somewhere is only known after removing, and a list of every marked word would be
+   long reading for a rare decision. Links whose address names a removed word (mailto, web, file)
+   are removed rather than asked about.
 
 A page is never turned into a picture.
 

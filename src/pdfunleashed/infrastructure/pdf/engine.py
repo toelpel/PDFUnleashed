@@ -443,9 +443,10 @@ class PdfEngine:
         """What is marked, and what else applying would remove."""
         return redaction.overview(self._doc(session).doc)
 
-    def redact(self, session: str, path: str) -> dict:
+    def redact(self, session: str, path: str, keep: list[str] | None = None) -> dict:
+        """``keep``: words the user chose to leave wherever they are not marked."""
         self._display_list = None
-        return self._doc(session).redact(Path(path), self.progress)
+        return self._doc(session).redact(Path(path), self.progress, keep or [])
 
     def hits(self, session: str, query: str, pages: list[int], case: bool, words: bool):
         """Matches with what stands around them, for replacing them."""

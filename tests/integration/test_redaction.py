@@ -174,17 +174,19 @@ def test_pattern_text(redact):
     assert SECRET.encode() not in data
 
 
-def test_text_in_a_transparency_mask(redact):
+def test_text_in_a_transparency_mask(engine, tmp_path):
     doc, page = blank()
     mask = form(doc, TEXT, f"/Font<</F1 {HELV}>>")
     doc.xref_set_key(mask, "Group", "<</S/Transparency/CS/DeviceGray>>")
     doc.xref_set_key(page.xref, "Resources",
                      f"<</ExtGState<</G1<</SMask<</S/Luminosity/G {mask} 0 R>>>>>>>>")  # fmt: skip
     _raw(doc, page, b"q /G1 gs 0 0 1 rg 90 640 200 200 re f Q\n")
-    with pytest.raises(
-        PdfError, match="unsichtbar in einem eingebetteten Teil"
-    ):  # it cannot be removed, so nothing is written
-        redact(doc)
+    e = engine(doc)
+    e.change("s", "mark", pages=[[0, [list(AREA)]]])
+    target = tmp_path / "out.pdf"
+    # It cannot be removed, so nothing is written; the answer says what and where.
+    assert e.redact("s", str(target)) == {"hidden": SECRET, "where": "part"}
+    assert not target.exists()
 
 
 # ------------------------------------------------------------------ pictures and drawings
@@ -388,9 +390,25 @@ def test_a_failed_removal_is_noticed(engine, tmp_path, monkeypatch):
             doc.xref_set_key(doc.pdf_catalog(), "Leck", f"({SECRET})")
 
         m.setattr(redaction, "_clean", leak)
-        with pytest.raises(PdfError, match="unsichtbar"):
-            e.redact("s", str(target))
-    assert not target.exists() and not list(tmp_path.glob(".out*"))
+        assert e.redact("s", str(target)) == {"hidden": SECRET, "where": "data"}
+        assert not target.exists() and not list(tmp_path.glob(".out*"))
+        # The user chose to keep the word: written, the marked place is still black.
+        report = e.redact("s", str(target), keep=["Geheim"])
+    assert report["places"] == 1
+    written = pymupdf.open(target)
+    assert SECRET not in written[0].get_text()
+    assert written.xref_get_key(written.pdf_catalog(), "Leck")[1] == SECRET
+
+
+def test_links_naming_a_removed_word_go(redact):
+    doc, page = blank()
+    page.insert_text((100, 120), "Anna Muster")
+    for y, uri in [(300, "mailto:anna.muster@example.org"), (330, "https://example.org/team")]:
+        page.insert_link({"kind": pymupdf.LINK_URI, "uri": uri,
+                          "from": pymupdf.Rect(100, y, 300, y + 12)})  # fmt: skip
+    out, report, data = redact(doc)
+    assert report["links"] == 1 and b"muster" not in data.lower()
+    assert [link["uri"] for link in out[0].get_links()] == ["https://example.org/team"]
 
 
 def test_original_and_history_stay(engine, tmp_path):

@@ -165,6 +165,13 @@ Die Prozentzahl sagt, welchen Anteil der Wörter das Programm für sicher hält.
 1. Tab **Schützen**: Text auswählen und **Markieren**, oder mit **Suchen** alle Fundstellen markieren.
 2. **Schwärzen** entfernt den markierten Inhalt. Das lässt sich nach dem Speichern nicht rückgängig machen.
 
+Vor dem Speichern prüft das Programm die neue Datei: Kein geschwärztes Wort darf noch irgendwo stehen,
+auch nicht unsichtbar. Links, deren Adresse ein geschwärztes Wort enthält (etwa
+`mailto:anna.muster@…`), werden entfernt. Steht ein Wort noch an einer Stelle, die sich nicht sicher
+entfernen lässt, wird nichts gespeichert, und die Meldung sagt, wo es steht. Ist das Wort dort harmlos,
+etwa ein Vorname, speichern Sie mit **«…» behalten und speichern** trotzdem. Unter der Markierung ist
+es auch dann entfernt.
+
 Kontrollieren Sie heikle Dokumente vor dem Weitergeben.
 
 **Namen, Firmen und Adressen:** Im Fenster von **Suchen** findet **Namen, Firmen und Adressen (KI)** auch

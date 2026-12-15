@@ -113,6 +113,35 @@ def test_offers_words_that_stand_elsewhere(qtbot, win, letter, answer):  # noqa:
     qtbot.waitUntil(lambda: len(seen) == 2, timeout=20000)
 
 
+def test_a_hidden_word_may_be_kept(qtbot, win, tmp_path, answer):  # noqa: F811
+    """The gate stops; the message names word and place and offers to keep it."""
+    doc = pymupdf.open()
+    page = doc.new_page(width=595, height=842)
+    page.insert_text((72, 100), "Vertrag mit Musterfrau")
+    doc.set_page_labels([{"startpage": 0, "prefix": "Musterfrau-", "style": "D"}])
+    file = tmp_path / "Vertrag.pdf"
+    doc.save(file)
+    win.open_path(file)
+    qtbot.waitUntil(lambda: len(win.views()) == 1, timeout=15000)
+    view = win.current_view()
+    qtbot.waitUntil(lambda: view.canvas._rendered_once, timeout=15000)
+    view.change("mark", pages=[[0, [[60, 85, 250, 112]]]])
+    ready(qtbot, win)
+    answer(RedactDialog, lambda d: d.ok.click())
+    win.actions_["redact_apply"].trigger()
+    text = win.message._text
+    qtbot.waitUntil(lambda: "Nicht gespeichert" in text.text(), timeout=20000)
+    assert "«Musterfrau» steht noch unsichtbar in der Seitennummerierung" in text.text()
+    assert not (tmp_path / "Vertrag geschwärzt.pdf").exists()
+    assert win.message._action.text() == "«Musterfrau» behalten und speichern"
+    win.message._action.click()
+    qtbot.waitUntil(lambda: len(win.views()) == 2, timeout=20000)
+    assert "Wie gewählt steht noch unsichtbar in der Datei: «Musterfrau»" in text.text()
+    written = pymupdf.open(tmp_path / "Vertrag geschwärzt.pdf")
+    assert "Musterfrau" not in written[0].get_text()
+    assert written[0].get_label() == "Musterfrau-1"  # kept, as chosen
+
+
 def test_asks_to_mark_first(qtbot, win, letter):  # noqa: F811
     win.actions_["redact_apply"].trigger()
     qtbot.waitUntil(lambda: "zuerst" in win.message._text.text(), timeout=15000)

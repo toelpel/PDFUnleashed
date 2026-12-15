@@ -98,6 +98,22 @@ class FindDialog(_Form):
         )
 
 
+def _hidden_places() -> dict[str, str]:
+    """Where a hidden word was found, as the redaction gate names it."""
+    return {
+        "link_address": tr("in der Adresse eines Links"),
+        "link_target": tr("im Ziel eines Links"),
+        "bookmark": tr("in einem Lesezeichen"),
+        "field": tr("in einem Formularfeld"),
+        "comment": tr("in einem Kommentar"),
+        "part": tr("in einem eingebetteten Teil einer Seite"),
+        "page": tr("im Inhalt einer Seite"),
+        "page_label": tr("in der Seitennummerierung"),
+        "font": tr("in einer Schrift"),
+        "data": tr("in den Daten der Datei"),
+    }
+
+
 class RedactDialog(_Form):
     """The last look before blacking out."""
 
@@ -356,12 +372,35 @@ class Protection(QObject):
             if dialog.more:
                 self._mark_words(view, dialog.more)
             elif path := self._copy_of(view, tr("geschwärzt")):
-                jobs = [("redact", {"session": view.session, "path": str(path)})]
-                self._w._run_jobs(
-                    tr("Wird geschwärzt …"), jobs, lambda r: self._redacted(path, r[0])
-                )
+                self._redact(view, path, [])
 
         self._request(view, "redaction", {}, look)
+
+    def _redact(self, view: DocumentView, path: Path, keep: list[str]) -> None:
+        """``keep``: words the user chose to leave where they are hidden."""
+        args = {"session": view.session, "path": str(path), "keep": keep}
+
+        def done(results: list) -> None:
+            report = results[0]
+            if word := report.get("hidden"):
+                self._hidden(view, path, keep, word, report["where"])
+            else:
+                self._redacted(path, report, keep)
+
+        self._w._run_jobs(tr("Wird geschwärzt …"), [("redact", args)], done)
+
+    def _hidden(self, view: DocumentView, path: Path, keep: list, word: str, where: str) -> None:
+        """A marked word still stands where nobody sees it: nothing was written."""
+        places = _hidden_places()
+        text = tr(
+            "Nicht gespeichert: «{0}» steht noch unsichtbar {1}. Diese Stelle lässt sich nicht "
+            "sicher entfernen. Ist das Wort harmlos, können Sie es dort lassen."
+        ).format(word, places.get(where, places["data"]))
+        self._w.message.show_message(
+            "warning", text,
+            (tr("«{0}» behalten und speichern").format(word),
+             lambda: self._redact(view, path, [*keep, word])),
+        )  # fmt: skip
 
     def _mark_words(self, view: DocumentView, words: list[str]) -> None:
         """Mark these too, then show the question again."""
@@ -384,14 +423,23 @@ class Protection(QObject):
             (tr("Schwärzen …"), self._w.actions_["redact_apply"].trigger),
         )
 
-    def _redacted(self, path: Path, report: dict) -> None:
+    def _redacted(self, path: Path, report: dict, keep: list[str]) -> None:
         self._w.open_path(path)
         text = tr("Geschwärzt und geprüft: {0}").format(path.name)
+        if links := report.get("links"):
+            gone = tr("1 Link enthielt ein geschwärztes Wort und wurde entfernt.")
+            if links > 1:
+                gone = tr("{0} Links enthielten ein geschwärztes Wort und wurden entfernt.")
+            text += ". " + gone.format(links)
+        if keep:
+            words = ", ".join(f"«{w}»" for w in keep)
+            text += ". " + tr("Wie gewählt steht noch unsichtbar in der Datei: {0}").format(words)
         if report["changed"]:
             pages = ", ".join(str(n + 1) for n in report["changed"][:10])
             more = tr("Auf Seite {0} ist mehr verschwunden als markiert. Bitte prüfen.")
             text += ". " + more.format(pages)
-        self._w.message.show_message("warning" if report["changed"] else "success", text)
+        kind = "warning" if report["changed"] or keep else "success"
+        self._w.message.show_message(kind, text)
 
     # ------------------------------------------------------------ passing it on
     def share_check(self, view: DocumentView) -> None:
