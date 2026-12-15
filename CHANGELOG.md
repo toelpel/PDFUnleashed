@@ -2,7 +2,7 @@
 
 Was sich für Benutzerinnen und Benutzer ändert. Die neuste Version steht zuoberst.
 
-## Noch nicht veröffentlicht
+## 0.14.1
 
 - **Als PDF/A speichern** mit dem unabhängigen Prüfprogramm veraPDF nachgeprüft. Zwei Korrekturen:
   - PDFs aus Programmen, die eine Angabe zum Überfüllen (Trapped) speichern, ergaben eine Kopie, die
