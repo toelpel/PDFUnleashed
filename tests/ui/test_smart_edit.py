@@ -118,6 +118,17 @@ def test_one_click_opens_the_paragraph_at_the_word(qtbot, win, letter):  # noqa:
     assert isinstance(letter.layer.editor, RunEditor)
 
 
+def test_the_buttons_keep_their_words(qtbot, win, letter):  # noqa: F811
+    """A short paragraph makes a narrow editor; its buttons must still show all their text."""
+    _, y0, x1, y1 = run_at(letter, "bezahlt")["rect"]
+    click(letter, x1 - 1, (y0 + y1) / 2)
+    qtbot.waitUntil(lambda: isinstance(letter.layer.editor, ParagraphEditor), timeout=15000)
+    editor = letter.layer.editor
+    QApplication.processEvents()
+    for button in (editor.line, editor.free, editor._ok, editor._cancel):
+        assert button.isVisible() and button.width() >= button.sizeHint().width(), button.text()
+
+
 def test_a_line_that_stands_alone_is_edited_as_a_line(qtbot, letter):
     run = run_at(letter, "Grüsse")
     letter.layer.edit_run(0, run)

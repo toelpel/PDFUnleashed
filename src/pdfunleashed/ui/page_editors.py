@@ -263,11 +263,23 @@ class _LiveEditor(_Editor):
     def _width(self, area: float) -> float:
         return max(340, area + 110)
 
+    def _needed(self) -> int:
+        """The width its row of buttons asks for."""
+        for i in range(self._buttons.count()):
+            if widget := self._buttons.itemAt(i).widget():
+                widget.ensurePolished()  # the style sheet makes them wider
+        self._buttons.invalidate()
+        margins = self.layout().contentsMargins()
+        frame = self.width() - self.contentsRect().width()  # the border of the bubble
+        return self._buttons.sizeHint().width() + margins.left() + margins.right() + frame
+
     def place(self) -> None:
         canvas = self.layer.canvas
         x0, y0, x1, y1 = canvas.page_matrix(self.page).apply_rect(tuple(self.rect))
         view = canvas.viewport().rect()
-        width = int(max(240, min(self._width(x1 - x0), view.width() - 16)))
+        # Never narrower than its buttons need, or their words are cut off.
+        wanted = max(self._width(x1 - x0), self._needed())
+        width = int(max(240, min(wanted, view.width() - 16)))
         self.setFixedWidth(width)
         # Wrapped text has no reliable size hint: ask the layout for this width.
         self.layout().invalidate()
@@ -302,7 +314,7 @@ class RunEditor(_LiveEditor):
         self.whole.clicked.connect(self._open_whole)
         if self.scan is not None:
             self.whole.hide()
-        row = QHBoxLayout()
+        row = self._buttons = QHBoxLayout()
         row.setSpacing(theme.SPACE_XS)
         for widget in (self.field, self.whole, self._ok, self._cancel):
             row.addWidget(widget, int(widget is self.field))
@@ -405,7 +417,7 @@ class ParagraphEditor(_LiveEditor):
         self.push = QCheckBox(self.tr("Text darunter nach unten schieben"))
         self.push.toggled.connect(self._pushed)
         self.push.hide()
-        row = QHBoxLayout()
+        row = self._buttons = QHBoxLayout()
         row.setSpacing(theme.SPACE_XS)
         self.line = QPushButton(self.tr("Nur Zeile"))
         self.line.setToolTip(self.tr("Nur diese Zeile bearbeiten, der Rest bleibt, wie er ist."))
