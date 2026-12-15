@@ -80,7 +80,8 @@ def test_the_emoji_of_word_are_recognised(font_name):
     assert found["text"] == f"Danke an alle {THUMB} {HEART} {DARK_THUMB}"
     block = text_flow.describe(doc, 0, 80, 98)
     assert block["text"].startswith(f"Danke an alle {THUMB} {HEART} {DARK_THUMB}")
-    assert len(block["styles"]) == 1  # what is typed next to one is ordinary text
+    own = [s for s in block["styles"] if not s.get("page")]  # others of the page are offered too
+    assert len(own) == 1  # what is typed next to one is ordinary text
 
 
 def reopened(doc) -> pymupdf.Document:
