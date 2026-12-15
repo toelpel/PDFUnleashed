@@ -45,6 +45,7 @@ _CMYK_NAME = re.compile(rb"/(?:DeviceCMYK|CMYK)(?![A-Za-z0-9])")
 _RGB_NAME = re.compile(rb"/(?:DeviceRGB|RGB)(?![A-Za-z0-9])")
 _LZW_INLINE = re.compile(rb"/(?:LZWDecode|LZW)(?![A-Za-z0-9])")
 _CS_USE = re.compile(rb"/([^\s/\[\]<>()]+)\s+(?:cs|CS)(?=[\s\[(/<%]|$)")
+_TF_USE = re.compile(rb"/([^\s/\[\]<>()]+)\s+" + _NUM + rb"\s+Tf(?=[\s\[(/<%]|$)")
 _ANNOT_CMYK = re.compile(r"/(?:C|IC)\s*\[\s*(?:[-+\d.]+\s+){3}[-+\d.]+\s*\]")
 _ANNOT_RGB = re.compile(r"/(?:C|IC)\s*\[\s*(?:[-+\d.]+\s+){2}[-+\d.]+\s*\]")
 SRGB = "sRGB IEC61966-2.1"
@@ -175,6 +176,7 @@ class _Survey:
         self._annotations()
         self._objects()
         self._colours()
+        self._undefined_fonts()
         self._layers(catalog)
         self._attachments(catalog)
 
@@ -429,6 +431,35 @@ class _Survey:
             self.block("cmyk")
         elif have == 4 and rgb:
             self.block("rgb")
+
+    def _undefined_fonts(self) -> None:
+        """Text drawn in a font its resources do not name has no font a reader could check.
+
+        Viewers fall back to a font of their own; PDF/A wants every font in the file.
+        """
+        doc = self.doc
+        for page in doc:
+            named = {f[4] for f in page.get_fonts(full=True) if f[6] == 0}
+            for xref in page.get_contents():
+                for name in _TF_USE.findall(doc.xref_stream(xref) or b""):
+                    if name.decode("latin-1") not in named:
+                        self.block("fonts", name.decode("latin-1"))
+        for xref in self._xrefs():
+            if not (doc.xref_is_stream(xref) and _is_content(doc, xref)):
+                continue
+            if doc.xref_get_key(xref, "Resources")[0] == "null":
+                continue  # older files: the page's resources apply
+            fonts = doc.xref_get_key(xref, "Resources/Font")
+            named = set()
+            if fonts[0] == "dict":
+                named = {n[1:] for n in _items("[" + fonts[1].strip()[2:-2] + "]")[::2]}
+            elif fonts[0] == "xref" and (ref := _ref(fonts)):
+                inner = doc.xref_object(ref, compressed=True).strip()
+                named = {n[1:] for n in _items("[" + inner[2:-2] + "]")[::2]}
+            with contextlib.suppress(RuntimeError):
+                for name in _TF_USE.findall(doc.xref_stream(xref) or b""):
+                    if name.decode("latin-1") not in named:
+                        self.block("fonts", name.decode("latin-1"))
 
     # ---------------------------------------------------------- layers and attachments
     def _layers(self, catalog: int) -> None:
@@ -698,9 +729,8 @@ def _metadata(doc: pymupdf.Document, part: int) -> None:
     lines.append(f"<xmp:CreateDate>{created[1]}</xmp:CreateDate>")
     lines.append(f"<xmp:ModifyDate>{modified[1]}</xmp:ModifyDate>")
     lines.append(f"<xmp:MetadataDate>{modified[1]}</xmp:MetadataDate>")
-    if trapped[0] == "name" and trapped[1] in ("/True", "/False"):
-        lines.append(f"<pdf:Trapped>{trapped[1][1:]}</pdf:Trapped>")
-    elif trapped[0] != "null":
+    if trapped[0] != "null":
+        # veraPDF counts pdf:Trapped as no predefined PDF/A-2 property; it only advises printers.
         _drop(doc, info, "Trapped")
     body = "\n    ".join(lines)
     xmp = (

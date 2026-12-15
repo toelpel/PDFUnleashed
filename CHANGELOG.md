@@ -2,6 +2,14 @@
 
 Was sich für Benutzerinnen und Benutzer ändert. Die neuste Version steht zuoberst.
 
+## Noch nicht veröffentlicht
+
+- **Als PDF/A speichern** mit dem unabhängigen Prüfprogramm veraPDF nachgeprüft. Zwei Korrekturen:
+  - PDFs aus Programmen, die eine Angabe zum Überfüllen (Trapped) speichern, ergaben eine Kopie, die
+    veraPDF ablehnte. Diese Angabe fällt jetzt weg.
+  - PDFs, deren Text eine Schrift verwendet, die in der Datei gar nicht eingetragen ist, werden
+    abgelehnt statt mit einer Ersatzschrift gespeichert.
+
 ## 0.14.0
 
 - **Als PDF/A speichern** (Extras › PDF/A, Datei › Als PDF/A speichern, auch für viele Dateien auf

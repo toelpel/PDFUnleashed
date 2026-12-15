@@ -246,3 +246,37 @@ def test_colour_spaces_only_listed_do_not_count(tmp_path):
     assert "cmyk" not in pdfa.look(doc)["blockers"]
     doc.update_stream(page.get_contents()[0], b"/CSpcmyk cs 0 0 0 1 sc 72 72 50 50 re f")
     assert pdfa.look(doc)["blockers"] == {"cmyk": 1}
+
+
+def test_text_in_a_font_the_resources_do_not_name_stops_the_copy(tmp_path):
+    """Viewers draw it in a font of their own; there is nothing in the file to embed."""
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 100), "Mit Schrift")
+    assert "fonts" not in pdfa.look(doc)["blockers"]
+    doc.update_stream(page.get_contents()[0], b"BT /F9 12 Tf 72 700 Td (Ohne) Tj ET")
+    assert pdfa.look(doc)["blockers"] == {"fonts": ["F9"]}
+
+    form = pymupdf.open()
+    form_page = form.new_page()
+    form_page.show_pdf_page(form_page.rect, doc, 0)
+    assert pdfa.look(form)["blockers"] == {"fonts": ["F9"]}
+
+
+def test_trapped_is_left_out(tmp_path):
+    """veraPDF does not count pdf:Trapped among the PDF/A-2 properties."""
+    doc = pymupdf.open()
+    doc.new_page().insert_text((72, 100), "Druck")
+    doc.set_metadata({"trapped": "False", "title": "Druck"})
+    doc.save(tmp_path / "druck.pdf")
+    e = PdfEngine()
+    e.open("s", str(tmp_path / "druck.pdf"), str(tmp_path / "w"))
+    try:
+        e.archive_copy("s", str(tmp_path / "archiv.pdf"))
+    finally:
+        e.close("s")
+    copy = pymupdf.open(tmp_path / "archiv.pdf")
+    info = int(copy.xref_get_key(-1, "Info")[1].split()[0])
+    assert copy.xref_get_key(info, "Trapped")[0] == "null"
+    assert "Trapped" not in copy.get_xml_metadata()
+    assert copy.metadata["title"] == "Druck"
